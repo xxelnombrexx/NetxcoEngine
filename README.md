@@ -6,7 +6,7 @@
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 2.2**
+**Versión actual: 2.3**
 
 ---
 
@@ -114,14 +114,15 @@ Todo se hace desde **Archivo**:
 | Importar proyecto | acepta `.nextco`, `.json` o un juego `.zip` |
 | Compilar juego web | `.zip` listo para un sitio de juegos web o cualquier hosting; arranca en la escena inicial, sin editor |
 | Exportar GLB | escena, selección, mapa o arquitectura para usarlos en otros programas 3D |
-| Recibir por portapapeles | recibe archivos enviados desde otra copia de Nextco |
+| Recibir de otra app | recibe proyectos y archivos desde otra copia de Nextco en el mismo celular |
 
 **Por qué no se descarga dentro de Acode.** El navegador integrado de Acode es un WebView de Android: le pasa cada descarga al gestor de descargas del sistema, que solo acepta direcciones http/https, y Acode se cierra (`IllegalArgumentException: Can only download HTTP/HTTPS URIs`).
 
 Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 - **Compartir**, si el sistema lo permite.
 - **Guardar** en Recursos › Exportados.
-- **Enviar por portapapeles:** el archivo se comprime y se divide en partes. En la app instalada, toca Hub › 📥 Recibir y pega cada parte.
+- **Pasar directo a otra app:** copias un código, lo pegas en la otra app de Nextco (Hub › 📥 Recibir), copias su respuesta y la pegas de vuelta. El archivo viaja directo dentro del celular, sin internet y sin importar el tamaño.
+- **Enviar por portapapeles:** el archivo se comprime y se divide en partes. En la app instalada, toca Hub › 📥 Recibir y pega cada parte. Sirve para archivos chicos.
 - **Abrir Nextco en Chrome**, donde se puede instalar y descargar normalmente.
 
 **Para desarrolladores:** `build-manifest.json` lista los archivos del motor que entran en el juego compilado y en el caché sin conexión. Regenéralo cuando agregues archivos.
@@ -132,6 +133,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 
 | Versión | Cambios |
 |---|---|
+| **2.3** | Pasar directo a otra app: transferencia local de proyectos grandes (por ejemplo, de Acode a la app instalada) con dos códigos. |
 | **2.2** | Nombres definitivos de Nextco en todo el programa, sin referencias a marcas de terceros. Los datos guardados se migran solos. |
 | **2.1** | Exportación segura (sin descargas dentro de Acode), paquetes `.nextco`, compilador de juego web, transferencia por portapapeles y app instalable con funcionamiento sin conexión. |
 | **2.0** | Nueva identidad del Proyecto Nextco, gestos táctiles y paneles ajustables. |

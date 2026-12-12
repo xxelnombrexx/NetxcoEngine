@@ -156,7 +156,7 @@ export class UI {
         { label: 'Exportar proyecto (JSON)…', fn: () => app.exportJSON() },
         { label: '📦 Exportar modelo 3D (GLB)…', fn: () => this.open('exportar') },
         { label: '📥 Importar proyecto (.nextco / .json)…', fn: () => { this.jsonInput.value = ''; this.jsonInput.click(); } },
-        { label: '📋 Recibir por portapapeles…', fn: () => this.receiveUI() },
+        { label: '📥 Recibir de otra app…', fn: () => this.receiveUI() },
         { label: '📦 Exportar proyecto completo (.nextco)…', fn: () => this.exportPackageUI() },
         { label: '🌐 Compilar juego web (.zip)…', fn: () => this.open('compilar') },
         { label: '📲 Nextco en Chrome / instalar app…', fn: () => this.installUI() },

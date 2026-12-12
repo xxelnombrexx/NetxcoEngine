@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "2.2",
+ "version": "2.3",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -67,6 +67,7 @@
   "js/core/gameobject.js",
   "js/core/history.js",
   "js/core/migrate.js",
+  "js/core/p2p.js",
   "js/core/package.js",
   "js/core/particles.js",
   "js/core/physics.js",

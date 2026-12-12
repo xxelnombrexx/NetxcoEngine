@@ -5,6 +5,7 @@
 // guardar en Recursos, enviar por el portapapeles a Nextco en Chrome, o abrir Nextco en Chrome.
 import { assets } from './assets.js';
 import { BRAND } from './brand.js';
+import { startSend, startReceive, isOffer, isAnswer, p2pSupported } from './p2p.js';
 
 const UA = navigator.userAgent;
 export const ENV = {
@@ -48,7 +49,8 @@ export function deliver(blob, name, { saved = false, note = '' } = {}) {
     if (!ENV.webview) opts.push(btn('⬇ Descargar', 'Se guarda en la carpeta Descargas', () => { download(blob, name); done('descargado'); }, 'main'));
     if (ENV.canShare(file)) opts.push(btn('↗ Compartir…', 'Drive, Archivos, WhatsApp, correo…', async () => { try { await navigator.share({ files: [file], title: name }); done('compartido'); } catch (e) { if (e?.name !== 'AbortError') toast('No se pudo compartir'); } }, ENV.webview ? 'main' : ''));
     if (!saved) opts.push(btn('💾 Guardar en Recursos', 'Queda en Recursos › Exportados de este navegador', async () => { try { await assets.add(file, 'Exportados'); toast('Guardado en Recursos › Exportados'); done('guardado'); } catch (e) { toast('No se pudo guardar: ' + e.message); } }));
-    opts.push(btn('📋 Enviar por portapapeles', 'En partes, para pegarlo en Nextco abierto en Chrome', () => { close(); sendByClipboard(blob, name).then(r => resolve(r)); result = null; }));
+    if (p2pSupported()) opts.push(btn('⚡ Pasar directo a otra app', 'Para la app de Nextco o Chrome en este celular: 2 códigos y listo, sin importar el tamaño', () => { close(); result = null; sendDirect(blob, name).then(r => resolve(r)); }, ENV.webview && !ENV.canShare(file) ? 'main' : ''));
+    opts.push(btn('📋 Enviar por portapapeles', blob.size > 3e6 ? `En partes (~${Math.ceil(blob.size * 1.37 / PART)}): mejor usa "Pasar directo"` : 'En partes, para pegarlo en Nextco abierto en Chrome', () => { close(); sendByClipboard(blob, name).then(r => resolve(r)); result = null; }));
     if (ENV.webview) opts.push(btn('🌐 Abrir Nextco en Chrome', 'Ahí sí se puede descargar e instalar como app', () => { close(); showOpenInChrome(); result = null; }));
     const warn = ENV.webview ? el('div', { class: 'nx-warn' }, el('b', {}, 'Este navegador no puede guardar archivos.'), ' Es el navegador integrado de Acode (WebView de Android): una descarga aquí cierra Acode. Usa una de estas opciones.') : null;
     const close = modal('Exportar archivo', [el('div', { class: 'nx-file' }, el('b', {}, name), el('small', {}, fmtSize(blob.size) + (note ? ' · ' + note : ''))), warn, el('div', { class: 'nx-opts' }, opts)], () => { if (result !== null) resolve(result); });
@@ -66,6 +68,44 @@ export function showOpenInChrome() {
       el('li', {}, 'Para llevar tus proyectos: aquí usa ', el('b', {}, 'Archivo › Exportar proyecto completo › Enviar por portapapeles'), ' y en Chrome ', el('b', {}, 'Hub › Recibir'), '.')),
     el('div', { class: 'nx-opts' }, el('button', { class: 'nx-opt main', onclick: async () => toast(await copyText(url) ? 'Dirección copiada' : 'Cópiala a mano') }, el('b', {}, '📋 Copiar dirección'), el('small', {}, url))),
   ]);
+}
+
+// ---------------- transferencia directa (WebRTC local) ----------------
+function progressBar() { const fill = el('div', { class: 'nx-fill' }); const box = el('div', { class: 'nx-prog' }, fill); box.set = (f) => { fill.style.width = Math.round(f * 100) + '%'; }; return box; }
+// lee el portapapeles al volver a esta app (ahorra tocar "Pegar"); si no hay permiso, no pasa nada
+function onReturn(fn) { const h = () => { if (document.visibilityState === 'visible') navigator.clipboard?.readText?.().then(fn).catch(() => {}); }; document.addEventListener('visibilitychange', h); window.addEventListener('focus', h); return () => { document.removeEventListener('visibilitychange', h); window.removeEventListener('focus', h); }; }
+
+export async function sendDirect(blob, name) {
+  const status = el('b', {}, 'Preparando…'), prog = progressBar();
+  const ta = el('textarea', { class: 'nx-paste', rows: 2, placeholder: 'Si no se pega solo: mantén presionado aquí › Pegar la respuesta' });
+  const copyBtn = el('button', { class: 'nx-opt main', disabled: '' }, el('b', {}, '1 · 📋 Copiar código de conexión'), el('small', {}, 'Preparando…'));
+  const pasteBtn = el('button', { class: 'nx-opt' }, el('b', {}, '3 · 📥 Pegar respuesta'), el('small', {}, 'El código que te dio la otra app'));
+  let tx = null, accepted = false, stop = () => {};
+  const accept = async (t) => {
+    if (accepted || !tx || !isAnswer(t)) { if (t && !isAnswer(t) && !isOffer(t) && t.length > 4) toast('Eso no es la respuesta de Nextco'); return; }
+    accepted = true; ta.value = '';
+    try { await tx.accept(t); } catch (e) { accepted = false; toast('Respuesta no válida: ' + e.message); }
+  };
+  return new Promise(async (resolve) => {
+    const close = modal('Pasar directo a otra app', [
+      el('div', { class: 'nx-file' }, el('b', {}, name), el('small', {}, fmtSize(blob.size))),
+      el('ol', { class: 'nx-steps' },
+        el('li', {}, 'Toca ', el('b', {}, 'Copiar código de conexión'), '.'),
+        el('li', {}, 'Abre la otra app de Nextco (la instalada, o Chrome) › ', el('b', {}, 'Hub › 📥 Recibir'), ' › Pegar. Te dará un código de respuesta: cópialo.'),
+        el('li', {}, 'Vuelve aquí y toca ', el('b', {}, 'Pegar respuesta'), '. El archivo pasa solo; deja esta pantalla abierta hasta que termine.')),
+      el('div', { class: 'nx-opts' }, copyBtn, pasteBtn), ta,
+      el('div', { class: 'nx-file' }, status, prog)], () => { stop(); if (!accepted) tx?.close(); resolve('directo'); });
+    try {
+      tx = await startSend(blob, name, { onStatus: (t) => { status.textContent = t; }, onProgress: (f) => prog.set(f) });
+    } catch (e) { status.textContent = 'Este navegador no permite la conexión directa: usa el portapapeles'; return; }
+    status.textContent = 'Esperando la respuesta…';
+    copyBtn.removeAttribute('disabled'); copyBtn.lastChild.textContent = `${tx.code.length} letras · luego pégalo en la otra app`;
+    copyBtn.onclick = async () => { if (await copyText(tx.code)) { copyBtn.firstChild.textContent = '1 · ✓ Código copiado'; } else toast('No se pudo copiar'); };
+    pasteBtn.onclick = async () => { try { accept(await navigator.clipboard.readText()); } catch { toast('Sin permiso para leer: pega en el cuadro'); ta.focus(); } };
+    ta.addEventListener('input', () => accept(ta.value));
+    stop = onReturn((t) => { if (isAnswer(t)) accept(t); });
+    tx.finished.then((ok) => { if (ok) { stop(); setTimeout(() => { close(); }, 1200); } });
+  });
 }
 
 // ---------------- transferencia por portapapeles (en partes) ----------------
@@ -94,10 +134,12 @@ export async function sendByClipboard(blob, name) {
 /** Recibe partes pegadas; onFile(blob, name) cuando se completa */
 export function receiveByClipboard(onFile) {
   const got = new Map(); let meta = null;
-  const status = el('div', { class: 'nx-file' }, el('b', {}, 'Esperando la primera parte…'), el('small', {}, 'Copia una parte en el otro navegador y pégala aquí'));
+  const status = el('div', { class: 'nx-file' }, el('b', {}, 'Pega el código de conexión o la primera parte'), el('small', {}, 'Cópialo en la otra app de Nextco y pégalo aquí'));
   const ta = el('textarea', { class: 'nx-paste', placeholder: 'O mantén presionado aquí y elige Pegar', rows: 3 });
   const take = async (txt) => {
-    txt = (txt || '').trim(); if (!txt.startsWith(TAG + '|')) { if (txt) toast('Eso no es una parte de Nextco'); return; }
+    txt = (txt || '').trim();
+    if (isOffer(txt)) return direct(txt);
+    if (!txt.startsWith(TAG + '|')) { if (txt) toast('Eso no es una parte ni un código de Nextco'); return; }
     const f = txt.split('|'), [, id, i, n, nm, type] = f, data = f.slice(6).join('|');
     if (meta && meta.id !== id) { got.clear(); toast('Empezó un envío nuevo'); }
     meta = { id, n: +n, name: decodeURIComponent(nm), type: decodeURIComponent(type) };
@@ -114,8 +156,23 @@ export function receiveByClipboard(onFile) {
       } catch (e) { toast('Las partes no coinciden: ' + e.message); got.clear(); }
     }
   };
+  let rx = null;
+  const direct = async (txt) => {
+    if (rx) return; ta.value = '';
+    const prog = progressBar(), st = el('b', {}, 'Creando la respuesta…');
+    status.replaceChildren(st, prog);
+    try {
+      rx = await startReceive(txt, { onStatus: (t) => { st.textContent = t; }, onProgress: (f) => prog.set(f), onFile: (blob, name) => { setTimeout(() => { close(); onFile(blob, name); }, 600); } });
+    } catch (e) { rx = null; st.textContent = 'Código no válido: ' + e.message; return; }
+    st.textContent = `${rx.name} (${fmtSize(rx.size)}) · copia la respuesta y pégala en la app que envía`;
+    const b = el('button', { class: 'nx-opt main' }, el('b', {}, '📋 Copiar respuesta'), el('small', {}, 'Vuelve a la otra app y toca "Pegar respuesta"'));
+    b.onclick = async () => { if (await copyText(rx.code)) b.firstChild.textContent = '✓ Respuesta copiada · vuelve a la otra app'; };
+    pasteRow.replaceWith(el('div', { class: 'nx-opts' }, b));
+    if (await copyText(rx.code)) b.firstChild.textContent = '✓ Respuesta copiada · vuelve a la otra app';
+  };
   ta.addEventListener('input', () => take(ta.value));
-  const close = modal('Recibir por portapapeles', [status,
-    el('div', { class: 'nx-opts' }, el('button', { class: 'nx-opt main', onclick: async () => { try { take(await navigator.clipboard.readText()); } catch { toast('Sin permiso para leer: pega en el cuadro'); ta.focus(); } } }, el('b', {}, '📋 Pegar parte'), el('small', {}, 'Lee el portapapeles'))),
-    ta, el('p', { class: 'nx-dim' }, `Viene de "Enviar por portapapeles" en otro navegador con ${BRAND.product}.`)]);
+  const stopReturn = onReturn((t) => { if (!rx && (isOffer(t) || (t || '').startsWith(TAG + '|'))) take(t); });
+  const pasteRow = el('div', { class: 'nx-opts' }, el('button', { class: 'nx-opt main', onclick: async () => { try { take(await navigator.clipboard.readText()); } catch { toast('Sin permiso para leer: pega en el cuadro'); ta.focus(); } } }, el('b', {}, '📋 Pegar'), el('small', {}, 'Un código de "Pasar directo" o una parte del portapapeles')));
+  const close = modal('Recibir', [status, pasteRow, ta,
+    el('p', { class: 'nx-dim' }, `Desde otra copia de ${BRAND.product} en este celular: "Pasar directo a otra app" o "Enviar por portapapeles". Al volver aquí se pega solo si diste permiso.`)], () => stopReturn());
 }

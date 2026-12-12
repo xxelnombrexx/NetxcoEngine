@@ -763,3 +763,5 @@ body.hub-open #menu-drop{z-index:96}
 .nx-steps code{word-break:break-all;background:#fff;border:1px solid #999;padding:0 3px}
 .nx-paste{width:100%;font:11px var(--mono)}
 body.player #editor-ui,body.player #hub,body.player :is(#btn-exit,#pm-editor){display:none!important}
+.nx-prog{height:8px;background:#fff;border:1px solid #000;margin-top:4px}.nx-fill{height:100%;width:0;background:#1fa6b8;transition:width .2s}
+.nx-opt[disabled]{opacity:.5}
