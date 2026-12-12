@@ -1,0 +1,462 @@
+// Editor de mundos (v0.9): esculpir terreno, pintar texturas, editar mallas (vértices/aristas/caras) y arquitectura.
+// Un dedo = pincel; dos dedos = mover la cámara; ✋ = navegar con un dedo.
+import * as THREE from 'three';
+import { h, cell, group, btn, bar, select, num, chk, color, range } from '../editor/dom.js';
+import { SCULPT_TOOLS, FALLOFFS, PAINT_MATERIALS, materialURL, sculptDab, paintDab } from './brushes.js';
+import * as MD from './meshdata.js';
+import { defaultData } from '../core/gameobject.js';
+
+const TABS = { esculpir: '⛰ Esculpir', pintar: '🎨 Pintar', malla: '◇ Malla', arq: '🏛 Arquitectura' };
+const ARCH_TEX = { pared: 'ladrillo', losa: 'piso', escalera: 'piedra', columna: 'piedra', arco: 'piedra', techo: 'techo', baranda: '', marco: '', habitacion: 'ladrillo' };
+const ARCH_COL = { baranda: '#2b2b2e', marco: '#f2efe6' };
+
+export class WorldEditor {
+  constructor(app) {
+    this.app = app; this.active = false; this.tab = 'esculpir'; this.nav = false;
+    this.S = { tool: 'subir', radius: 6, strength: 0.5, falloff: 'suave', levelH: 10, terraceH: 3, flatH: 0 };
+    this.P = { tool: 'material', mat: 'adoquin', color: '#c94f4f', radius: 3, opacity: 0.7, hardness: 0.4, scale: 1 };
+    this.M = { mode: 'cara', add: false, sel: new Set(), dist: 0.5 };
+    this.A = { kind: 'pared', params: {}, drawing: false, pts: [], alto: 2.8, grosor: 0.2, point: null };
+    this.undo = []; this.stroke = null; this.pickHeight = false;
+    const sc = app.engine.scene;
+    // cursor del pincel (anillo que se pega al terreno)
+    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(65 * 3), 3));
+    this.cursor = new THREE.Line(cg, new THREE.LineBasicMaterial({ color: 0xffd24a, depthTest: false, transparent: true, opacity: 0.9 }));
+    this.cursor.renderOrder = 998; this.cursor.frustumCulled = false; this.cursor.visible = false; sc.add(this.cursor);
+    // superposición de la malla (vértices, aristas y selección)
+    this.overlay = new THREE.Group(); this.overlay.renderOrder = 997; sc.add(this.overlay);
+    this.pivot = new THREE.Object3D(); sc.add(this.pivot);
+    const gz = app.editor.gizmo;
+    gz.addEventListener('mouseDown', () => { if (gz.object === this.pivot) this.beginVertDrag(); });
+    gz.addEventListener('objectChange', () => { if (gz.object === this.pivot) this.dragVerts(); });
+    gz.addEventListener('mouseUp', () => { if (gz.object === this.pivot) this.endVertDrag(); });
+    // línea de paredes en dibujo
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(300), 3));
+    this.wallLine = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: 0x55ddff, depthTest: false })); this.wallLine.frustumCulled = false; this.wallLine.visible = false; sc.add(this.wallLine);
+    this.ray = new THREE.Raycaster();
+    this.bindInput();
+    this.buildHud();
+    app.engine.updaters.add(() => this.frame());
+    app.on('select', () => { if (this.active && this.tab === 'malla') { this.M.sel.clear(); this.refreshMesh(); } });
+    app.on('scene', () => { if (this.active && this.tab === 'malla' && !this._drag) { const m = this.meshG?.userData.entity.mesh; if (m) for (const s of [...this.M.sel]) if (typeof s === 'number' && s >= (this.M.mode === 'cara' ? m.f.length : m.v.length / 3)) this.M.sel.delete(s); this.refreshMesh(); } });
+  }
+
+  // ---------------- abrir / cerrar ----------------
+  open(tab) {
+    if (tab) this.tab = tab;
+    this.active = true; this.app.ui.toggleDock('right', !this.app.ui.isDrawer); this.applyNav(); this.updateHud();
+    document.body.classList.add('world-on');
+    if (this.tab !== 'malla') this.app.editor.attach(null);
+    this.refreshMesh(); this.app.ui.renderInspector(true);
+  }
+  close() {
+    this.active = false; this.cursor.visible = false; this.cancelWall(); this.clearOverlay();
+    document.body.classList.remove('world-on');
+    const ed = this.app.editor; this.applyNav();
+    const g = this.app.objects.get(this.app.selected); ed.attach(g || null);
+    this.updateHud(); this.app.ui.renderInspector(true);
+  }
+  setTab(t) { this.tab = t; this.cancelWall(); this.cursor.visible = false; if (t !== 'malla') { this.clearOverlay(); this.app.editor.attach(null); } this.applyNav(); this.refreshMesh(); this.updateHud(); this.app.ui.renderInspector(true); }
+  get brushMode() { return this.active && !this.nav && (this.tab === 'esculpir' || this.tab === 'pintar'); }
+  applyNav() {
+    const o = this.app.editor.orbit, brush = this.active && !this.nav && (this.tab === 'esculpir' || this.tab === 'pintar' || (this.tab === 'arq' && this.A.drawing));
+    const V = this.app.view, baseT = V ? V.touches() : { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }, baseM = V ? V.mouse() : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    o.touches = brush ? { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN } : baseT;
+    o.mouseButtons = brush ? { LEFT: null, MIDDLE: V?.mode2d ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN } : baseM;
+  }
+  // ¿el toque corto lo maneja el editor de mundos? (lo llama Editor.pick)
+  handleTap(x, y) {
+    if (!this.active || this.nav) return false;
+    if (this.tab === 'malla') return this.meshTap(x, y);
+    if (this.tab === 'arq') { const hit = this.rayAll(x, y); if (!hit) return true; if (this.A.drawing) this.addWallPoint(hit); else { this.A.point = hit; this.app.ui.toast('Punto elegido: toca "Colocar aquí"'); this.showCursorAt(hit, 0.6); } return true; }
+    return true;   // en esculpir/pintar los toques ya se usaron como pincel
+  }
+
+  // ---------------- superficies y rayos ----------------
+  surfaces() {
+    const out = [];
+    for (const g of this.app.objects.values()) {
+      const c = g.userData.city; if (!c) continue;
+      if (c.isStreamer) for (const t of c.readyTiles()) { if (t.city.surface) out.push(t.city.surface); }
+      else if (c.surface) out.push(c.surface);
+    }
+    return out;
+  }
+  setRay(x, y) {
+    const r = this.app.engine.renderer.domElement.getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.app.engine.camera);
+  }
+  raySurface(x, y) {
+    this.setRay(x, y);
+    const meshes = []; for (const s of this.surfaces()) for (const m of s.meshes()) if (m.visible) meshes.push(m);
+    const hit = this.ray.intersectObjects(meshes, false)[0];
+    return hit ? { point: hit.point, surf: hit.object.userData.sculpt } : null;
+  }
+  rayAll(x, y) {
+    this.setRay(x, y);
+    const hits = this.ray.intersectObjects(this.app.engine.root.children, true).filter(h => !h.object.userData.editorOnly && h.object.visible && (h.object.isMesh));
+    if (hits[0]) return hits[0].point.clone();
+    const p = new THREE.Vector3(); return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p) ? p : null;
+  }
+
+  // ---------------- entrada ----------------
+  bindInput() {
+    const dom = this.app.engine.renderer.domElement;
+    let id = null, last = null, holdT = null;
+    const down = (e) => {
+      if (!this.brushMode) return;
+      if (id !== null) { this.endStroke(); id = null; return; }   // segundo dedo: navegar
+      const hit = this.raySurface(e.clientX, e.clientY);
+      if (!hit) return;
+      if (this.pickHeight) { this.S.levelH = Math.round(hit.point.y * 10) / 10; this.pickHeight = false; this.app.ui.toast(`Altura: ${this.S.levelH} m`); this.app.ui.renderInspector(); return; }
+      id = e.pointerId; last = hit.point.clone();
+      this.beginStroke(hit); this.dabAt(hit.point);
+      clearInterval(holdT);
+      if (this.tab === 'esculpir' && SCULPT_TOOLS[this.S.tool]?.hold) holdT = setInterval(() => { if (id !== null && last) this.dabAt(last); }, 70);
+    };
+    const move = (e) => {
+      if (!this.active) return;
+      if (this.brushMode && e.pointerType === 'mouse' && id === null) { const hv = this.raySurface(e.clientX, e.clientY); if (hv) this.showCursorAt(hv.point, this.tab === 'pintar' ? this.P.radius : this.S.radius); }
+      if (e.pointerId !== id) return;
+      const hit = this.raySurface(e.clientX, e.clientY); if (!hit) return;
+      const R = this.tab === 'pintar' ? this.P.radius : this.S.radius, step = Math.max(0.2, R * 0.28), d = hit.point.distanceTo(last);
+      if (d < step) { this.showCursorAt(hit.point, R); return; }
+      const n = Math.min(12, Math.floor(d / step));
+      for (let i = 1; i <= n; i++) this.dabAt(last.clone().lerp(hit.point, i / n));
+      last = hit.point.clone();
+    };
+    const up = (e) => { if (e.pointerId !== id) return; id = null; clearInterval(holdT); this.endStroke(); };
+    dom.addEventListener('pointerdown', down, true);
+    dom.addEventListener('pointermove', move, true);
+    dom.addEventListener('pointerup', up, true);
+    dom.addEventListener('pointercancel', up, true);
+    window.addEventListener('keydown', (e) => {
+      if (!this.active || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && (this.tab === 'esculpir' || this.tab === 'pintar')) { e.preventDefault(); e.stopImmediatePropagation(); this.undoLast(); }
+      if (this.tab === 'malla' && !e.ctrlKey) {
+        const k = e.key.toLowerCase(), map = { e: 'extruir', i: 'inset', x: 'borrar', f: 'rellenar', m: 'unir', a: 'todo' };
+        if (map[k]) { e.preventDefault(); this.meshOp(map[k]); }
+        if (k === '1') this.setMeshMode('vertice'); if (k === '2') this.setMeshMode('arista'); if (k === '3') this.setMeshMode('cara');
+      }
+    }, true);
+  }
+
+  // ---------------- trazos (esculpir / pintar) ----------------
+  beginStroke(hit) {
+    this.stroke = { type: this.tab, surfs: new Map(), touched: new Set() };
+    if (this.tab === 'esculpir' && this.S.tool === 'aplanar') {   // altura media bajo el pincel al empezar
+      const s = hit.surf, l = s.root.worldToLocal(hit.point.clone()); let sum = 0, n = 0;
+      for (let a = 0; a < 8; a++) { const r = this.S.radius * 0.6; sum += s.getH(l.x + Math.cos(a) * r, l.z + Math.sin(a) * r); n++; }
+      this.S.flatH = (sum / n + s.getH(l.x, l.z)) / 2;
+    }
+  }
+  dabAt(p) {
+    const st = this.stroke; if (!st) return;
+    const R = this.tab === 'pintar' ? this.P.radius : this.S.radius;
+    this.showCursorAt(p, R);
+    for (const s of this.surfaces()) {
+      const l = s.root.worldToLocal(p.clone());
+      if (!s.contains(l.x, l.z, R)) continue;
+      if (!st.surfs.has(s)) st.surfs.set(s, this.tab === 'pintar' ? [] : new Map());
+      if (this.tab === 'esculpir') {
+        const rect = sculptDab(s.hf, (x, z) => s.getH(x, z), l.x, l.z, this.S, st.surfs.get(s));
+        if (rect) { s.markDirty(rect); st.touched.add(s); }
+      } else if (s.paint) {
+        if (paintDab(s.paint, l.x, l.z, this.P, st.surfs.get(s))) { s._texDirty = true; st.touched.add(s); }
+      }
+    }
+  }
+  endStroke() {
+    const st = this.stroke; if (!st) return; this.stroke = null;
+    for (const s of st.touched) { s.flush(true); if (s.paint && s._texDirty) { s.paint.tex.needsUpdate = true; s._texDirty = false; } s.scheduleSave(); }
+    if (st.touched.size) { this.undo.push(st); if (this.undo.length > 25) this.undo.shift(); this.updateHud(); }
+  }
+  undoLast() {
+    const st = this.undo.pop(); if (!st) return this.app.ui.toast('Nada que deshacer en el terreno');
+    for (const [s, data] of st.surfs) {
+      if (st.type === 'esculpir') {
+        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+        for (const [k, v] of data) { s.hf.h[k] = v; const i = k % s.hf.cols, j = Math.floor(k / s.hf.cols), x = s.hf.x0 + i * s.hf.cell, z = s.hf.z0 + j * s.hf.cell; x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+        if (data.size) { s.markDirty([x0, z0, x1, z1]); s.flush(true); }
+      } else {
+        for (let i = data.length - 1; i >= 0; i--) s.paint.ctx.putImageData(data[i].img, data[i].x, data[i].y);
+        s.paint.tex.needsUpdate = true;
+      }
+      s.scheduleSave();
+    }
+    this.updateHud();
+  }
+  frame() {
+    if (!this.active) return;
+    if (this.stroke) for (const s of this.stroke.touched) { s.flush(false); if (s._texDirty) { s.paint.tex.needsUpdate = true; s._texDirty = false; } }
+    if (this.tab === 'malla' && this.overlay.children.length) this.syncOverlayMatrix();
+  }
+  showCursorAt(p, R) {
+    const c = this.cursor, a = c.geometry.attributes.position, surfs = this.surfaces();
+    const hAt = (x, z) => { for (const s of surfs) { const l = s.root.worldToLocal(new THREE.Vector3(x, 0, z)); if (s.contains(l.x, l.z)) return s.getH(l.x, l.z) + s.root.getWorldPosition(new THREE.Vector3()).y; } return p.y; };
+    for (let i = 0; i <= 64; i++) { const t = (i / 64) * Math.PI * 2, x = p.x + Math.cos(t) * R, z = p.z + Math.sin(t) * R; a.setXYZ(i, x, hAt(x, z) + 0.15, z); }
+    a.needsUpdate = true; c.visible = true;
+    c.material.color.set(this.tab === 'pintar' ? 0x66ddff : this.S.tool === 'bajar' ? 0xff6655 : 0xffd24a);
+  }
+
+  // ---------------- malla editable ----------------
+  get meshG() { const g = this.app.objects.get(this.app.selected); return g?.userData.entity?.type === 'malla' ? g : null; }
+  setMeshMode(m) { this.M.mode = m; this.M.sel.clear(); this.refreshMesh(); this.app.ui.renderInspector(); }
+  clearOverlay() { for (const o of [...this.overlay.children]) { this.overlay.remove(o); o.geometry?.dispose(); o.material?.dispose(); } }
+  syncOverlayMatrix() { const g = this.meshG; if (g) { g.updateWorldMatrix(true, false); this.overlay.matrix.copy(g.matrixWorld); this.overlay.matrixAutoUpdate = false; this.overlay.matrixWorldNeedsUpdate = true; } }
+  refreshMesh() {
+    this.clearOverlay();
+    const g = this.meshG, ed = this.app.editor;
+    if (!this.active || this.tab !== 'malla' || !g) { if (this.active && this.tab === 'malla') ed.attach(null); return; }
+    const m = g.userData.entity.mesh, M = this.M, sel = M.sel;
+    // aristas
+    const E = MD.edges(m), ep = [], es = [];
+    for (const [a, b] of E) { const on = M.mode === 'arista' ? sel.has(a + '_' + b) : M.mode === 'vertice' ? sel.has(a) && sel.has(b) : false; (on ? es : ep).push(...MD.V(m, a), ...MD.V(m, b)); }
+    const line = (arr, col) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: 0.85 })); l.renderOrder = 997; this.overlay.add(l); };
+    if (ep.length) line(ep, 0x111111); if (es.length) line(es, 0xff9a1a);
+    // vértices
+    if (M.mode === 'vertice') {
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(m.v, 3));
+      const cols = new Float32Array(m.v.length); for (let i = 0; i < m.v.length / 3; i++) { const on = sel.has(i); cols[i * 3] = on ? 1 : 0.1; cols[i * 3 + 1] = on ? 0.6 : 0.1; cols[i * 3 + 2] = on ? 0.1 : 0.1; }
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 9, sizeAttenuation: false, vertexColors: true, depthTest: false })); pts.renderOrder = 998; this.overlay.add(pts);
+    }
+    // caras seleccionadas
+    if (M.mode === 'cara' && sel.size) {
+      const sub = { v: m.v, f: [...sel].map(i => m.f[i]).filter(Boolean) };
+      const fg = MD.meshGeometry(sub);
+      const fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0xff9a1a, transparent: true, opacity: 0.35, depthTest: false, side: THREE.DoubleSide })); fm.renderOrder = 996; this.overlay.add(fm);
+    }
+    this.syncOverlayMatrix();
+    // gizmo sobre el centro de la selección
+    const vs = MD.vertsFromSel(m, M.mode, sel);
+    if (vs.length) {
+      const c = new THREE.Vector3(); for (const i of vs) c.add(new THREE.Vector3(...MD.V(m, i))); c.divideScalar(vs.length);
+      g.updateWorldMatrix(true, false); c.applyMatrix4(g.matrixWorld);
+      this.pivot.position.copy(c); this.pivot.rotation.set(0, 0, 0); this.pivot.scale.set(1, 1, 1); this.pivot.updateMatrixWorld();
+      ed.attach(this.pivot);
+    } else ed.attach(null);
+  }
+  meshTap(x, y) {
+    const g = this.meshG; if (!g) return false;
+    const m = g.userData.entity.mesh, M = this.M, cam = this.app.engine.camera, r = this.app.engine.renderer.domElement.getBoundingClientRect();
+    g.updateWorldMatrix(true, false);
+    const scr = (i) => { const p = new THREE.Vector3(...MD.V(m, i)).applyMatrix4(g.matrixWorld).project(cam); return [(p.x + 1) / 2 * r.width + r.left, (1 - p.y) / 2 * r.height + r.top, p.z]; };
+    let pick = null;
+    if (M.mode === 'vertice') {
+      let bd = 30; for (let i = 0; i < m.v.length / 3; i++) { const [sx, sy, sz] = scr(i); if (sz > 1) continue; const d = Math.hypot(sx - x, sy - y); if (d < bd) { bd = d; pick = i; } }
+    } else if (M.mode === 'arista') {
+      let bd = 22;
+      for (const [a, b] of MD.edges(m)) {
+        const A = scr(a), B = scr(b); if (A[2] > 1 || B[2] > 1) continue;
+        const dx = B[0] - A[0], dy = B[1] - A[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / L));
+        const d = Math.hypot(x - A[0] - dx * t, y - A[1] - dy * t); if (d < bd) { bd = d; pick = a + '_' + b; }
+      }
+    } else {
+      this.setRay(x, y);
+      const mesh = g.children.find(o => o.userData.editMesh), hit = mesh && this.ray.intersectObject(mesh, false)[0];
+      if (hit) pick = mesh.geometry.userData.triFace?.[hit.faceIndex] ?? null;
+    }
+    if (pick === null) { if (!M.sel.size) return false; if (!M.add) { M.sel.clear(); this.refreshMesh(); this.app.ui.renderInspector(); } return true; }
+    if (M.add) { M.sel.has(pick) ? M.sel.delete(pick) : M.sel.add(pick); } else { M.sel.clear(); M.sel.add(pick); }
+    this.refreshMesh(); this.app.ui.renderInspector();
+    return true;
+  }
+  beginVertDrag() {
+    const g = this.meshG; if (!g) return;
+    const m = g.userData.entity.mesh;
+    this._drag = { verts: MD.vertsFromSel(m, this.M.mode, this.M.sel), orig: m.v.slice(), p0: this.pivot.position.clone(), q0: this.pivot.quaternion.clone(), s0: this.pivot.scale.clone(), inv: g.matrixWorld.clone().invert(), mw: g.matrixWorld.clone() };
+  }
+  dragVerts() {
+    const D = this._drag, g = this.meshG; if (!D || !g) return;
+    const m = g.userData.entity.mesh, P = this.pivot, snap = this.app.editor.snap;
+    const dq = P.quaternion.clone().multiply(D.q0.clone().invert()), ds = P.scale.clone().divide(D.s0), v = new THREE.Vector3();
+    for (const i of D.verts) {
+      v.set(D.orig[i * 3], D.orig[i * 3 + 1], D.orig[i * 3 + 2]).applyMatrix4(D.mw).sub(D.p0).multiply(ds).applyQuaternion(dq).add(P.position).applyMatrix4(D.inv);
+      if (snap && this.app.editor.mode === 'translate') { v.x = Math.round(v.x * 4) / 4; v.y = Math.round(v.y * 4) / 4; v.z = Math.round(v.z * 4) / 4; }
+      m.v[i * 3] = v.x; m.v[i * 3 + 1] = v.y; m.v[i * 3 + 2] = v.z;
+    }
+    this.rebuildMeshVisual(g, false);
+  }
+  endVertDrag() { if (!this._drag) return; this._drag = null; this.commitMesh(); }
+  rebuildMeshVisual(g, overlay = true) {
+    const d = g.userData.entity, mesh = g.children.find(o => o.userData.editMesh); if (!mesh) return;
+    const old = mesh.geometry; mesh.geometry = MD.meshGeometry(d.mesh, d.tile || 1); old.dispose();
+    if (overlay) this.refreshMesh(); else { this.clearOverlay(); const E = MD.edges(d.mesh), ep = []; for (const [a, b] of E) ep.push(...MD.V(d.mesh, a), ...MD.V(d.mesh, b)); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xff9a1a, depthTest: false })); l.renderOrder = 997; this.overlay.add(l); this.syncOverlayMatrix(); }
+  }
+  commitMesh() { const g = this.meshG; if (!g) return; this.rebuildMeshVisual(g, true); this.app.changed(); this.app.ui.renderInspector(); }
+  meshOp(op) {
+    const g = this.meshG; if (!g) return this.app.ui.toast('Selecciona una malla editable');
+    const d = g.userData.entity, m = d.mesh, M = this.M;
+    const faces = MD.facesFromSel(m, M.mode, M.sel), verts = MD.vertsFromSel(m, M.mode, M.sel);
+    const need = (n, what) => { if (n) return true; this.app.ui.toast('Selecciona ' + what + ' primero'); return false; };
+    switch (op) {
+      case 'todo': M.sel = new Set(M.mode === 'cara' ? m.f.map((_, i) => i) : M.mode === 'vertice' ? [...Array(m.v.length / 3).keys()] : MD.edges(m).map(([a, b]) => a + '_' + b)); break;
+      case 'nada': M.sel.clear(); break;
+      case 'extruir': if (!need(faces.length, 'caras')) return; MD.extrude(m, faces, M.dist); M.mode = 'cara'; M.sel = new Set(faces); break;
+      case 'inset': if (!need(faces.length, 'caras')) return; MD.inset(m, faces, 0.25); M.mode = 'cara'; M.sel = new Set(faces); break;
+      case 'subdividir': MD.subdivide(m, faces.length ? faces : m.f.map((_, i) => i)); M.sel.clear(); break;
+      case 'borrar': if (M.mode === 'cara') { if (!need(faces.length, 'caras')) return; MD.removeFaces(m, faces); } else { if (!need(verts.length, 'vértices o aristas')) return; MD.removeVerts(m, verts); } M.sel.clear(); break;
+      case 'unir': if (!need(verts.length > 1, 'dos o más vértices')) return; MD.mergeVerts(m, verts); M.sel.clear(); break;
+      case 'rellenar': if (!need(verts.length > 2, 'tres o más vértices')) return; MD.fill(m, verts); M.mode = 'cara'; M.sel = new Set([m.f.length - 1]); break;
+      case 'voltear': MD.flip(m, faces.length ? faces : m.f.map((_, i) => i)); break;
+      case 'duplicar': if (!need(faces.length, 'caras')) return; M.mode = 'cara'; M.sel = new Set(MD.duplicateFaces(m, faces)); break;
+    }
+    if (m.f.length === 0) { MD.addBox(m, -0.5, 0, -0.5, 0.5, 1, 0.5); this.app.ui.toast('La malla quedó vacía: se puso un cubo'); }
+    this.commitMesh();
+  }
+  async convertSelected() {
+    const app = this.app, g = app.objects.get(app.selected); if (!g) return app.ui.toast('Selecciona un objeto');
+    const d = g.userData.entity;
+    if (d.type === 'malla') return app.ui.toast('Ya es una malla editable');
+    g.updateWorldMatrix(true, true);
+    const inv = g.matrixWorld.clone().invert(), out = { v: [], f: [] };
+    g.traverse(o => {
+      if (!o.isMesh || o.userData.editorOnly || !o.geometry?.attributes.position) return;
+      const geo = o.geometry.clone(); geo.applyMatrix4(inv.clone().multiply(o.matrixWorld));
+      // la escala del objeto se hornea en los vértices
+      geo.scale(g.scale.x, g.scale.y, g.scale.z);
+      const part = MD.fromGeometry(geo), off = out.v.length / 3; out.v.push(...part.v); out.f.push(...part.f.map(f => f.map(i => i + off))); geo.dispose();
+    });
+    if (!out.f.length) return app.ui.toast('Este objeto no tiene caras que editar');
+    const nd = defaultData('malla', { name: d.name + ' (malla)', pos: d.pos.slice(), rot: d.rot.slice(), scl: [1, 1, 1], color: d.color, texture: d.texture || '', mesh: out, solid: d.solid !== false });
+    app.removeEntity(d.id);
+    await app.addEntity(nd, { select: true });
+    this.setTab('malla');
+    app.ui.toast(`Convertido: ${out.v.length / 3} vértices · ${out.f.length} caras`);
+  }
+
+  // ---------------- arquitectura ----------------
+  archParams(kind) { return (this.A.params[kind] ||= { ...MD.ARCH[kind].params }); }
+  async placeArch() {
+    const app = this.app, k = this.A.kind, p = this.archParams(k);
+    const at = this.A.point || app.editor.orbit.target.clone();
+    if (app.editor.snap) { at.x = Math.round(at.x * 4) / 4; at.z = Math.round(at.z * 4) / 4; }
+    const nd = defaultData('malla', { name: MD.ARCH[k].name, pos: [at.x, at.y, at.z].map(v => Math.round(v * 100) / 100), mesh: MD.ARCH[k].build(p), texture: ARCH_TEX[k] ?? '', color: ARCH_COL[k] || '#ffffff', solid: true });
+    await app.addEntity(nd, { select: true });
+    app.ui.toast(MD.ARCH[k].name + ' colocada: muévela con el gizmo o edítala en "Malla"');
+  }
+  startWall() { this.A.drawing = true; this.A.pts = []; this.applyNav(); this.updateWallLine(); this.app.ui.renderInspector(); this.app.ui.toast('Toca puntos en el suelo para trazar las paredes'); }
+  addWallPoint(p) {
+    if (this.app.editor.snap) { p.x = Math.round(p.x * 4) / 4; p.z = Math.round(p.z * 4) / 4; }
+    this.A.pts.push(p.clone()); this.updateWallLine(); this.app.ui.renderInspector();
+  }
+  updateWallLine() {
+    const l = this.wallLine, a = l.geometry.attributes.position, pts = this.A.pts;
+    pts.slice(0, 100).forEach((p, i) => a.setXYZ(i, p.x, p.y + 0.1, p.z));
+    l.geometry.setDrawRange(0, Math.min(100, pts.length)); a.needsUpdate = true; l.visible = this.A.drawing && pts.length > 0;
+  }
+  cancelWall() { this.A.drawing = false; this.A.pts = []; this.wallLine.visible = false; this.applyNav(); }
+  async finishWall(closed) {
+    const pts = this.A.pts;
+    if (pts.length < 2) return this.app.ui.toast('Faltan puntos (mínimo 2)');
+    const o = pts[0], local = pts.map(p => [p.x - o.x, p.z - o.z]);
+    const mesh = MD.wallPath(local, this.A.alto, this.A.grosor, closed && pts.length > 2);
+    const nd = defaultData('malla', { name: 'Paredes', pos: [o.x, Math.min(...pts.map(p => p.y)), o.z].map(v => Math.round(v * 100) / 100), mesh, texture: 'ladrillo', color: '#ffffff', solid: true });
+    this.cancelWall();
+    await this.app.addEntity(nd, { select: true });
+    this.app.ui.renderInspector();
+  }
+
+  // ---------------- barra flotante (siempre visible en el visor) ----------------
+  buildHud() {
+    const el = h('div', { id: 'wbar', class: 'hidden' });
+    document.getElementById('editor-ui').appendChild(el);
+    this.hud = el;
+  }
+  updateHud() {
+    const el = this.hud; el.classList.toggle('hidden', !this.active);
+    if (!this.active) return;
+    el.replaceChildren(
+      ...Object.entries(TABS).map(([k, t]) => h('button', { class: 'wb' + (this.tab === k ? ' on' : ''), title: t, onclick: () => this.setTab(k) }, t.split(' ')[0])),
+      h('span', { class: 'wsep' }),
+      ...(this.tab === 'esculpir' || this.tab === 'pintar' ? [
+        h('span', { class: 'wlab' }, this.tab === 'esculpir' ? (SCULPT_TOOLS[this.S.tool]?.icon || '') : '🖌'),
+        h('input', { type: 'range', min: 0.5, max: 60, step: 0.5, value: this.tab === 'pintar' ? this.P.radius : this.S.radius, title: 'Radio', oninput: (e) => { (this.tab === 'pintar' ? this.P : this.S).radius = +e.target.value; } }),
+        h('input', { type: 'range', min: 0.02, max: 1, step: 0.02, value: this.tab === 'pintar' ? this.P.opacity : this.S.strength, title: 'Fuerza', oninput: (e) => { if (this.tab === 'pintar') this.P.opacity = +e.target.value; else this.S.strength = +e.target.value; } }),
+        h('button', { class: 'wb' + (this.nav ? ' on' : ''), title: 'Navegar con un dedo', onclick: () => { this.nav = !this.nav; this.applyNav(); this.updateHud(); } }, '✋'),
+        h('button', { class: 'wb', title: 'Deshacer trazo', disabled: !this.undo.length, onclick: () => this.undoLast() }, '↶'),
+      ] : []),
+      h('button', { class: 'wb wx', title: 'Salir del editor de mundos', onclick: () => this.close() }, '✕'));
+  }
+
+  // ---------------- panel (en el Inspector) ----------------
+  renderPanel(body) {
+    const tabs = h('div', { class: 'wtabs' }, ...Object.entries(TABS).map(([k, t]) => h('button', { class: 'wt' + (this.tab === k ? ' on' : ''), onclick: () => this.setTab(k) }, t)));
+    body.append(tabs);
+    const surfs = this.surfaces();
+    if (this.tab === 'esculpir' || this.tab === 'pintar') {
+      if (!surfs.length) body.append(group('Sin terreno', h('p', { class: 'dim' }, 'Esta escena no tiene nada que esculpir. Crea un Terreno o genera un mapa en el Editor de mapas.'), bar(btn('＋ Crear terreno (128 m)', async () => { await this.app.addEntity(defaultData('terreno'), { select: false }); this.app.ui.renderInspector(); }, 'blue'))));
+    }
+    if (this.tab === 'esculpir') {
+      const S = this.S;
+      body.append(group('⛰ Pinceles',
+        h('div', { class: 'wtools' }, ...Object.entries(SCULPT_TOOLS).map(([k, t]) => h('button', { class: 'wtool' + (S.tool === k ? ' on' : ''), title: t.name, onclick: () => { S.tool = k; this.updateHud(); this.app.ui.renderInspector(); } }, h('b', {}, t.icon), h('small', {}, t.name)))),
+        cell('Radio', ...range(S.radius, 0.5, 60, 0.5, (v) => { S.radius = v; this.updateHud(); }, (v) => v.toFixed(1) + ' m')),
+        cell('Fuerza', ...range(S.strength, 0.02, 1, 0.02, (v) => { S.strength = v; this.updateHud(); }, (v) => Math.round(v * 100) + '%')),
+        cell('Caída', select(Object.entries(FALLOFFS).map(([k, f]) => ({ value: k, label: f.name })), S.falloff, (v) => { S.falloff = v; })),
+        S.tool === 'nivelar' ? cell('Altura', num(S.levelH, (v) => { S.levelH = v; }, 0.5), btn('Tomar', () => { this.pickHeight = true; this.app.ui.toast('Toca el terreno para copiar su altura'); }, 'mini')) : null,
+        S.tool === 'terrazas' ? cell('Alto de escalón', num(S.terraceH, (v) => { S.terraceH = Math.max(0.25, v); }, 0.25), h('span', { class: 'val' }, 'm')) : null,
+        h('div', { class: 'gf' }, 'Un dedo esculpe; dos dedos mueven la cámara (o activa ✋). Subir, Bajar y Ruido siguen actuando si mantienes el dedo quieto. Los cambios se guardan solos.')));
+    }
+    if (this.tab === 'pintar') {
+      const P = this.P;
+      body.append(group('🎨 Pintura',
+        h('div', { class: 'wtools' }, ...[['material', '▦', 'Material'], ['color', '●', 'Color'], ['borrar', '⌫', 'Borrar']].map(([k, ic, nm]) => h('button', { class: 'wtool' + (P.tool === k ? ' on' : ''), onclick: () => { P.tool = k; this.app.ui.renderInspector(); } }, h('b', {}, ic), h('small', {}, nm)))),
+        P.tool === 'material' ? h('div', { class: 'wmats' }, ...Object.entries(PAINT_MATERIALS).map(([k, mm]) => h('button', { class: 'wmat' + (P.mat === k ? ' on' : ''), title: mm.name, onclick: () => { P.mat = k; this.app.ui.renderInspector(); } }, h('img', { src: materialURL(k), alt: '' }), h('small', {}, mm.name)))) : null,
+        P.tool === 'color' ? cell('Color', color(P.color, (v) => { P.color = v; })) : null,
+        cell('Radio', ...range(P.radius, 0.3, 40, 0.1, (v) => { P.radius = v; this.updateHud(); }, (v) => v.toFixed(1) + ' m')),
+        cell('Opacidad', ...range(P.opacity, 0.02, 1, 0.02, (v) => { P.opacity = v; this.updateHud(); }, (v) => Math.round(v * 100) + '%')),
+        cell('Dureza del borde', ...range(P.hardness, 0, 0.95, 0.05, (v) => { P.hardness = v; }, (v) => Math.round(v * 100) + '%')),
+        P.tool === 'material' ? cell('Escala de textura', ...range(P.scale, 0.25, 4, 0.25, (v) => { P.scale = v; }, (v) => '×' + v)) : null,
+        h('div', { class: 'gf' }, '"Borrar" devuelve el suelo original del mapa. La pintura queda guardada en el teléfono.')));
+    }
+    if (this.tab === 'malla') {
+      const g = this.meshG, M = this.M;
+      if (!g) {
+        const sel = this.app.objects.get(this.app.selected)?.userData.entity;
+        body.append(group('◇ Edición de malla',
+          h('p', { class: 'dim' }, sel ? `"${sel.name}" no es una malla editable.` : 'Selecciona una malla editable (◇) o conviértela desde un objeto.'),
+          bar(sel && sel.type !== 'malla' ? btn('Convertir en malla editable', () => this.convertSelected(), 'blue') : null, btn('＋ Cubo editable', async () => { const at = this.app.editor.orbit.target; await this.app.addEntity(defaultData('malla', { pos: [at.x, at.y, at.z] }), { select: true }); this.refreshMesh(); this.app.ui.renderInspector(); }))));
+      } else {
+        const m = g.userData.entity.mesh;
+        body.append(group('◇ ' + g.userData.entity.name,
+          h('div', { class: 'wtools' }, ...[['vertice', '•', 'Vértice'], ['arista', '╱', 'Arista'], ['cara', '■', 'Cara']].map(([k, ic, nm]) => h('button', { class: 'wtool' + (M.mode === k ? ' on' : ''), onclick: () => this.setMeshMode(k) }, h('b', {}, ic), h('small', {}, nm)))),
+          cell('Sumar a la selección', chk(M.add, (v) => { M.add = v; })),
+          h('div', { class: 'gf' }, `${m.v.length / 3} vértices · ${m.f.length} caras · seleccionado: ${M.sel.size}. Toca para elegir; mueve, rota o escala con el gizmo (W/E/R).`),
+          h('div', { class: 'wops' }, ...[['todo', 'Todo (A)'], ['nada', 'Nada'], ['extruir', 'Extruir (E)'], ['inset', 'Inset (I)'], ['subdividir', 'Subdividir'], ['rellenar', 'Rellenar (F)'], ['unir', 'Unir (M)'], ['duplicar', 'Duplicar'], ['voltear', 'Voltear normales'], ['borrar', 'Borrar (X)']].map(([k, nm]) => btn(nm, () => this.meshOp(k), k === 'borrar' ? 'red' : ''))),
+          cell('Distancia al extruir', num(M.dist, (v) => { M.dist = v; }, 0.1), h('span', { class: 'val' }, 'm'))));
+      }
+    }
+    if (this.tab === 'arq') {
+      const A = this.A;
+      if (A.drawing) {
+        body.append(group('✏ Dibujando paredes',
+          h('p', {}, `${A.pts.length} punto(s). Toca el suelo para agregar esquinas.`),
+          cell('Alto', num(A.alto, (v) => { A.alto = Math.max(0.2, v); }, 0.1), h('span', { class: 'val' }, 'm')),
+          cell('Grosor', num(A.grosor, (v) => { A.grosor = Math.max(0.05, v); }, 0.05), h('span', { class: 'val' }, 'm')),
+          bar(btn('Terminar', () => this.finishWall(false), 'blue'), btn('Cerrar y terminar', () => this.finishWall(true)), btn('Quitar punto', () => { A.pts.pop(); this.updateWallLine(); this.app.ui.renderInspector(); }), btn('Cancelar', () => { this.cancelWall(); this.app.ui.renderInspector(); }))));
+      } else {
+        const k = A.kind, p = this.archParams(k), def = MD.ARCH[k];
+        const fields = Object.entries(p).map(([key, val]) => {
+          const label = key.charAt(0).toUpperCase() + key.slice(1).replace(/([A-Z])/g, ' $1').toLowerCase().replace('vano', 'vano').replace('anchovano', 'ancho del vano');
+          if (typeof val === 'boolean') return cell(label, chk(val, (v) => { p[key] = v; }));
+          if (key === 'vano') return cell('Vano', select([{ value: 'ninguno', label: 'Ninguno' }, { value: 'puerta', label: 'Puerta' }, { value: 'ventana', label: 'Ventana' }], val, (v) => { p[key] = v; this.app.ui.renderInspector(); }));
+          if (k === 'pared' && p.vano === 'ninguno' && /Vano|antepecho/.test(key)) return null;
+          return cell(label, num(val, (v) => { p[key] = Math.max(0.01, v); }, ['peldanos', 'lados', 'tramos'].includes(key) ? 1 : 0.05));
+        });
+        body.append(group('🏛 Elementos',
+          h('div', { class: 'wtools' }, ...Object.entries(MD.ARCH).map(([kk, a]) => h('button', { class: 'wtool' + (k === kk ? ' on' : ''), onclick: () => { A.kind = kk; this.app.ui.renderInspector(); } }, h('b', {}, a.icon), h('small', {}, a.name)))),
+          ...fields,
+          h('div', { class: 'gf' }, A.point ? `Se colocará en el punto que tocaste (${A.point.x.toFixed(1)}, ${A.point.z.toFixed(1)}).` : 'Toca la vista para elegir dónde colocarlo (si no, va al centro de la cámara).'),
+          bar(btn('＋ Colocar ' + def.name.toLowerCase(), () => this.placeArch(), 'blue'))));
+        body.append(group('✏ Paredes a mano',
+          h('p', { class: 'dim' }, 'Traza paredes tocando esquinas sobre el suelo, como en un programa de planos.'),
+          cell('Alto', num(A.alto, (v) => { A.alto = Math.max(0.2, v); }, 0.1), h('span', { class: 'val' }, 'm')),
+          cell('Grosor', num(A.grosor, (v) => { A.grosor = Math.max(0.05, v); }, 0.05), h('span', { class: 'val' }, 'm')),
+          bar(btn('Empezar a dibujar', () => this.startWall(), 'blue'))));
+      }
+      body.append(h('div', { class: 'gf', style: 'padding:6px 8px' }, 'Todo lo que se crea aquí es una malla editable: después puedes mover sus vértices, extruir caras o cambiar su textura en el Inspector.'));
+    }
+  }
+}

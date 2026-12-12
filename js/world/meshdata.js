@@ -1,0 +1,325 @@
+// Mallas editables: datos { v: [x,y,z, …], f: [[i,j,k,(l…)], …] } en coordenadas locales del objeto.
+// Operaciones estilo modo edición de Blender (extruir, inset, subdividir, unir, rellenar, borrar, voltear)
+// y generadores de arquitectura (paredes con vanos, losas, escaleras, columnas, arcos, techos, barandas, habitaciones).
+import * as THREE from 'three';
+
+
+// ---------- utilidades ----------
+export const V = (m, i) => [m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2]];
+export function addV(m, x, y, z) { m.v.push(x, y, z); return m.v.length / 3 - 1; }
+export function faceNormal(m, f) {   // método de Newell (sirve para polígonos)
+  let nx = 0, ny = 0, nz = 0;
+  for (let i = 0; i < f.length; i++) {
+    const a = V(m, f[i]), b = V(m, f[(i + 1) % f.length]);
+    nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  const l = Math.hypot(nx, ny, nz) || 1; return [nx / l, ny / l, nz / l];
+}
+export function faceCenter(m, f) { let x = 0, y = 0, z = 0; for (const i of f) { x += m.v[i * 3]; y += m.v[i * 3 + 1]; z += m.v[i * 3 + 2]; } return [x / f.length, y / f.length, z / f.length]; }
+const ekey = (a, b) => a < b ? a + '_' + b : b + '_' + a;
+export function edges(m) { const s = new Map(); for (const f of m.f) for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length]; s.set(ekey(a, b), [Math.min(a, b), Math.max(a, b)]); } return [...s.values()]; }
+function orientOutward(m, faces, center) {
+  for (const f of faces) { const n = faceNormal(m, f), c = faceCenter(m, f); if (n[0] * (c[0] - center[0]) + n[1] * (c[1] - center[1]) + n[2] * (c[2] - center[2]) < 0) f.reverse(); }
+}
+// quita vértices sin uso y caras degeneradas
+export function compact(m) {
+  m.f = m.f.map(f => f.filter((v, i) => v !== f[(i + 1) % f.length])).filter(f => f.length >= 3 && new Set(f).size === f.length);
+  const used = new Map(), nv = [];
+  for (const f of m.f) for (let i = 0; i < f.length; i++) { if (!used.has(f[i])) { used.set(f[i], nv.length / 3); nv.push(...V(m, f[i])); } f[i] = used.get(f[i]); }
+  m.v = nv; return used;
+}
+
+// ---------- geometría para dibujar (caras planas, UV proyectadas en caja: 1 repetición cada 2 m) ----------
+export function meshGeometry(m, tile = 1) {
+  const pos = [], nor = [], uv = [], triFace = [], s = 0.5 * tile;
+  m.f.forEach((f, fi) => {
+    if (f.length < 3) return;
+    const n = faceNormal(m, f), ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
+    const proj = (p) => ay >= ax && ay >= az ? [p[0] * s, p[2] * s] : ax >= az ? [p[2] * s, p[1] * s] : [p[0] * s, p[1] * s];
+    // triangulación: en abanico si es convexa; si no, con earcut sobre el plano de la cara
+    let tris;
+    if (f.length === 3) tris = [[0, 1, 2]];
+    else {
+      const pts2 = f.map(i => { const p = V(m, i); return ay >= ax && ay >= az ? new THREE.Vector2(p[0], p[2]) : ax >= az ? new THREE.Vector2(p[2], p[1]) : new THREE.Vector2(p[0], p[1]); });
+      try { tris = THREE.ShapeUtils.triangulateShape(pts2, []); } catch { tris = []; }
+      if (!tris.length) { tris = []; for (let i = 1; i < f.length - 1; i++) tris.push([0, i, i + 1]); }
+    }
+    for (const t of tris) {
+      let [a, b, c] = t.map(k => V(m, f[k]));
+      const cx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), cy = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), cz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      if (cx * n[0] + cy * n[1] + cz * n[2] < 0) [b, c] = [c, b];
+      for (const p of [a, b, c]) { pos.push(...p); nor.push(...n); uv.push(...proj(p)); }
+      triFace.push(fi);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeBoundingSphere(); g.computeBoundingBox();
+  g.userData.triFace = triFace;
+  return g;
+}
+
+// ---------- convertir una geometría de three (primitivas del motor) en malla editable ----------
+export function fromGeometry(geo) {
+  const g = geo.index ? geo : geo, P = g.attributes.position, idx = g.index ? g.index.array : null, n = idx ? idx.length : P.count;
+  const m = { v: [], f: [] }, map = new Map(), weld = (i) => {
+    const x = Math.round(P.getX(i) * 1e4) / 1e4, y = Math.round(P.getY(i) * 1e4) / 1e4, z = Math.round(P.getZ(i) * 1e4) / 1e4, k = x + ',' + y + ',' + z;
+    if (!map.has(k)) map.set(k, addV(m, x, y, z)); return map.get(k);
+  };
+  const tris = [];
+  for (let t = 0; t < n; t += 3) { const a = weld(idx ? idx[t] : t), b = weld(idx ? idx[t + 1] : t + 1), c = weld(idx ? idx[t + 2] : t + 2); if (a !== b && b !== c && a !== c) tris.push([a, b, c]); }
+  // unir pares de triángulos coplanares que comparten arista → cuadriláteros
+  const byEdge = new Map(); tris.forEach((t, ti) => { for (let i = 0; i < 3; i++) { const k = ekey(t[i], t[(i + 1) % 3]); (byEdge.get(k) || byEdge.set(k, []).get(k)).push(ti); } });
+  const used = new Uint8Array(tris.length);
+  tris.forEach((t, ti) => {
+    if (used[ti]) return;
+    const nt = faceNormal(m, t);
+    for (let i = 0; i < 3 && !used[ti]; i++) {
+      const a = t[i], b = t[(i + 1) % 3];
+      for (const oj of byEdge.get(ekey(a, b)) || []) {
+        if (oj === ti || used[oj]) continue;
+        const o = tris[oj], no = faceNormal(m, o);
+        if (nt[0] * no[0] + nt[1] * no[1] + nt[2] * no[2] < 0.9995) continue;
+        const d = o.find(v => v !== a && v !== b);
+        const quad = [t[i], d, t[(i + 1) % 3], t[(i + 2) % 3]];   // a, d, b, c
+        // el cuadrilátero debe conservar la misma orientación
+        const nq = faceNormal(m, quad); if (nq[0] * nt[0] + nq[1] * nt[1] + nq[2] * nt[2] < 0.99) continue;
+        m.f.push(quad); used[ti] = used[oj] = 1; break;
+      }
+    }
+    if (!used[ti]) { m.f.push(t.slice()); used[ti] = 1; }
+  });
+  return m;
+}
+
+// ---------- operaciones (selección: Set de índices de vértice, de cara o de aristas "a_b") ----------
+export function facesFromSel(m, mode, sel) {
+  if (mode === 'cara') return [...sel];
+  const vs = mode === 'arista' ? new Set([...sel].flatMap(k => k.split('_').map(Number))) : sel;
+  return m.f.map((f, i) => f.every(v => vs.has(v)) ? i : -1).filter(i => i >= 0);
+}
+export function vertsFromSel(m, mode, sel) {
+  if (mode === 'vertice') return [...sel];
+  if (mode === 'arista') return [...new Set([...sel].flatMap(k => k.split('_').map(Number)))];
+  return [...new Set([...sel].flatMap(fi => m.f[fi] || []))];
+}
+// extruir caras: duplica sus vértices, crea los lados y empuja por la normal media
+export function extrude(m, faceIdx, dist = 0.5) {
+  if (!faceIdx.length) return [];
+  const fset = new Set(faceIdx), cnt = new Map();
+  for (const fi of faceIdx) { const f = m.f[fi]; for (let i = 0; i < f.length; i++) { const k = ekey(f[i], f[(i + 1) % f.length]); cnt.set(k, (cnt.get(k) || 0) + 1); } }
+  const dup = new Map(); let nx = 0, ny = 0, nz = 0;
+  for (const fi of faceIdx) { const n = faceNormal(m, m.f[fi]); nx += n[0]; ny += n[1]; nz += n[2]; }
+  const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+  const nd = (i) => { if (!dup.has(i)) { const p = V(m, i); dup.set(i, addV(m, p[0] + nx * dist, p[1] + ny * dist, p[2] + nz * dist)); } return dup.get(i); };
+  for (const fi of faceIdx) {
+    const f = m.f[fi];
+    for (let i = 0; i < f.length; i++) {
+      const a = f[i], b = f[(i + 1) % f.length];
+      if (cnt.get(ekey(a, b)) === 1) m.f.push([a, b, nd(b), nd(a)]);   // borde → lado nuevo
+    }
+    m.f[fi] = f.map(nd);
+  }
+  void fset;
+  return faceIdx;
+}
+export function inset(m, faceIdx, k = 0.25) {
+  const out = [];
+  for (const fi of faceIdx) {
+    const f = m.f[fi], c = faceCenter(m, f);
+    const inner = f.map(i => { const p = V(m, i); return addV(m, p[0] + (c[0] - p[0]) * k, p[1] + (c[1] - p[1]) * k, p[2] + (c[2] - p[2]) * k); });
+    for (let i = 0; i < f.length; i++) m.f.push([f[i], f[(i + 1) % f.length], inner[(i + 1) % f.length], inner[i]]);
+    m.f[fi] = inner; out.push(fi);
+  }
+  return out;
+}
+export function subdivide(m, faceIdx) {
+  const mid = new Map(), mp = (a, b) => { const k = ekey(a, b); if (!mid.has(k)) { const p = V(m, a), q = V(m, b); mid.set(k, addV(m, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2)); } return mid.get(k); };
+  const newF = [];
+  const set = new Set(faceIdx);
+  m.f.forEach((f, fi) => {
+    if (!set.has(fi)) { newF.push(f); return; }
+    const c = faceCenter(m, f), ci = addV(m, ...c);
+    if (f.length === 3) { const [a, b, d] = f, ab = mp(a, b), bd = mp(b, d), da = mp(d, a); newF.push([a, ab, da], [ab, b, bd], [da, bd, d], [ab, bd, da]); return; }
+    for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length], p = f[(i + f.length - 1) % f.length]; newF.push([a, mp(a, b), ci, mp(p, a)]); }
+  });
+  m.f = newF;
+}
+export function removeFaces(m, faceIdx) { const s = new Set(faceIdx); m.f = m.f.filter((_, i) => !s.has(i)); compact(m); }
+export function removeVerts(m, verts) { const s = new Set(verts); m.f = m.f.filter(f => !f.some(v => s.has(v))); compact(m); }
+export function mergeVerts(m, verts) {
+  if (verts.length < 2) return;
+  let x = 0, y = 0, z = 0; for (const i of verts) { const p = V(m, i); x += p[0]; y += p[1]; z += p[2]; }
+  const t = verts[0], s = new Set(verts); m.v[t * 3] = x / verts.length; m.v[t * 3 + 1] = y / verts.length; m.v[t * 3 + 2] = z / verts.length;
+  m.f = m.f.map(f => f.map(v => s.has(v) ? t : v)); compact(m);
+}
+export function fill(m, verts) {
+  if (verts.length < 3) return false;
+  // ordena alrededor del centro para formar un polígono sin cruces
+  const c = [0, 0, 0]; verts.forEach(i => { const p = V(m, i); c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }); c.forEach((_, k) => { c[k] /= verts.length; });
+  const tmp = { v: m.v, f: [] }, n = faceNormal(tmp, verts);
+  const ref = V(m, verts[0]), ux = [ref[0] - c[0], ref[1] - c[1], ref[2] - c[2]], ul = Math.hypot(...ux) || 1; ux.forEach((_, k) => { ux[k] /= ul; });
+  const uy = [n[1] * ux[2] - n[2] * ux[1], n[2] * ux[0] - n[0] * ux[2], n[0] * ux[1] - n[1] * ux[0]];
+  const sorted = verts.slice().sort((a, b) => { const p = V(m, a), q = V(m, b), d1 = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], d2 = [q[0] - c[0], q[1] - c[1], q[2] - c[2]]; return Math.atan2(d1[0] * uy[0] + d1[1] * uy[1] + d1[2] * uy[2], d1[0] * ux[0] + d1[1] * ux[1] + d1[2] * ux[2]) - Math.atan2(d2[0] * uy[0] + d2[1] * uy[1] + d2[2] * uy[2], d2[0] * ux[0] + d2[1] * ux[1] + d2[2] * ux[2]); });
+  m.f.push(sorted); return true;
+}
+export function flip(m, faceIdx) { for (const fi of faceIdx) m.f[fi].reverse(); }
+export function duplicateFaces(m, faceIdx) {
+  const map = new Map(), out = [];
+  for (const fi of faceIdx) { m.f.push(m.f[fi].map(i => { if (!map.has(i)) map.set(i, addV(m, ...V(m, i))); return map.get(i); })); out.push(m.f.length - 1); }
+  return out;
+}
+
+// ---------- colisiones para el modo juego: cajas por cara (las caras diagonales se trocean) ----------
+export function meshColliders(g, mesh) {
+  g.updateWorldMatrix(true, false);
+  const M = g.matrixWorld, out = [], v = new THREE.Vector3();
+  const W = (i) => v.set(mesh.v[i * 3], mesh.v[i * 3 + 1], mesh.v[i * 3 + 2]).applyMatrix4(M).clone();
+  for (const f of mesh.f) {
+    if (out.length > 400) break;
+    const pts = f.map(W);
+    const n = new THREE.Vector3().crossVectors(pts[1].clone().sub(pts[0]), pts[2].clone().sub(pts[0])).normalize();
+    const box = new THREE.Box3().setFromPoints(pts), sz = box.getSize(new THREE.Vector3());
+    const aligned = Math.max(Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)) > 0.995;
+    if (aligned || Math.max(sz.x, sz.z) < 0.8) { out.push(box.expandByScalar(0.06)); continue; }
+    // cara inclinada o diagonal: trozos de ~0,6 m a lo largo de su eje horizontal más largo
+    const steps = Math.min(40, Math.ceil(Math.max(sz.x, sz.z) / 0.6));
+    const a = pts[0], fx = sz.x >= sz.z;
+    for (let s = 0; s < steps; s++) {
+      const t0 = s / steps, t1 = (s + 1) / steps, sub = new THREE.Box3();
+      for (const p of pts) void p;
+      // recorta la cara a la franja [t0,t1] por x o por z
+      const lo = fx ? box.min.x + sz.x * t0 : box.min.z + sz.z * t0, hi = fx ? box.min.x + sz.x * t1 : box.min.z + sz.z * t1;
+      const inside = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], q = pts[(i + 1) % pts.length], pv = fx ? p.x : p.z, qv = fx ? q.x : q.z;
+        if (pv >= lo - 1e-6 && pv <= hi + 1e-6) inside.push(p);
+        for (const cut of [lo, hi]) if ((pv - cut) * (qv - cut) < 0) inside.push(p.clone().lerp(q, (cut - pv) / (qv - pv)));
+      }
+      if (inside.length) { sub.setFromPoints(inside); out.push(sub.expandByScalar(0.08)); }
+    }
+    void a;
+  }
+  return out;
+}
+
+// ======================================================================
+// Generadores de arquitectura (todas en metros, apoyadas en y = 0)
+export function addBox(m, x0, y0, z0, x1, y1, z1) {
+  const b = m.v.length / 3;
+  for (const [x, y, z] of [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]) m.v.push(x, y, z);
+  const F = [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]].map(f => f.map(i => i + b));
+  orientOutward(m, F, [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]); m.f.push(...F);
+}
+// caja definida por 8 esquinas (para piezas giradas: paredes por puntos, dovelas de arco)
+function addHex(m, c) {
+  const b = m.v.length / 3; for (const p of c) m.v.push(...p);
+  const F = [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]].map(f => f.map(i => i + b));
+  const ctr = c.reduce((a, p) => [a[0] + p[0] / 8, a[1] + p[1] / 8, a[2] + p[2] / 8], [0, 0, 0]);
+  orientOutward(m, F, ctr); m.f.push(...F);
+}
+export const ARCH = {
+  pared: {
+    name: 'Pared', icon: '▮', params: { largo: 4, alto: 2.8, grosor: 0.2, vano: 'ninguno', anchoVano: 1, altoVano: 2.1, antepecho: 0.9 },
+    build: (p) => {
+      const m = { v: [], f: [] }, L = p.largo, H = p.alto, t = p.grosor / 2, x0 = -L / 2;
+      if (p.vano === 'ninguno') { addBox(m, x0, 0, -t, L / 2, H, t); return m; }
+      const w = Math.min(p.anchoVano, L - 0.2), ox = 0, sill = p.vano === 'puerta' ? 0 : p.antepecho, top = Math.min(H - 0.05, sill + p.altoVano);
+      addBox(m, x0, 0, -t, ox - w / 2, H, t); addBox(m, ox + w / 2, 0, -t, L / 2, H, t);
+      if (sill > 0) addBox(m, ox - w / 2, 0, -t, ox + w / 2, sill, t);
+      addBox(m, ox - w / 2, top, -t, ox + w / 2, H, t);
+      return m;
+    },
+  },
+  losa: { name: 'Piso / losa', icon: '▬', params: { ancho: 4, largo: 4, grosor: 0.2 }, build: (p) => { const m = { v: [], f: [] }; addBox(m, -p.ancho / 2, 0, -p.largo / 2, p.ancho / 2, p.grosor, p.largo / 2); return m; } },
+  escalera: {
+    name: 'Escalera', icon: '▤', params: { ancho: 1.2, alto: 2.8, peldanos: 16, largo: 4.2 },
+    build: (p) => { const m = { v: [], f: [] }, n = Math.max(2, Math.round(p.peldanos)), rise = p.alto / n, run = p.largo / n; for (let i = 0; i < n; i++) addBox(m, -p.ancho / 2, 0, i * run - p.largo / 2, p.ancho / 2, (i + 1) * rise, (i + 1) * run - p.largo / 2); return m; },
+  },
+  columna: {
+    name: 'Columna', icon: '▯', params: { radio: 0.25, alto: 3, lados: 8, basa: true },
+    build: (p) => {
+      const m = { v: [], f: [] }, n = Math.max(3, Math.round(p.lados)), r = p.radio, H = p.alto;
+      if (p.basa) { addBox(m, -r * 1.4, 0, -r * 1.4, r * 1.4, 0.2, r * 1.4); addBox(m, -r * 1.4, H - 0.2, -r * 1.4, r * 1.4, H, r * 1.4); }
+      const y0 = p.basa ? 0.2 : 0, y1 = p.basa ? H - 0.2 : H, b = m.v.length / 3;
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; addV(m, Math.cos(a) * r, y0, Math.sin(a) * r); addV(m, Math.cos(a) * r, y1, Math.sin(a) * r); }
+      const F = [];
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; F.push([b + i * 2, b + j * 2, b + j * 2 + 1, b + i * 2 + 1]); }
+      F.push([...Array(n)].map((_, i) => b + i * 2 + 1)); F.push([...Array(n)].map((_, i) => b + i * 2));
+      orientOutward(m, F, [0, (y0 + y1) / 2, 0]); m.f.push(...F); return m;
+    },
+  },
+  arco: {
+    name: 'Arco', icon: '∩', params: { ancho: 2.4, alto: 3, grosor: 0.4, pilar: 0.4, tramos: 8 },
+    build: (p) => {
+      const m = { v: [], f: [] }, W = p.ancho, pw = p.pilar, t = p.grosor / 2, ro = W / 2, ri = ro - pw, hp = Math.max(0.5, p.alto - ro);
+      addBox(m, -ro, 0, -t, -ri, hp, t); addBox(m, ri, 0, -t, ro, hp, t);
+      const n = Math.max(3, Math.round(p.tramos));
+      for (let k = 0; k < n; k++) {
+        const a0 = Math.PI - (k / n) * Math.PI, a1 = Math.PI - ((k + 1) / n) * Math.PI;
+        const P = (r, a, z) => [Math.cos(a) * r, hp + Math.sin(a) * r, z];
+        addHex(m, [P(ri, a0, -t), P(ri, a1, -t), P(ro, a1, -t), P(ro, a0, -t), P(ri, a0, t), P(ri, a1, t), P(ro, a1, t), P(ro, a0, t)]);
+      }
+      return m;
+    },
+  },
+  techo: {
+    name: 'Techo a dos aguas', icon: '⌂', params: { ancho: 5, largo: 6, alto: 1.6, alero: 0.3 },
+    build: (p) => {
+      const m = { v: [], f: [] }, w = p.ancho / 2 + p.alero, l = p.largo / 2 + p.alero, H = p.alto;
+      const a = addV(m, -w, 0, -l), b = addV(m, w, 0, -l), c = addV(m, w, 0, l), d = addV(m, -w, 0, l), r0 = addV(m, 0, H, -l), r1 = addV(m, 0, H, l);
+      const F = [[a, r0, r1, d], [b, c, r1, r0], [a, b, r0], [c, d, r1], [a, d, c, b]];
+      orientOutward(m, F, [0, H / 3, 0]); m.f.push(...F); return m;
+    },
+  },
+  baranda: {
+    name: 'Baranda', icon: '╫', params: { largo: 3, alto: 1, separacion: 0.15 },
+    build: (p) => {
+      const m = { v: [], f: [] }, L = p.largo, H = p.alto, s = Math.max(0.08, p.separacion);
+      addBox(m, -L / 2, H - 0.06, -0.04, L / 2, H, 0.04); addBox(m, -L / 2, 0.08, -0.03, L / 2, 0.13, 0.03);
+      for (let x = -L / 2; x <= L / 2 + 1e-6; x += s) addBox(m, x - 0.015, 0, -0.015, x + 0.015, H - 0.06, 0.015);
+      return m;
+    },
+  },
+  marco: {
+    name: 'Marco de puerta/ventana', icon: '⊓', params: { ancho: 1, alto: 2.1, perfil: 0.08, fondo: 0.25, umbral: false },
+    build: (p) => {
+      const m = { v: [], f: [] }, w = p.ancho / 2, f = p.perfil, t = p.fondo / 2;
+      addBox(m, -w - f, 0, -t, -w, p.alto + f, t); addBox(m, w, 0, -t, w + f, p.alto + f, t); addBox(m, -w, p.alto, -t, w, p.alto + f, t);
+      if (p.umbral) addBox(m, -w, 0, -t, w, f, t);
+      return m;
+    },
+  },
+  habitacion: {
+    name: 'Habitación', icon: '⌸', params: { ancho: 4, largo: 5, alto: 2.8, grosor: 0.2, puerta: true, ventana: true },
+    build: (p) => {
+      const m = { v: [], f: [] }, w = p.ancho / 2, l = p.largo / 2, H = p.alto, t = p.grosor;
+      addBox(m, -w, 0, -l, w, 0.15, l);                                 // piso
+      addBox(m, -w, 0, -l - t, w, H, -l);                               // fondo
+      if (p.ventana) { addBox(m, -w - t, 0, -l - t, -w, H, -0.6); addBox(m, -w - t, 0, 0.6, -w, H, l + t); addBox(m, -w - t, 0, -0.6, -w, 0.9, 0.6); addBox(m, -w - t, 2.1, -0.6, -w, H, 0.6); }
+      else addBox(m, -w - t, 0, -l - t, -w, H, l + t);                  // izquierda (con ventana)
+      addBox(m, w, 0, -l - t, w + t, H, l + t);                         // derecha
+      if (p.puerta) { addBox(m, -w, 0, l, -0.5, H, l + t); addBox(m, 0.5, 0, l, w, H, l + t); addBox(m, -0.5, 2.1, l, 0.5, H, l + t); }
+      else addBox(m, -w, 0, l, w, H, l + t);
+      return m;
+    },
+  },
+};
+// paredes a lo largo de una polilínea (puntos en coordenadas locales [x,z]); prolonga medio grosor en las uniones
+export function wallPath(points, alto = 2.8, grosor = 0.2, closed = false) {
+  const m = { v: [], f: [] }, t = grosor / 2, pts = closed ? [...points, points[0]] : points;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.05) continue;
+    const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux;
+    const ex0 = (i > 0 || closed) ? t : 0, ex1 = (i < pts.length - 2 || closed) ? t : 0;
+    const sx = ax - ux * ex0, sz = az - uz * ex0, fx = bx + ux * ex1, fz = bz + uz * ex1;
+    const c = (x, z, y, s) => [x + nx * t * s, y, z + nz * t * s];
+    addHex(m, [c(sx, sz, 0, -1), c(fx, fz, 0, -1), c(fx, fz, alto, -1), c(sx, sz, alto, -1), c(sx, sz, 0, 1), c(fx, fz, 0, 1), c(fx, fz, alto, 1), c(sx, sz, alto, 1)]);
+  }
+  return m;
+}
+
+// cubo de 1 m apoyado en el suelo (malla nueva)
+export const MESH_DEFAULT = (() => { const m = { v: [], f: [] }; addBox(m, -0.5, 0, -0.5, 0.5, 1, 0.5); return m; })();

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Nextco Engine</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b3d5c">
+<link rel="icon" href="icons/nextco.svg">
+<link rel="apple-touch-icon" href="icons/nextco-192.png">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/font.css">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": {
+    "three": "./lib/three/build/three.module.js",
+    "three/addons/": "./lib/three/addons/"
+} }
+</script>
+</head>
+<body>
+<div id="viewport"></div>
+
+<!-- ============ EDITOR (Macintosh clásico) ============ -->
+<div id="editor-ui">
+  <div id="menubar">
+    <div id="mb-menus"></div>
+    <div class="mb-right"><span id="win-title"></span><span id="mb-clock"></span></div>
+  </div>
+  <div id="menu-drop" class="hidden"></div>
+
+  <!-- barra de herramientas (como la de Unity: herramientas · reproducir · ventanas) -->
+  <div id="toolbar">
+    <button class="tb-dock" data-act="hierarchy" title="Jerarquía">☰</button>
+    <div class="tb-scroll">
+      <div class="tb-seg">
+        <button data-tool="translate" class="on" title="Mover (W)">✥</button>
+        <button data-tool="rotate" title="Rotar (E)">⟳</button>
+        <button data-tool="scale" title="Escalar (R)">⤢</button>
+        <button data-tool="snap" title="Imán">🧲</button>
+      </div>
+      <div class="tb-seg">
+        <button data-tool="undo" title="Deshacer (Ctrl+Z)">↶</button>
+        <button data-tool="redo" title="Rehacer (Ctrl+Y)">↷</button>
+      </div>
+      <div class="tb-seg">
+        <button data-tool="focus" title="Enfocar (F)">◎</button>
+        <button data-tool="dup" title="Duplicar">⧉</button>
+        <button data-tool="del" title="Eliminar">🗑</button>
+      </div>
+      <button id="tb-play" class="tb-play" title="Jugar (Ctrl+R)">▶</button>
+      <div class="tb-seg">
+        <button data-act="create" title="Crear objeto">＋</button>
+        <button data-act="assets" title="Recursos (explorador)">📁</button>
+        <button data-act="scene" title="Mundo y cielo">☀</button>
+        <button data-act="mapa" title="Editor de mapas (OSM)">🗺</button>
+        <button data-act="mundo" title="Editor de mundos: esculpir, pintar, mallas y arquitectura">🖌</button>
+        <button data-act="lienzo" title="Lienzo UI: menús, HUD y pantallas (Canvas / TextMeshPro)">▣</button>
+        <button data-act="animation" title="Animación">🎞</button>
+        <button data-act="console" title="Consola">⌨</button>
+      </div>
+    </div>
+    <button class="tb-dock" data-act="inspector" title="Inspector">ⓘ</button>
+  </div>
+
+  <!-- paneles acoplados -->
+  <aside id="dock-left" class="dock">
+    <div class="dock-tab"><span class="dt-t">☰ Jerarquía</span><button class="dt-b" id="hier-add" title="Crear">＋▾</button><button class="dt-b" id="hier-group" title="Agrupar por tipo">▤</button><button class="dt-b dt-x" data-close="left" title="Cerrar">✕</button></div>
+    <div class="dock-search"><input type="search" id="hier-search" placeholder="🔍 Buscar nombre o tag"></div>
+    <div id="hier-body" class="dock-body"></div>
+    <div class="dock-grip" data-side="left"></div>
+  </aside>
+  <aside id="dock-right" class="dock">
+    <div class="dock-tab"><span class="dt-t">ⓘ Inspector</span><button class="dt-b" id="ins-lock" title="Bloquear selección">🔓</button><button class="dt-b dt-x" data-close="right" title="Cerrar">✕</button></div>
+    <div id="ins-body" class="dock-body"></div>
+    <div class="dock-grip" data-side="right"></div>
+  </aside>
+  <div id="dock-scrim"></div>
+
+  <section id="sheet" class="window hidden">
+    <div class="titlebar">
+      <button id="sheet-close" class="closebox" title="Cerrar"></button>
+      <button id="sheet-back" class="backbox hidden">◀</button>
+      <span class="tb-title"><b id="sheet-title"></b></span>
+      <button id="sheet-zoom" class="zoombox" title="Ampliar"></button>
+    </div>
+    <div id="sheet-body"></div>
+  </section>
+  <div id="fps" class="hidden"></div>
+</div>
+
+<!-- ============ PLAY ============ -->
+<div id="play-ui" class="hidden">
+  <div id="fx-vignette" class="fxl"></div>
+  <div id="fx-scan" class="fxl"></div>
+  <div id="fx-grain" class="fxl"></div>
+  <div id="fx-speed" class="fxl"></div>
+  <div id="touch-layer"></div>
+  <canvas id="hands"></canvas>
+  <div id="ui-layer"></div>
+  <div id="crosshair"></div>
+  <div id="dmg"></div>
+  <!-- HUD tipo lentes inteligentes -->
+  <div id="glass">
+    <div class="g-edge"></div>
+    <div class="g-panel g-tl">
+      <div class="g-row"><span class="g-k">SALUD</span><b id="hud-hp">100</b></div>
+      <div class="g-bar"><i id="g-hpbar"></i></div>
+      <div id="stamina" class="g-bar thin"><i id="stamina-fill"></i></div>
+    </div>
+    <div class="g-panel g-tr"><span id="hud-clock"></span><span class="g-k">OBJ <b id="hud-kills">0/0</b></span></div>
+    <div class="g-panel g-bl"><img id="g-equip-icon" alt=""><span id="g-equip-name">PUÑOS</span><b id="hud-ammo"></b></div>
+    <div id="g-buffs" class="g-panel g-l"></div>
+    <div id="g-notes"></div>
+    <div id="ar-box"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span id="look-info"></span></div>
+  </div>
+  <div id="msg"></div>
+  <div id="joy"><div id="joy-knob"></div></div>
+  <button id="btn-exit" class="hudbtn">■ Editor</button>
+  <button id="btn-pause" class="hudbtn">❚❚</button>
+  <button id="btn-use" class="hidden">✋</button>
+  <button id="btn-inv" title="Inventario (I / Tab)">◉</button>
+  <!-- inventario: rueda de 12 ranuras -->
+  <div id="inv" class="hidden">
+    <div class="inv-bg"></div>
+    <div id="inv-ring">
+      <div class="inv-disc"></div>
+      <div class="inv-hi"></div>
+      <div class="inv-slots"></div>
+      <div id="inv-center"></div>
+    </div>
+    <button id="inv-close">✕</button>
+  </div>
+  <button id="btn-sprint">»</button>
+  <button id="btn-jump">⤒</button>
+  <button id="btn-crouch">⤓</button>
+  <button id="btn-fire">✸</button>
+  <div id="pause-menu" class="hidden">
+    <div class="alert">
+      <div class="alert-icon">✋</div>
+      <h2>Pausa</h2>
+      <p>La partida está detenida.</p>
+      <button id="pm-continue" class="primary">Continuar</button>
+      <button id="pm-restart">Reiniciar nivel</button>
+      <button id="pm-console">Consola de comandos</button>
+      <button id="pm-editor">Salir al editor</button>
+    </div>
+  </div>
+  <div id="overlay" class="hidden">
+    <h1 id="ov-title"></h1>
+    <p id="ov-text"></p>
+    <div class="row"><button id="ov-retry">Reintentar</button><button id="ov-editor">Volver al editor</button></div>
+  </div>
+</div>
+
+<!-- ============ CONSOLA ============ -->
+<div id="console" class="hidden">
+  <div class="titlebar"><button id="console-close" class="closebox" title="Cerrar"></button><span class="tb-title"><b>Consola — Worksheet</b></span></div>
+  <div id="console-out"></div>
+  <div id="console-chips"></div>
+  <div class="term-in"><span>›</span><input id="console-in" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="escribe un comando (help)"><button id="console-run">↵</button></div>
+</div>
+
+<input type="file" id="file-input" multiple accept=".glb,.gltf,.obj,.ttf,.otf,.woff,.woff2,.osm,.kml,.kmz,.geojson,image/*,video/*,audio/*,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.mp3,.ogg,.wav,.m4a" hidden>
+<input type="file" id="json-input" accept=".nextco,.zip,.json,application/json,application/zip" hidden>
+<div id="toast"></div>
+<div id="scene-fade"></div>
+<div id="boot"><div class="boot-box"><div class="boot-icon nx"><svg width="40" height="40" viewBox="0 0 64 64"><path d="M32 3C32 3 9 27 9 41a23 23 0 0 0 46 0C55 27 32 3 32 3z" fill="#dff8ff" stroke="#0b3d5c" stroke-width="3"/><path d="M16 36c5-4 9-4 14 0s9 4 14 0 7-3 8-2" fill="none" stroke="#1fa6b8" stroke-width="4" stroke-linecap="round"/><path d="M14 45c5-4 10-4 15 0s10 4 15 0 8-3 9-2" fill="none" stroke="#1fa6b8" stroke-width="4" stroke-linecap="round"/><path d="M19 54c4-3 8-3 12 0s8 3 12 0" fill="none" stroke="#0b3d5c" stroke-width="3.5" stroke-linecap="round"/></svg></div><b>Nextco Engine</b><small class="boot-tag">Sigue la corriente</small><div class="barber"></div></div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
