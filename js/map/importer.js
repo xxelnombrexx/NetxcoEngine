@@ -1,5 +1,5 @@
 // Importador de mapas desde la galería:
-//  · Vectores con coordenadas reales: OpenStreetMap (.osm), Google Earth / My Maps (.kml, .kmz), GeoJSON.
+//  · Vectores con coordenadas reales: OpenStreetMap (.osm), KML/KMZ, GeoJSON.
 //  · Imágenes: capturas o dibujos de mapas (se clasifican los colores: edificios, calles, agua, áreas verdes),
 //    imágenes satelitales (se usan como suelo) y mapas de alturas en escala de grises.
 // El resultado es un paquete de mapa normal (una sola zona) que se construye con el mismo generador de ciudad.
@@ -52,7 +52,7 @@ function parseGeoJSON(text) {
   }
   return els;
 }
-// KML (Google Earth, My Maps): se clasifica por nombre/descripción; si no dice nada, polígono = edificio y línea = calle
+// KML: se clasifica por nombre/descripción; si no dice nada, polígono = edificio y línea = calle
 function parseKML(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml'), els = [];
   const coords = (s) => s.trim().split(/\s+/).map(p => p.split(',').map(Number)).filter(a => a.length >= 2 && isFinite(a[0])).map(([lon, lat]) => ({ lat, lon }));
@@ -144,17 +144,17 @@ export async function importVector(buf, name, opts = {}, log = () => {}) {
     try { h = await fetchHeights(P, -half, -half, cols, cols, cell, 15, log); log('Relieve real descargado'); }
     catch { h = new Float32Array(cols * cols).fill(3); log('Sin conexión: relieve plano (puedes usar una imagen de alturas)'); }
   }
-  return { format: 'doomed-map', version: 1, name: opts.name || name.replace(/\.[^.]+$/, ''), source: 'importado', date: Date.now(), center: { lat, lon }, size, grid: { cols, rows: cols, cell, x0: -half, z0: -half, h: packHeights(h) }, far: null, ...feats };
+  return { format: 'nextco-map', version: 1, name: opts.name || name.replace(/\.[^.]+$/, ''), source: 'importado', date: Date.now(), center: { lat, lon }, size, grid: { cols, rows: cols, cell, x0: -half, z0: -half, h: packHeights(h) }, far: null, ...feats };
 }
 
 // ---------------- imágenes de mapas ----------------
 // clases: 0 suelo · 1 edificio · 2 calle · 3 agua · 4 verde · 5 avenida · 6 escalera
 const PROTOS = {
   osm: [[217, 208, 201, 1], [196, 182, 171, 1], [255, 255, 255, 2], [247, 250, 191, 5], [252, 214, 164, 5], [249, 178, 156, 5], [250, 128, 114, 6], [170, 211, 223, 3], [200, 250, 204, 4], [173, 209, 158, 4], [205, 235, 176, 4], [224, 223, 223, 0], [242, 239, 233, 0]],
-  google: [[232, 234, 237, 1], [218, 220, 224, 1], [241, 243, 244, 1], [255, 255, 255, 2], [254, 226, 147, 5], [252, 232, 138, 5], [253, 226, 147, 5], [170, 218, 255, 3], [156, 192, 249, 3], [192, 236, 174, 4], [206, 234, 214, 4], [245, 245, 245, 0], [248, 249, 250, 0]],
+  alt: [[232, 234, 237, 1], [218, 220, 224, 1], [241, 243, 244, 1], [255, 255, 255, 2], [254, 226, 147, 5], [252, 232, 138, 5], [253, 226, 147, 5], [170, 218, 255, 3], [156, 192, 249, 3], [192, 236, 174, 4], [206, 234, 214, 4], [245, 245, 245, 0], [248, 249, 250, 0]],
   dibujo: [[0, 0, 0, 1], [60, 60, 60, 1], [255, 255, 255, 2], [40, 110, 220, 3], [0, 0, 255, 3], [60, 170, 60, 4], [0, 200, 0, 4], [255, 200, 0, 5], [200, 120, 40, 6], [255, 128, 0, 6]],
 };
-PROTOS.auto = [...PROTOS.osm, ...PROTOS.google];
+PROTOS.auto = [...PROTOS.osm, ...PROTOS.alt];
 const GROUND = { 0: [118, 120, 72], 1: [52, 48, 44], 2: [72, 72, 76], 3: [66, 88, 96], 4: [95, 126, 67], 5: [62, 62, 66], 6: [168, 157, 140] };
 
 export async function importImage(buf, name, opts = {}, log = () => {}) {
@@ -249,7 +249,7 @@ export async function importImage(buf, name, opts = {}, log = () => {}) {
   }
   log(`Árboles: ${trees.length} · zona de ${Math.round(W * mpp)}×${Math.round(H * mpp)} m`);
   return {
-    format: 'doomed-map', version: 1, name: opts.name || name.replace(/\.[^.]+$/, ''), source: 'imagen', date: Date.now(), center: opts.center || { lat: -33.0426, lon: -71.6266 }, size,
+    format: 'nextco-map', version: 1, name: opts.name || name.replace(/\.[^.]+$/, ''), source: 'imagen', date: Date.now(), center: opts.center || { lat: -33.0426, lon: -71.6266 }, size,
     grid: { cols, rows: cols, cell, x0: -half, z0: -half, h: packHeights(h) }, far: null,
     ground: { mode: style === 'satelital' ? 'satelital' : 'clases', url: gc.toDataURL('image/png'), x0: -W * mpp / 2, z0: -H * mpp / 2, w: W * mpp, h: H * mpp },
     buildings, roads: [], areas: [], trees, funiculars: [],

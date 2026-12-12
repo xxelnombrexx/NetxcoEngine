@@ -1,10 +1,10 @@
-// Ciudad viva (modo mundo abierto tipo GTA): red de calles del mapa, tráfico, peatones, vehículos
+// Ciudad viva (modo mundo abierto): red de calles del mapa, tráfico, peatones, vehículos
 // manejables, policía con nivel de búsqueda (estrellas), dinero y misiones encadenadas.
 // Funciona sobre cualquier Mapa OSM (o sin mapa: solo vehículos y misiones).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVehicleMesh, Vehicle, VEHICLE_KINDS, CAR_COLORS } from '../game/vehicles.js';
-import { ps1Material } from '../map/ps1.js';
+import { r32Material } from '../map/retro32.js';
 import { Emitter, presetConfig } from '../core/particles.js';
 import { audio } from '../core/audio.js';
 import { mapImage } from '../map/minimap.js';
@@ -90,7 +90,7 @@ function colorBox(w, h, d, x, y, z, color) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
 }
 function buildPed() {
-  PED_MAT ||= ps1Material(new THREE.MeshLambertMaterial({ vertexColors: true }), { affine: false });
+  PED_MAT ||= r32Material(new THREE.MeshLambertMaterial({ vertexColors: true }), { affine: false });
   const skin = pick(SKIN), shirt = pick(SHIRT), pants = pick(PANTS), hair = pick(['#1a1410', '#3b2a1c', '#7a5a3a', '#d9c39a', '#2a2a2a']);
   const body = mergeGeometries([
     colorBox(0.46, 0.6, 0.26, 0, 1.12, 0, shirt), colorBox(0.13, 0.56, 0.15, -0.3, 1.12, 0, shirt), colorBox(0.13, 0.56, 0.15, 0.3, 1.12, 0, shirt),

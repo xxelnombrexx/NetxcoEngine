@@ -1,5 +1,5 @@
 // Gestor de proyectos: el MOTOR (Nextco Engine) es uno solo; cada juego/escena es un proyecto separado.
-const INDEX = 'doomed_proyectos', PREFIX = 'doomed_proy_', CURRENT = 'doomed_actual';
+const INDEX = 'nextco_proyectos', PREFIX = 'nextco_proy_', CURRENT = 'nextco_actual';
 
 export const DEFAULT_GAME = {
   hpMax: 100, ammo: 50, speed: 5.0, sprint: 1.65, staminaMax: 100,
@@ -29,9 +29,9 @@ export const projects = {
     return id;
   },
   rename(id, name) { const idx = read(INDEX, []), p = idx.find(x => x.id === id); if (p) { p.name = name; write(INDEX, idx); } },
-  thumb(id) { return localStorage.getItem('doomed_thumb_' + id) || ''; },
-  setThumb(id, url) { try { localStorage.setItem('doomed_thumb_' + id, url); } catch { /* sin espacio */ } },
-  remove(id) { write(INDEX, read(INDEX, []).filter(p => p.id !== id)); localStorage.removeItem(PREFIX + id); localStorage.removeItem('doomed_thumb_' + id); if (this.currentId === id) localStorage.removeItem(CURRENT); },
+  thumb(id) { return localStorage.getItem('nextco_thumb_' + id) || ''; },
+  setThumb(id, url) { try { localStorage.setItem('nextco_thumb_' + id, url); } catch { /* sin espacio */ } },
+  remove(id) { write(INDEX, read(INDEX, []).filter(p => p.id !== id)); localStorage.removeItem(PREFIX + id); localStorage.removeItem('nextco_thumb_' + id); if (this.currentId === id) localStorage.removeItem(CURRENT); },
   duplicate(id) { const p = this.get(id), d = this.load(id); return p && d ? this.create(p.name + ' (copia)', d) : null; },
   get currentId() { return localStorage.getItem(CURRENT); },
   set currentId(id) { localStorage.setItem(CURRENT, id); },

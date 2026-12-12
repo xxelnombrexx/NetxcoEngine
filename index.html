@@ -22,7 +22,7 @@
 <body>
 <div id="viewport"></div>
 
-<!-- ============ EDITOR (Macintosh clásico) ============ -->
+<!-- ============ EDITOR ============ -->
 <div id="editor-ui">
   <div id="menubar">
     <div id="mb-menus"></div>
@@ -30,7 +30,7 @@
   </div>
   <div id="menu-drop" class="hidden"></div>
 
-  <!-- barra de herramientas (como la de Unity: herramientas · reproducir · ventanas) -->
+  <!-- barra de herramientas: herramientas · reproducir · ventanas -->
   <div id="toolbar">
     <button class="tb-dock" data-act="hierarchy" title="Jerarquía">☰</button>
     <div class="tb-scroll">
@@ -56,7 +56,7 @@
         <button data-act="scene" title="Mundo y cielo">☀</button>
         <button data-act="mapa" title="Editor de mapas (OSM)">🗺</button>
         <button data-act="mundo" title="Editor de mundos: esculpir, pintar, mallas y arquitectura">🖌</button>
-        <button data-act="lienzo" title="Lienzo UI: menús, HUD y pantallas (Canvas / TextMeshPro)">▣</button>
+        <button data-act="lienzo" title="Lienzo UI: menús, HUD y pantallas">▣</button>
         <button data-act="animation" title="Animación">🎞</button>
         <button data-act="console" title="Consola">⌨</button>
       </div>
@@ -168,6 +168,16 @@
 <div id="scene-fade"></div>
 <div id="boot"><div class="boot-box"><div class="boot-icon nx"><svg width="40" height="40" viewBox="0 0 64 64"><path d="M32 3C32 3 9 27 9 41a23 23 0 0 0 46 0C55 27 32 3 32 3z" fill="#dff8ff" stroke="#0b3d5c" stroke-width="3"/><path d="M16 36c5-4 9-4 14 0s9 4 14 0 7-3 8-2" fill="none" stroke="#1fa6b8" stroke-width="4" stroke-linecap="round"/><path d="M14 45c5-4 10-4 15 0s10 4 15 0 8-3 9-2" fill="none" stroke="#1fa6b8" stroke-width="4" stroke-linecap="round"/><path d="M19 54c4-3 8-3 12 0s8 3 12 0" fill="none" stroke="#0b3d5c" stroke-width="3.5" stroke-linecap="round"/></svg></div><b>Nextco Engine</b><small class="boot-tag">Sigue la corriente</small><div class="barber"></div></div></div>
 
-<script type="module" src="js/main.js"></script>
+<script>
+// si una actualización dejó archivos viejos en caché y falta un módulo: limpia el caché y recarga una vez
+function nxRecover() {
+  if (sessionStorage.getItem('nx_rec')) { var b = document.getElementById('boot'); if (b) b.textContent = 'No se pudo cargar Nextco: recarga la página.'; return; }
+  sessionStorage.setItem('nx_rec', '1');
+  var regs = navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); }) : Promise.resolve();
+  var cs = self.caches ? caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }) : Promise.resolve();
+  Promise.all([regs, cs]).finally(function () { location.reload(); });
+}
+</script>
+<script type="module" src="js/main.js" onerror="nxRecover()"></script>
 </body>
 </html>

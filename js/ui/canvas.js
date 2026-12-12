@@ -169,10 +169,10 @@ export class UICanvas {
     const want = parts.join(', ');
     if (replay || I.animation !== want) { I.animation = 'none'; void n.inner.offsetWidth; I.animation = want; }
   }
-  // ---------- texto estilo TextMeshPro ----------
+  // ---------- texto enriquecido ----------
   styleText(n) {
     const t = n.e.text, X = n.txt.style, C = n.tc.style;
-    const font = t.font || this.doc.font || 'DoomPixel';
+    const font = t.font || this.doc.font || 'NextcoPixel';
     Object.assign(X, {
       fontFamily: font.includes(',') || font.startsWith('"') ? font : `"${font}", sans-serif`, color: t.color, fontWeight: t.bold ? 'bold' : 'normal', fontStyle: t.italic ? 'italic' : 'normal',
       textDecoration: t.underline ? 'underline' : 'none', textTransform: t.upper ? 'uppercase' : 'none', letterSpacing: t.spacing + 'px', lineHeight: t.lineH,

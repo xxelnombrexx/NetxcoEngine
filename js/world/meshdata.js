@@ -1,5 +1,5 @@
 // Mallas editables: datos { v: [x,y,z, …], f: [[i,j,k,(l…)], …] } en coordenadas locales del objeto.
-// Operaciones estilo modo edición de Blender (extruir, inset, subdividir, unir, rellenar, borrar, voltear)
+// Operaciones de edición de malla (extruir, inset, subdividir, unir, rellenar, borrar, voltear)
 // y generadores de arquitectura (paredes con vanos, losas, escaleras, columnas, arcos, techos, barandas, habitaciones).
 import * as THREE from 'three';
 

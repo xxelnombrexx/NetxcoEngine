@@ -7,7 +7,7 @@ import { presetConfig } from './particles.js';
 import { controllerFromPreset } from '../play/controller.js';
 import { itemTexture, itemDef } from '../game/items.js';
 import { assets } from './assets.js';
-import { ps1Material } from '../map/ps1.js';
+import { r32Material } from '../map/retro32.js';
 import { buildCity, MAP_DEFAULTS, BLD_DEFAULTS } from '../map/city.js';
 import { MapStreamer, STREAM_DEFAULTS } from '../map/stream.js';
 import { QUAD_PRESETS, quadTexture } from './quads.js';
@@ -66,7 +66,7 @@ export const MESH_TYPES = ['cubo', 'plano', 'cilindro', 'esfera', 'cono', 'piram
 export const TAGS = ['Untagged', 'Player', 'Enemigo', 'Pared', 'Suelo', 'Techo', 'Interactuable', 'Trigger', 'Decoración'];
 
 export const SPRITE_DEFAULTS = { proc: '', cols: 1, rows: 1, frames: 1, fps: 8, loop: true, billboard: 'completo' };
-export const BILLBOARDS = { completo: 'Siempre de frente', vertical: 'Gira solo en Y (estilo DOOM)', fijo: 'Fijo (plano)' };
+export const BILLBOARDS = { completo: 'Siempre de frente', vertical: 'Gira solo en Y (sprite clásico)', fijo: 'Fijo (plano)' };
 
 export function uid() { return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
@@ -184,7 +184,7 @@ function ownClone(tex, tile) {
 function editorOnly(o) { o.userData.editorOnly = true; return o; }
 
 async function meshMaterial(d) {
-  const m = ps1Material(new THREE.MeshLambertMaterial({ color: d.color }));
+  const m = r32Material(new THREE.MeshLambertMaterial({ color: d.color }));
   const tex = await resolveTexture(d.texture);
   if (tex) { m.map = ownClone(tex, d.tile); }
   if (d.texture?.startsWith('img:') && d.cutout !== 0) { m.alphaTest = d.cutout ?? 0.4; m.side = THREE.DoubleSide; }   // PNG con transparencia: sin fondo negro
@@ -399,7 +399,7 @@ export async function buildVisual(g, d) {
       else if (key.startsWith('img:')) { try { tex = await assets.texture(key.slice(4)); } catch { tex = null; } }
       else tex = getProcTexture(key);
       const base = q.unlit ? new THREE.MeshBasicMaterial({ color: d.color || '#ffffff' }) : new THREE.MeshLambertMaterial({ color: d.color || '#ffffff' });
-      const mat = ps1Material(base, { affine: false });
+      const mat = r32Material(base, { affine: false });
       if (tex) { mat.map = tex; }
       mat.alphaTest = q.cutout ?? 0.5; mat.side = THREE.DoubleSide;
       const geo = new THREE.PlaneGeometry(1, 1); geo.translate(0, 0.5, 0);    // pivote abajo: crece desde el suelo

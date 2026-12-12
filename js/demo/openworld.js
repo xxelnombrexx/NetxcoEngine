@@ -1,4 +1,4 @@
-// "Valparaíso Libre": proyecto de demostración de mundo abierto tipo GTA, armado solo con las
+// "Valparaíso Libre": proyecto de demostración de mundo abierto, armado solo con las
 // herramientas del motor (Mapa OSM, Ciudad viva, Vehículos, Misiones, Escenas, Lienzo UI, HUD,
 // controles táctiles). Con internet usa calles y edificios reales de Valparaíso; sin internet,
 // un cerro sintético.
@@ -15,7 +15,7 @@ const isCar = (k) => ['trunk', 'primary', 'secondary', 'tertiary', 'residential'
 const RW = { trunk: 12, primary: 11, secondary: 9, tertiary: 8, residential: 6, unclassified: 6, living_street: 5 };
 const r2 = (v) => Math.round(v * 100) / 100;
 // Plaza Sotomayor ↔ Cerro Concepción: el plan, los cerros y el puerto en un solo cuadro
-export const GTA_CENTER = { lat: -33.0418, lon: -71.6272, size: 900 };
+export const OW_CENTER = { lat: -33.0418, lon: -71.6272, size: 900 };
 
 function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('sin respuesta')), ms))]); }
 
@@ -37,13 +37,13 @@ function roadSpots(city) {
   return out.filter(s => s.y > 0.4);
 }
 
-export async function createGTAProject(app, { name = 'Valparaíso Libre', real = true } = {}, log = () => {}) {
+export async function createOpenWorldProject(app, { name = 'Valparaíso Libre', real = true } = {}, log = () => {}) {
   // 1) el mapa
   let data = null;
   if (real) {
     try {
       log('Descargando calles y edificios reales de Valparaíso (OpenStreetMap)…');
-      data = await withTimeout(downloadMap({ ...GTA_CENTER, name: 'Valparaíso' }, log), 150000);
+      data = await withTimeout(downloadMap({ ...OW_CENTER, name: 'Valparaíso' }, log), 150000);
     } catch (e) { log('Sin conexión con OpenStreetMap (' + e.message + '): uso un cerro sintético'); data = null; }
   }
   if (!data) data = syntheticMap({ name: 'Valparaíso (sintético)', size: 760 });
@@ -117,7 +117,7 @@ export async function createGTAProject(app, { name = 'Valparaíso Libre', real =
   const s = app.settings;
   s.drawDistance = 1600; s.fogDensity = 0.0012; s.fog = '#b9c6d2';
   if (s.skybox.mode === 'color') s.skybox.mode = 'procedural';
-  s.ps1 = { ...s.ps1, on: true }; s.camanchaca = { ...s.camanchaca, on: true, top: 20, thick: 38, dens: 0.0035 };
+  s.r32 = { ...s.r32, on: true }; s.camanchaca = { ...s.camanchaca, on: true, top: 20, thick: 38, dens: 0.0035 };
   s.game = { ...s.game, startItems: 'bate:1, escopeta:1, cartuchos:30, botiquin_obj:2, linterna:1', startHour: 16.5 };
   await app.applySettings();
 

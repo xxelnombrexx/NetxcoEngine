@@ -1,6 +1,6 @@
 // Caché permanente de chunks de mapa en IndexedDB: lo descargado una vez de OpenStreetMap
 // queda en el teléfono y vuelve a cargar sin internet.
-const DB = 'doomed_osm', ST = 'tiles';
+const DB = 'nextco_osm', ST = 'tiles';
 let dbp = null;
 function db() {
   return dbp || (dbp = new Promise((res, rej) => {

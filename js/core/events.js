@@ -1,4 +1,4 @@
-// Sistema de eventos programables (tipo UnityEvent / Trigger):
+// Sistema de eventos programables (disparadores y acciones):
 // CUANDO pasa algo (disparador) → SI se cumple una condición → HACER una lista de acciones sobre objetivos.
 import * as THREE from 'three';
 

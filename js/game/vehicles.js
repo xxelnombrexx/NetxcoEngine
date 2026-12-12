@@ -1,8 +1,8 @@
-// Vehículos: modelos low-poly estilo PS1 hechos por código (un solo mesh con colores por vértice)
+// Vehículos: modelos low-poly estilo retro hechos por código (un solo mesh con colores por vértice)
 // y física arcade (acelerar, frenar, doblar, choques contra edificios, subir cerros).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ps1Material } from '../map/ps1.js';
+import { r32Material } from '../map/retro32.js';
 
 export const VEHICLE_KINDS = {
   sedan:     { label: 'Auto', len: 4.2, wid: 1.8, speed: 24, acc: 9, radius: 1.5 },
@@ -30,7 +30,7 @@ function box(w, h, l, x, y, z, color, geos) {
 const MATS = {};
 function mats() {
   if (MATS.body) return MATS;
-  MATS.body = ps1Material(new THREE.MeshLambertMaterial({ vertexColors: true }), { affine: false });
+  MATS.body = r32Material(new THREE.MeshLambertMaterial({ vertexColors: true }), { affine: false });
   MATS.lights = new THREE.MeshBasicMaterial({ vertexColors: true });
   MATS.sirenR = new THREE.MeshBasicMaterial({ color: '#ff2a2a' }); MATS.sirenB = new THREE.MeshBasicMaterial({ color: '#2a6aff' });
   return MATS;

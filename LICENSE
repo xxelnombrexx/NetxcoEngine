@@ -1,0 +1,14 @@
+Proyecto Nextco — Nextco Engine
+Copyright (c) 2026 Nextco. Todos los derechos reservados.
+
+El código, la interfaz, la fuente pixel, los sprites, los sonidos, los modelos y los textos de este
+repositorio son obra del Proyecto Nextco. Se publican para poder verlos; no se concede permiso para
+copiarlos, modificarlos, redistribuirlos ni usarlos en otros productos sin autorización escrita
+del autor.
+
+Los juegos creados con Nextco Engine pertenecen a sus autores.
+
+Componentes de terceros (conservan sus propias licencias):
+- Three.js (lib/three): licencia MIT, ver lib/three/LICENSE.
+- Datos de mapas de OpenStreetMap: © colaboradores de OpenStreetMap, licencia ODbL
+  (se descargan al usarlos; no vienen incluidos en este repositorio).

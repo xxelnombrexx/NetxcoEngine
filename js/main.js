@@ -1,4 +1,5 @@
 // NEXTCO ENGINE — "siguiente río": motor 3D hecho en el celular, para el celular. Punto de entrada.
+import { migrateStorage } from './core/migrate.js';   // primero: pasa los datos antiguos a los nombres de Nextco
 import * as THREE from 'three';
 import { Engine } from './core/engine.js';
 import { assets } from './core/assets.js';
@@ -18,8 +19,8 @@ import { projects, DEFAULT_GAME } from './core/projects.js';
 import { Editor } from './editor/editor.js';
 import { UI, toast } from './editor/ui.js';
 import { PlayMode } from './play/play.js';
-import { demoScene } from './demo/doomlevel.js';
-import { PS1, applyPS1Settings } from './map/ps1.js';
+import { demoScene } from './demo/fpsdemo.js';
+import { R32, applyR32Settings } from './map/retro32.js';
 import { CITY_CFG, tickCities } from './map/city.js';
 import { tickStreamers } from './map/stream.js';
 import { WorldEditor } from './world/worldeditor.js';
@@ -34,7 +35,7 @@ import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '2.1';
+export const VERSION = '2.2';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -66,13 +67,15 @@ class App {
     out.skybox.cube = [...(out.skybox.cube || []), '', '', '', '', '', ''].slice(0, 6);
     out.audio = { ...AUDIO_SETTINGS, ...(s?.audio || {}) };
     out.fx = { vignette: 0.3, scanlines: 0, grain: 0, grade: 'ninguno', shake: 1, speedLines: true, impacts: true, ...(s?.fx || {}) };
-    out.ps1 = { on: false, snap: 120, affine: 0.35, dither: true, ...(s?.ps1 || {}) };
+    out.r32 = { on: false, snap: 120, affine: 0.35, dither: true, ...(s?.r32 || {}) };
     out.camanchaca = { on: false, top: 40, thick: 45, dens: 0.012, color: '#c9d3dc', ...(s?.camanchaca || {}) };
     out.drawDistance = +(s?.drawDistance) || 600;
     return out;
   }
 
   async init() {
+    sessionStorage.removeItem('nx_rec');
+    await migrateStorage();
     try { await assets.init(); } catch (e) { console.warn(e); toast('IndexedDB no disponible: no se podrán guardar assets', 4000); }
     this.console = new GameConsole();
     this.editor = new Editor(this);
@@ -101,11 +104,11 @@ class App {
       this.particles.paused = this.playing ? !running : !this.settings.previewFx;
       this.particles.sync(objs);
       this.particles.update(dt, this.engine.camera, this.engine.renderer);
-      // estilo PS1, camanchaca, noche (ventanas y faroles) y animación de la ciudad
-      applyPS1Settings(this.settings, this.engine.camera.aspect);
-      if (this.view?.ortho && !this.playing) PS1.cam.value.w = 0;   // sin camanchaca en vista ortográfica (la cámara está lejos)
-      PS1.night.value = this.world.dayNight ? 1 - (this.world.dayFactor ?? 1) : 0;
-      PS1.time.value += dt;
+      // estilo retro 32 bits, camanchaca, noche (ventanas y faroles) y animación de la ciudad
+      applyR32Settings(this.settings, this.engine.camera.aspect);
+      if (this.view?.ortho && !this.playing) R32.cam.value.w = 0;   // sin camanchaca en vista ortográfica (la cámara está lejos)
+      R32.night.value = this.world.dayNight ? 1 - (this.world.dayFactor ?? 1) : 0;
+      R32.time.value += dt;
       tickCities(this.playing && !running ? 0 : dt);
       // mapas por chunks: siguen al jugador (en juego) o al punto que mira el editor
       {
@@ -129,19 +132,19 @@ class App {
     if (await loadBundledGame(this)) { document.getElementById('boot')?.remove(); return; }
     // proyectos: migración de v0.1 y demo inicial
     if (!projects.list().length) {
-      let old = null; try { old = JSON.parse(localStorage.getItem('idengine3d_escena') || 'null'); } catch { old = null; }
+      let old = null; try { old = JSON.parse(localStorage.getItem('nextco_v01_escena') || 'null'); } catch { old = null; }
       if (old?.entities?.length) projects.create('Mi escena (v0.1)', old);
-      projects.currentId = projects.create('Demo DOOM', demoScene());
-      localStorage.setItem('doomed_demo_v4', '1'); localStorage.setItem('doomed_demo_v6', '1');
+      projects.currentId = projects.create('Demo FPS retro', demoScene());
+      localStorage.setItem('nextco_demo_v4', '1'); localStorage.setItem('nextco_demo_v6', '1');
     }
     // nuevo demo de la v0.3 (una sola vez): muestra skybox, partículas, física, eventos y animación
-    if (!localStorage.getItem('doomed_demo_v6')) {
+    if (!localStorage.getItem('nextco_demo_v6')) {
       projects.currentId = projects.create('Demo v0.6 (guantes e inventario)', demoScene());
-      for (const k of ['doomed_demo_v3', 'doomed_demo_v4', 'doomed_demo_v6']) localStorage.setItem(k, '1');
+      for (const k of ['nextco_demo_v3', 'nextco_demo_v4', 'nextco_demo_v6']) localStorage.setItem(k, '1');
     }
     const id = projects.get(projects.currentId) ? projects.currentId : projects.list()[0].id;
-    // como Unity Hub: primero el selector de proyectos (se puede desactivar)
-    if (localStorage.getItem('doomed_hub') !== '0' && !new URLSearchParams(location.search).has('directo')) this.hub.show(true);
+    // primero el Hub: selector de proyectos (se puede desactivar)
+    if (localStorage.getItem('nextco_hub') !== '0' && !new URLSearchParams(location.search).has('directo')) this.hub.show(true);
     else await this.openProject(id, false);
     document.getElementById('boot').remove();
   }
@@ -179,7 +182,7 @@ class App {
     } catch (e) { console.warn('miniatura', e); }
   }
 
-  // ---------------- escenas (como Build Settings de Unity) ----------------
+  // ---------------- escenas (orden del juego y escena inicial) ----------------
   get scenes() { return this.proj?.scenes || []; }
   get buildScenes() { return this.scenes.filter(s => s.inBuild !== false); }
   get sceneName() { return this.currentScene()?.name || ''; }
@@ -284,7 +287,7 @@ class App {
 
   // ---------------- escena ----------------
   serialize() {
-    return { format: 'doomeditor', version: 2, settings: structuredClone(this.settings), entities: [...this.objects.values()].map(g => structuredClone(g.userData.entity)), ui: structuredClone(this.sceneUI) };
+    return { format: 'nextco', version: 2, settings: structuredClone(this.settings), entities: [...this.objects.values()].map(g => structuredClone(g.userData.entity)), ui: structuredClone(this.sceneUI) };
   }
   async loadScene(json) {
     const token = ++this._loadToken;
@@ -473,7 +476,7 @@ let _sn = 0;
 function sid() { return 's' + Date.now().toString(36) + (_sn++).toString(36); }
 function normalizeProject(data) {
   if (Array.isArray(data?.scenes) && data.scenes.length) {
-    const p = { format: 'doomeditor', version: 3, ...data };
+    const p = { format: 'nextco', version: 3, ...data };
     p.scenes = data.scenes.map(s => ({ kind: 'nivel', inBuild: true, ...s, id: s.id || sid(), name: s.name || 'Escena' }));
     if (!p.scenes.some(s => s.id === p.start)) p.start = p.scenes[0].id;
     if (!p.scenes.some(s => s.id === p.current)) p.current = p.start;
@@ -481,7 +484,7 @@ function normalizeProject(data) {
   }
   // proyecto antiguo (una sola escena): se convierte en "Nivel 1"
   const s = { id: sid(), name: 'Nivel 1', kind: 'nivel', inBuild: true, settings: data?.settings || {}, entities: data?.entities || [], ui: data?.ui || null };
-  return { format: 'doomeditor', version: 3, scenes: [s], start: s.id, current: s.id };
+  return { format: 'nextco', version: 3, scenes: [s], start: s.id, current: s.id };
 }
 function sceneTemplate(t, ctx = {}) {
   if (t === 'demo') return demoScene();
@@ -499,14 +502,14 @@ function projectTemplate(t, name) {
     lvl.ui = { elements: [...UI_TEMPLATES.pausa.make(), ...UI_TEMPLATES.muerte.make(), ...UI_TEMPLATES.victoria.make()] };
     const menu = sceneTemplate('menu', { firstLevel: 'Nivel 1', title: (name || 'MI JUEGO').toUpperCase() });
     const a = { id: sid(), name: 'Menú principal', kind: 'menu', inBuild: true, ...menu }, b = { id: sid(), name: 'Nivel 1', kind: 'nivel', inBuild: true, ...lvl };
-    return { format: 'doomeditor', version: 3, scenes: [a, b], start: a.id, current: a.id };
+    return { format: 'nextco', version: 3, scenes: [a, b], start: a.id, current: a.id };
   }
   return normalizeProject(t === 'demo' ? demoScene() : emptyScene());
 }
 
 function emptyScene() {
   return {
-    format: 'doomeditor', version: 2, settings: { game: { ...DEFAULT_GAME } },
+    format: 'nextco', version: 2, settings: { game: { ...DEFAULT_GAME } },
     entities: [
       defaultData('plano', { name: 'Suelo', scl: [30, 30, 1], tag: 'Suelo' }),
       defaultData('spawn', { pos: [0, 0, 4] }),
@@ -619,7 +622,7 @@ function registerCommands(app) {
     if (app.playing) throw new Error('Por ahora spawn funciona en el editor');
     await app.ui.create(type); return `${type} creado`;
   }, '<tipo>');
-  c.register('ps1', 'estilo PS1 (vértices temblorosos, texturas afines, 15 bits)', ([v]) => { app.settings.ps1.on = onoff(v, app.settings.ps1.on); app.changed(); return `PS1 ${app.settings.ps1.on ? 'ON' : 'OFF'}`; }, '[on|off]');
+  c.register('retro32', 'estilo retro 32 bits (vértices temblorosos, texturas afines, 15 bits)', ([v]) => { app.settings.r32.on = onoff(v, app.settings.r32.on); app.changed(); return `Retro 32 bits ${app.settings.r32.on ? 'ON' : 'OFF'}`; }, '[on|off]');
   c.register('camanchaca', 'niebla costera baja [on|off] [techo m]', ([v, t]) => { const k = app.settings.camanchaca; k.on = onoff(v, k.on); if (t !== undefined) k.top = +t; app.changed(); return `Camanchaca ${k.on ? 'ON' : 'OFF'} · techo ${k.top} m`; }, '[on|off] [m]');
   c.register('chunks', 'estado de la carga por chunks [radio N] [objetos N]', ([k, v]) => {
     const st = [...app.objects.values()].map(g => g.userData.city).find(c => c?.isStreamer);

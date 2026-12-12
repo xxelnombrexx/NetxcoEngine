@@ -1,4 +1,4 @@
-// Mini librería de interfaz del editor (controles estilo Macintosh clásico)
+// Mini librería de interfaz del editor (controles estilo escritorio clásico)
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -13,8 +13,8 @@ export function h(tag, attrs = {}, ...kids) {
   return el;
 }
 export const cell = (label, ...ctrl) => h('div', { class: 'cell' }, h('label', {}, label), h('div', { class: 'ctrl' }, ...ctrl));
-// grupo plegable (en el Inspector se ve como componente de Unity: ▾ icono título)
-const FOLD_KEY = 'doomed_fold';
+// grupo plegable (en el Inspector se ve como componente: ▾ icono título)
+const FOLD_KEY = 'nextco_fold';
 const folded = new Set((() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY)) || []; } catch { return []; } })());
 export function group(title, ...cells) {
   if (!title) return h('section', { class: 'gbox nohead' }, h('div', { class: 'gb-body' }, ...cells));

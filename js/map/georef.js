@@ -23,7 +23,7 @@ export function mapRef(app) {
   }
   return null;
 }
-// "-33.0425, -71.6266" (como lo copia Google Maps / OSM) o "-33.0425 -71.6266" → [lat, lon]
+// "-33.0425, -71.6266" (como lo copian las apps de mapas) o "-33.0425 -71.6266" → [lat, lon]
 export function parseLatLon(text) {
   const m = String(text || '').replace(/[()°]/g, ' ').match(/(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)/);
   if (!m) return null;

@@ -1,4 +1,4 @@
-// Texto enriquecido estilo TextMeshPro → HTML seguro.
+// Texto enriquecido con etiquetas → HTML seguro.
 // Etiquetas: <b> <i> <u> <s> <color=#hex|nombre> <size=N|N%> <mark=#hex> <font=nombre> <sup> <sub> <br> <space=N>
 //            <wave> <shake> <rainbow> <pulse> (efectos por letra) · <sprite=idDeObjeto>
 const esc = (s) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

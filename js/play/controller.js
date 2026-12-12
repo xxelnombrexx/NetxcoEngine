@@ -1,4 +1,4 @@
-// Controlador del jugador: movimiento con peso e inercia (referencia: Lorn's Lure).
+// Controlador del jugador: movimiento con peso e inercia.
 // Estados: suelo · aire · deslizar · escalar · trepar (subir un borde) · noclip
 // Todo se configura en el componente "Jugador" del Spawn (Inspector).
 import * as THREE from 'three';
@@ -17,9 +17,9 @@ export const CONTROLLER_DEFAULTS = {
 };
 
 export const CONTROLLER_PRESETS = {
-  clasico: { label: 'Clásico (DOOM)', speed: 7, sprint: 1.35, accel: 30, decel: 30, airControl: 1, jump: 6, fallGravity: 1, slide: false, mantle: false, climb: 'no', dash: false, doubleJump: false, fallDamage: false, lookSmooth: 0, bob: 0.6, tilt: 0.3, fovKick: 0, weight: 0.6 },
+  clasico: { label: 'Clásico (arcade)', speed: 7, sprint: 1.35, accel: 30, decel: 30, airControl: 1, jump: 6, fallGravity: 1, slide: false, mantle: false, climb: 'no', dash: false, doubleJump: false, fallDamage: false, lookSmooth: 0, bob: 0.6, tilt: 0.3, fovKick: 0, weight: 0.6 },
   agil: { label: 'Ágil (arcade)', speed: 6.2, sprint: 1.5, accel: 14, decel: 10, airControl: 0.6, jump: 7.2, fallGravity: 1.3, coyote: 0.16, jumpBuffer: 0.16, slide: true, slideBoost: 1.35, mantle: true, climb: 'no', dash: true, dashCount: 1, doubleJump: true, fallDamage: false, lookSmooth: 40, bob: 0.8, tilt: 1, fovKick: 9, weight: 0.9 },
-  inercia: { label: 'Peso e inercia (tipo Lorn\'s Lure)' },
+  inercia: { label: 'Peso e inercia' },
   realista: { label: 'Realista', speed: 4, sprint: 1.7, accel: 5, decel: 6, airControl: 0.1, jump: 5.5, fallGravity: 1.2, slide: false, mantle: true, mantleHeight: 1.1, climb: 'escalable', climbSpeed: 1.6, climbCost: 30, dash: false, fallDamage: true, fallSafe: 9, lookSmooth: 22, bob: 1.3, tilt: 1.2, fovKick: 4, weight: 1.6 },
 };
 export function controllerFromPreset(name) { return { ...CONTROLLER_DEFAULTS, ...(CONTROLLER_PRESETS[name] || {}), preset: name }; }

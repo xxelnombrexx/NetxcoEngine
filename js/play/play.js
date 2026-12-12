@@ -26,7 +26,7 @@ import { JOY } from './input.js';
 import { assets as _assets } from '../core/assets.js';
 import { itemIconURL } from '../game/items.js';
 import { audio as _audio } from '../core/audio.js';
-const OPTS_KEY = 'doomed_opciones';   // opciones del jugador (volumen, retro…) compartidas entre escenas
+const OPTS_KEY = 'nextco_opciones';   // opciones del jugador (volumen, retro…) compartidas entre escenas
 const readOpts = () => { try { return JSON.parse(localStorage.getItem(OPTS_KEY)) || {}; } catch { return {}; } };
 const NON_COLLIDING = ['vehiculo', 'vida', 'mision', 'enemigo', 'pickup', 'salida', 'luz', 'spawn', 'vacio', 'sprite', 'video', 'rampa', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad'];
 const CENTER = new THREE.Vector2(0, 0);
@@ -289,7 +289,7 @@ export class PlayMode {
     switch (b) {
       case 'salud': return this.hp / (this.game.hpMax || 1); case 'estamina': return this.stamina / (this.game.staminaMax || 1);
       case 'volumen': return A.master; case 'musica': return A.music; case 'efectos': return A.sfx;
-      case 'mute': return _audio.muted ? 1 : 0; case 'retro': return s.retro ? 1 : 0; case 'ps1': return s.ps1.on ? 1 : 0; case 'fps': return s.showFps ? 1 : 0;
+      case 'mute': return _audio.muted ? 1 : 0; case 'retro': return s.retro ? 1 : 0; case 'r32': return s.r32.on ? 1 : 0; case 'fps': return s.showFps ? 1 : 0;
       case 'pantalla': return document.fullscreenElement ? 1 : 0;
       case 'var:': return +(this.events?.vars?.[varName] ?? 0);
       case 'vehiculo': return this.life?.driving ? Math.max(0, this.life.driving.hp) / 100 : 0;
@@ -305,7 +305,7 @@ export class PlayMode {
       case 'efectos': s.audio.sfx = o.sfx = x; _audio.setVolumes(s.audio); break;
       case 'mute': _audio.muted = o.muted = !!x; _audio.applyVolumes(); break;
       case 'retro': s.retro = o.retro = !!x; this.app.engine.setRetro(s.retro); break;
-      case 'ps1': s.ps1.on = o.ps1 = !!x; break;
+      case 'r32': s.r32.on = o.r32 = !!x; break;
       case 'fps': s.showFps = o.fps = !!x; break;
       case 'pantalla': if (x) document.documentElement.requestFullscreen?.().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen?.(); break;
       case 'var:': if (varName) this.events?.setVar(varName, '=', x); return;
@@ -316,7 +316,7 @@ export class PlayMode {
     const o = readOpts(), s = this.app.settings;
     if (o.master !== undefined) s.audio.master = o.master; if (o.music !== undefined) s.audio.music = o.music; if (o.sfx !== undefined) s.audio.sfx = o.sfx;
     if (o.retro !== undefined) { s.retro = o.retro; this.app.engine.setRetro(o.retro); }
-    if (o.ps1 !== undefined) s.ps1.on = o.ps1; if (o.fps !== undefined) s.showFps = o.fps;
+    if (o.r32 !== undefined) s.r32.on = o.r32; if (o.fps !== undefined) s.showFps = o.fps;
     if (o.muted !== undefined) { _audio.muted = o.muted; _audio.applyVolumes?.(); }
   }
   uiAction(a, el) {

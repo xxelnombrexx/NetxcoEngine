@@ -1,5 +1,5 @@
 /* ==========================================================================
-   NEXTCO ENGINE (antes Doom Editor) — interfaz inspirada en el Macintosh clásico (System 7 / Mac OS 8)
+   NEXTCO ENGINE — interfaz de escritorio clásico adaptada al dedo
    Ventanas con barras de título rayadas, barra de menús, paleta de herramientas,
    botones "Platinum", casillas con ✕, menús emergentes con sombra dura.
    ========================================================================== */
@@ -62,13 +62,13 @@ hr{border:0;border-top:1px dotted #888;margin:4px 2px}
 
 #sheet{position:fixed;left:4px;right:4px;bottom:4px;max-height:52vh;z-index:20;display:flex;flex-direction:column;background:var(--plat);border:1px solid #000;box-shadow:2px 2px 0 #000;margin-bottom:var(--safe-bot)}
 #sheet.max{max-height:calc(100vh - 34px - var(--safe-top))}
-/* en el editor la ventana flota abajo, en el centro entre los dos paneles (como la ventana Project de Unity) */
+/* en el editor la ventana flota abajo, en el centro entre los dos paneles  */
 body.editing #sheet{left:calc(var(--dlw) + 4px);right:calc(var(--drw) + 4px);max-height:calc((100vh - var(--edtop)) * .62)}
 body.editing #sheet.max{top:calc(var(--edtop) + 4px);max-height:none}
 #sheet-body{overflow:auto;padding:6px 8px 14px;-webkit-overflow-scrolling:touch}
 
 /* ==========================================================================
-   v0.7 — DISEÑO TIPO UNITY: barra de herramientas + Jerarquía + Inspector
+   v0.7 — DISEÑO DEL EDITOR: barra de herramientas + Jerarquía + Inspector
    ========================================================================== */
 :root{--edtop:calc(60px + var(--safe-top));--dl:190px;--dr:270px;--dlw:0px;--drw:0px}
 body.editing #viewport{top:var(--edtop);left:var(--dlw);right:var(--drw)}
@@ -159,7 +159,7 @@ body.dock-drawer .dt-x{display:inline-block}
 .ins-empty p{margin:8px 0 0}
 .ins-empty .bar{justify-content:center}
 
-/* grupos plegables: en ventanas son "group boxes"; en el Inspector, componentes estilo Unity */
+/* grupos plegables: en ventanas son "group boxes"; en el Inspector, componentes */
 .gb-head{display:flex;align-items:center;gap:5px;font:bold 12px var(--chi);cursor:default;user-select:none;-webkit-user-select:none;margin:-2px -2px 2px;padding:1px 2px}
 .gb-tri{font-size:9px;width:10px;text-align:center;transition:transform .12s}
 .gbox.folded .gb-tri{transform:rotate(-90deg)}
@@ -381,10 +381,10 @@ input.short{max-width:80px}
 
 
 /* ==========================================================================
-   HUD de LENTES INTELIGENTES + inventario radial (fuente DoomPixel)
+   HUD de LENTES INTELIGENTES + inventario radial (fuente NextcoPixel)
    ========================================================================== */
 #hands{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}
-:is(#glass,.glass-prev){position:absolute;inset:0;pointer-events:none;perspective:620px;font-family:'DoomPixel',monospace;--sx:0deg;--sy:0deg;--tx:0px;--ty:0px;--cy:var(--h-cy,#dff8ff);--gl:var(--h-gl,rgba(110,220,255,.55));opacity:var(--h-op,1)}
+:is(#glass,.glass-prev){position:absolute;inset:0;pointer-events:none;perspective:620px;font-family:'NextcoPixel',monospace;--sx:0deg;--sy:0deg;--tx:0px;--ty:0px;--cy:var(--h-cy,#dff8ff);--gl:var(--h-gl,rgba(110,220,255,.55));opacity:var(--h-op,1)}
 .g-edge{position:absolute;inset:0;background:radial-gradient(ellipse 75% 70% at 50% 48%,transparent 62%,rgba(90,200,255,.07) 82%,rgba(90,200,255,.16) 100%);
   box-shadow:inset 0 0 0 1px rgba(150,230,255,.08)}
 .g-panel{position:absolute;color:var(--cy);font-size:20px;line-height:20px;letter-spacing:0;text-shadow:0 0 6px var(--h-glw,rgba(80,200,255,.7)),0 1px 0 #000;
@@ -430,11 +430,11 @@ input.short{max-width:80px}
 :is(#crosshair,.pid-crosshair){background:radial-gradient(circle,#dff8ff 0 1.5px,transparent 2px),radial-gradient(circle,transparent 0 6px,rgba(150,230,255,.7) 6.5px 7.5px,transparent 8px)!important;width:18px;height:18px;margin:-9px 0 0 -9px}
 :is(#crosshair,.pid-crosshair).enemy{background:radial-gradient(circle,#ff5a4a 0 2px,transparent 2.5px),radial-gradient(circle,transparent 0 6px,#ff5a4a 6.5px 7.5px,transparent 8px)!important}
 :is(#crosshair,.pid-crosshair).usable{background:radial-gradient(circle,#7aff9a 0 2.5px,transparent 3px),radial-gradient(circle,transparent 0 6px,#7aff9a 6.5px 7.5px,transparent 8px)!important}
-#msg{font-family:'DoomPixel',monospace!important;font-size:20px!important;line-height:24px;color:#dff8ff!important;text-shadow:0 0 8px rgba(80,200,255,.8),0 2px 0 #000!important}
+#msg{font-family:'NextcoPixel',monospace!important;font-size:20px!important;line-height:24px;color:#dff8ff!important;text-shadow:0 0 8px rgba(80,200,255,.8),0 2px 0 #000!important}
 :is(#btn-inv,.pid-btn-inv){position:absolute;right:calc(8px + env(safe-area-inset-right,0px));top:calc(62px + var(--safe-top));width:46px;height:46px;border-radius:50%;font-size:22px;color:#dff8ff;
   background:radial-gradient(circle,rgba(30,90,120,.5),rgba(5,18,28,.6));border:1px solid rgba(150,230,255,.6);box-shadow:0 0 10px rgba(80,200,255,.35);touch-action:none}
 /* ---- rueda de inventario ---- */
-#inv{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;font-family:'DoomPixel',monospace;--S:min(88vmin,540px)}
+#inv{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;font-family:'NextcoPixel',monospace;--S:min(88vmin,540px)}
 .inv-bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(0,8,14,.25),rgba(0,6,10,.75));opacity:0;transition:opacity .25s}
 #inv.open .inv-bg{opacity:1}
 #inv-ring{position:relative;width:var(--S);height:var(--S);transform:scale(.25) rotate(-25deg);opacity:0;transition:transform .34s cubic-bezier(.2,1.55,.45,1),opacity .18s;--sel:0}
@@ -467,10 +467,10 @@ input.short{max-width:80px}
 .inv-cat{font-size:10px;letter-spacing:2px}
 .inv-desc,.inv-hint{font-size:10px;line-height:12px;opacity:.85;max-width:100%}
 .inv-acts{display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;justify-content:center}
-.inv-acts button{font:20px/20px 'DoomPixel',monospace;color:#dff8ff;background:rgba(20,60,80,.5);border:1px solid rgba(150,230,255,.6);padding:4px 10px;border-radius:2px;touch-action:none}
+.inv-acts button{font:20px/20px 'NextcoPixel',monospace;color:#dff8ff;background:rgba(20,60,80,.5);border:1px solid rgba(150,230,255,.6);padding:4px 10px;border-radius:2px;touch-action:none}
 .inv-acts button.pri{background:rgba(110,220,255,.85);color:#031018;text-shadow:none;border-color:#dff8ff}
 .inv-acts button:active{filter:brightness(1.4)}
-#inv-close{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));top:calc(12px + var(--safe-top));font:20px 'DoomPixel',monospace;color:#dff8ff;background:rgba(5,18,28,.6);border:1px solid rgba(150,230,255,.6);width:40px;height:40px;opacity:0;transition:opacity .2s}
+#inv-close{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));top:calc(12px + var(--safe-top));font:20px 'NextcoPixel',monospace;color:#dff8ff;background:rgba(5,18,28,.6);border:1px solid rgba(150,230,255,.6);width:40px;height:40px;opacity:0;transition:opacity .2s}
 #inv.open #inv-close{opacity:1}
 @media (max-width:520px){ .g-panel{font-size:10px;line-height:10px} .g-row b{font-size:20px;line-height:20px} .g-tl{left:calc(84px + env(safe-area-inset-left,0px));min-width:110px} .g-note{font-size:10px;line-height:10px} }
 
@@ -529,11 +529,11 @@ body.world-on #vgizmo{top:calc(var(--edtop) + 50px)}
 @media (max-width:520px){ #vgizmo .vg-c{width:72px;height:72px} }
 
 /* ==========================================================================
-   v1.1 — LIENZO UI (Canvas + TextMeshPro), editor del lienzo, escenas y Hub
+   v1.1 — LIENZO UI, editor del lienzo, escenas y Hub
    ========================================================================== */
 /* ---------- lienzo en tiempo de ejecución ---------- */
 #ui-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2}
-.uic-root{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;font-family:'DoomPixel',sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+.uic-root{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;font-family:'NextcoPixel',sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
 .uic-root.pix,.uic-root.pix *{-webkit-font-smoothing:none;image-rendering:pixelated}
 .uic-el{position:absolute;box-sizing:border-box}
 .uic-el.blk{pointer-events:auto;touch-action:none;cursor:pointer}

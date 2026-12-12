@@ -1,5 +1,5 @@
-// Editor del Lienzo UI (como la vista 2D del Canvas de Unity): seleccionar, mover y redimensionar con el
-// dedo, anclas, RectTransform, texto estilo TextMeshPro, botones con acciones, plantillas de menús.
+// Editor del Lienzo UI (vista 2D): seleccionar, mover y redimensionar con el
+// dedo, anclas, RectTransform, texto enriquecido, botones con acciones, plantillas de menús.
 import * as THREE from 'three';
 import { UICanvas, fontOptions, registerFonts } from '../ui/canvas.js';
 import { mapImage } from '../map/minimap.js';
@@ -181,7 +181,7 @@ export class UIEditor {
     const pr = (pn ? pn.inner : this.canvas.root).getBoundingClientRect();
     this.over.append(box('ue-par', pr));
     const par = e.parent ? this.doc.elements.find(x => x.id === e.parent) : null, inLayout = par?.layout && par.layout.mode !== 'libre';
-    if (!inLayout) {   // anclas (triángulos de Unity → rombos)
+    if (!inLayout) {   // anclas (rombos)
       const pts = new Set();
       for (const ax of [e.anchor.min[0], e.anchor.max[0]]) for (const ay of [e.anchor.min[1], e.anchor.max[1]]) pts.add(`${ax},${ay}`);
       for (const p of pts) { const [ax, ay] = p.split(',').map(Number); this.over.append(h('i', { class: 'ue-anc', style: `left:${pr.left - sr.left + ax * pr.width}px;top:${pr.bottom - sr.top - ay * pr.height}px` })); }
@@ -464,7 +464,7 @@ export class UIEditor {
     }
     body.append(group('⬚ Rect Transform',
       inLayout ? footer('Tamaño y orden los decide el grupo padre. Cambia el orden con ↑ ↓.') : h('div', { class: 'aprow' }, grid, h('div', { class: 'apopts' },
-        h('label', {}, chk(!this.keepPivot, (v) => { this.keepPivot = !v; }), ' Ajustar pivote y posición'), h('small', {}, 'Sin marcar: mantiene el elemento donde está (como Unity sin Alt).'))),
+        h('label', {}, chk(!this.keepPivot, (v) => { this.keepPivot = !v; }), ' Ajustar pivote y posición'), h('small', {}, 'Sin marcar: mantiene el elemento donde está.'))),
       !inLayout ? cell('Posición', xy(e.pos)) : null,
       cell(strX || strY ? 'Tamaño (Δ)' : 'Tamaño', xy(e.size, 1, strX ? 'ΔAn' : 'An', strY ? 'ΔAl' : 'Al')),
       !inLayout ? cell('Pivote', xy(e.pivot, 0.05)) : null,
@@ -509,7 +509,7 @@ export class UIEditor {
     body.append(group('', cell('Dentro de', select([{ value: '', label: '— Lienzo (raíz) —' }, ...parents.map(p => ({ value: p.id, label: `${UI_TYPES[p.type].icon} ${p.name}` }))], e.parent || '', (v) => this.reparent(e.id, v || null))),
       bar(btn('↑', () => this.move(e.id, -1), 'mini'), btn('↓', () => this.move(e.id, 1), 'mini'), btn('Duplicar', () => this.duplicate(e.id)), btn('Eliminar', () => this.remove(e.id), 'red'))));
   }
-  // presets de anclas: mantiene el rectángulo en pantalla (o lo ajusta a la esquina, como Alt en Unity)
+  // presets de anclas: mantiene el rectángulo en pantalla (o lo ajusta a la esquina)
   setAnchors(e, xa, ya) {
     const n = this.canvas.nodes.get(e.id), pEl = n.outer.parentElement;
     const PW = pEl.clientWidth, PH = pEl.clientHeight, W = n.outer.offsetWidth, H = n.outer.offsetHeight;

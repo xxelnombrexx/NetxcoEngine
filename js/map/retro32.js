@@ -1,4 +1,4 @@
-// Estilo PS1 + trucos de rendimiento para materiales del motor.
+// Estilo retro 32 bits + trucos de rendimiento para materiales del motor.
 // - Vértices "temblorosos": se ajustan a una cuadrícula de pantalla de baja resolución.
 // - Texturas afines (sin corrección de perspectiva), mezclables 0..1.
 // - Tramado (dither) a color de 15 bits.
@@ -8,7 +8,7 @@
 // Todos los materiales comparten los mismos uniforms: cambiar un ajuste actualiza todo al instante.
 import * as THREE from 'three';
 
-export const PS1 = {
+export const R32 = {
   snap: { value: new THREE.Vector2(0, 0) },      // 0 = apagado; si no, media resolución virtual (ej. 160×120)
   affine: { value: 0 },
   dither: { value: 0 },
@@ -21,15 +21,15 @@ export const PS1 = {
 };
 
 // aplica los ajustes del proyecto a los uniforms compartidos
-export function applyPS1Settings(s, aspect = 1) {
-  const p = s.ps1 || {}, c = s.camanchaca || {};
+export function applyR32Settings(s, aspect = 1) {
+  const p = s.r32 || {}, c = s.camanchaca || {};
   const on = !!p.on;
   const ry = Math.max(60, +p.snap || 120);
-  PS1.snap.value.set(on ? ry * aspect : 0, on ? ry : 0);
-  PS1.affine.value = on ? +(p.affine ?? 0.35) : 0;
-  PS1.dither.value = on && p.dither !== false ? 1 : 0;
-  PS1.cam.value.set(+c.top || 40, Math.max(1, +c.thick || 45), +c.dens || 0.012, c.on ? 1 : 0);
-  PS1.camColor.value.set(c.color || '#c9d3dc');
+  R32.snap.value.set(on ? ry * aspect : 0, on ? ry : 0);
+  R32.affine.value = on ? +(p.affine ?? 0.35) : 0;
+  R32.dither.value = on && p.dither !== false ? 1 : 0;
+  R32.cam.value.set(+c.top || 40, Math.max(1, +c.thick || 45), +c.dens || 0.012, c.on ? 1 : 0);
+  R32.camColor.value.set(c.color || '#c9d3dc');
 }
 
 const VERT_HEAD = /* glsl */`
@@ -145,20 +145,20 @@ export function detailTexture() {
 }
 
 /**
- * Parchea un material de three (Lambert/Basic/Standard) con el estilo PS1.
+ * Parchea un material de three (Lambert/Basic/Standard) con el estilo R32.
  * opts: { affine=true, windows=false, detail=false }
  */
-export function ps1Material(mat, opts = {}) {
+export function r32Material(mat, opts = {}) {
   const affine = opts.affine !== false, windows = !!opts.windows, detail = !!opts.detail, mask = opts.mask || null;
-  mat.userData.ps1 = true;
+  mat.userData.r32 = true;
   mat.defines = { ...(mat.defines || {}) };
   if (affine) mat.defines.PS_AFFINE = '';
   if (windows) mat.defines.PS_WINDOWS = '';
   if (detail) mat.defines.PS_DETAIL = '';
   if (mask) mat.defines.PS_MASK = '';
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uSnap = PS1.snap; sh.uniforms.uAffine = PS1.affine; sh.uniforms.uDither = PS1.dither;
-    sh.uniforms.uCam = PS1.cam; sh.uniforms.uCamColor = PS1.camColor; sh.uniforms.uNight = PS1.night; sh.uniforms.uPsTime = PS1.time; sh.uniforms.uLinOut = PS1.linOut; sh.uniforms.uLit = PS1.lit;
+    sh.uniforms.uSnap = R32.snap; sh.uniforms.uAffine = R32.affine; sh.uniforms.uDither = R32.dither;
+    sh.uniforms.uCam = R32.cam; sh.uniforms.uCamColor = R32.camColor; sh.uniforms.uNight = R32.night; sh.uniforms.uPsTime = R32.time; sh.uniforms.uLinOut = R32.linOut; sh.uniforms.uLit = R32.lit;
     if (detail) sh.uniforms.uDetail = { value: detailTexture() };
     if (mask) { sh.uniforms.uMask = mask.tex; sh.uniforms.uMaskO = mask.origin; sh.uniforms.uMaskS = mask.size; }
     sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_BODY);
@@ -167,6 +167,6 @@ export function ps1Material(mat, opts = {}) {
     f = f.replace(/}\s*$/, END_FRAG + '\n}');
     sh.fragmentShader = f;
   };
-  mat.customProgramCacheKey = () => 'ps1' + (affine ? 'a' : '') + (windows ? 'w' : '') + (detail ? 'd' : '') + (mask ? 'm' : '');
+  mat.customProgramCacheKey = () => 'r32' + (affine ? 'a' : '') + (windows ? 'w' : '') + (detail ? 'd' : '') + (mask ? 'm' : '');
   return mat;
 }

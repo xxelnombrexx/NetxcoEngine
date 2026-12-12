@@ -1,4 +1,4 @@
-// Ventana "Escenas" (equivalente a Build Settings de Unity): lista ordenada, escena inicial,
+// Ventana "Escenas" (orden del juego): lista ordenada, escena inicial,
 // incluir/excluir, crear, duplicar, renombrar y borrar. Se mezcla en la clase UI.
 import { h, cell, group, btn, bar, select, chk, footer } from './dom.js';
 

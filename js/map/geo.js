@@ -171,7 +171,7 @@ export async function downloadMap({ lat, lon, size, name, farSize = 6000 }, log 
   try { far = { cols: fcols, rows: fcols, cell: fcell, x0: -farSize / 2, z0: -farSize / 2, h: packHeights(await fetchHeights(P, -farSize / 2, -farSize / 2, fcols, fcols, fcell, 12, log)) }; }
   catch (e) { log('Relieve lejano no disponible: ' + e.message); }
   return {
-    format: 'doomed-map', version: 1, name, source: 'osm', date: Date.now(), center: { lat, lon }, size,
+    format: 'nextco-map', version: 1, name, source: 'osm', date: Date.now(), center: { lat, lon }, size,
     grid: { cols, rows: cols, cell, x0: -half, z0: -half, h: packHeights(h) }, far, ...feats,
   };
 }
@@ -265,7 +265,7 @@ export function syntheticMap({ name = 'Cerro de prueba', size = 520, seed = 7, l
     }
   }
   return {
-    format: 'doomed-map', version: 1, name, source: 'sintetico', date: Date.now(), center: { lat, lon }, size,
+    format: 'nextco-map', version: 1, name, source: 'sintetico', date: Date.now(), center: { lat, lon }, size,
     grid: { cols, rows: cols, cell, x0: -half, z0: -half, h: packHeights(h) },
     far: { cols: fc, rows: fc, cell: fcell, x0: -farSize / 2, z0: -farSize / 2, h: packHeights(fh) },
     buildings, roads, areas, trees, funiculars,
@@ -290,7 +290,7 @@ export async function downloadStreamMeta({ lat, lon, name, farSize = 6000 }, log
   let far = null;
   try { far = { cols: fcols, rows: fcols, cell: fcell, x0: -farSize / 2, z0: -farSize / 2, h: packHeights(await fetchHeights(P, -farSize / 2, -farSize / 2, fcols, fcols, fcell, 12, log)) }; }
   catch (e) { log('Relieve lejano no disponible: ' + e.message); }
-  return { format: 'doomed-map', version: 2, stream: true, name, source: 'osm', date: Date.now(), center: { lat, lon }, tile: TILE, size: TILE * 3, far };
+  return { format: 'nextco-map', version: 2, stream: true, name, source: 'osm', date: Date.now(), center: { lat, lon }, tile: TILE, size: TILE * 3, far };
 }
 // un chunk real: OSM (edificios por su centro, para no duplicar) + relieve z15
 export async function downloadTile(meta, tx, tz) {
@@ -302,7 +302,7 @@ export async function downloadTile(meta, tx, tz) {
   f.trees = f.trees.filter(([x, z]) => inR(R, x, z));
   const cols = TILE / TILE_CELL + 1;
   const h = await fetchHeights(P, R[0], R[1], cols, cols, TILE_CELL, 15, null);
-  return { format: 'doomed-tile', tx, tz, grid: { cols, rows: cols, cell: TILE_CELL, x0: R[0], z0: R[1], h: packHeights(h) }, ...f };
+  return { format: 'nextco-tile', tx, tz, grid: { cols, rows: cols, cell: TILE_CELL, x0: R[0], z0: R[1], h: packHeights(h) }, ...f };
 }
 
 // ---------- mundo de prueba infinito (sin internet), determinista por chunk ----------
@@ -323,7 +323,7 @@ export function synthH(x, z) {
 export function syntheticStreamMeta({ name = 'Cerro de prueba', lat = PLACES.concepcion.lat, lon = PLACES.concepcion.lon } = {}) {
   const fcell = 48, farSize = 6000, fc = Math.round(farSize / fcell) + 1, fh = new Float32Array(fc * fc);
   for (let j = 0; j < fc; j++) for (let i = 0; i < fc; i++) fh[j * fc + i] = synthH(-farSize / 2 + i * fcell, -farSize / 2 + j * fcell);
-  return { format: 'doomed-map', version: 2, stream: true, name, source: 'sintetico', date: Date.now(), center: { lat, lon }, tile: TILE, size: TILE * 3, far: { cols: fc, rows: fc, cell: fcell, x0: -farSize / 2, z0: -farSize / 2, h: packHeights(fh) } };
+  return { format: 'nextco-map', version: 2, stream: true, name, source: 'sintetico', date: Date.now(), center: { lat, lon }, tile: TILE, size: TILE * 3, far: { cols: fc, rows: fc, cell: fcell, x0: -farSize / 2, z0: -farSize / 2, h: packHeights(fh) } };
 }
 export function syntheticTile(meta, tx, tz) {
   const R = tileRect(tx, tz), M = 40, cols = TILE / TILE_CELL + 1, H = synthH;
@@ -406,5 +406,5 @@ export function syntheticTile(meta, tx, tz) {
       }
     }
   }
-  return { format: 'doomed-tile', tx, tz, grid: { cols, rows: cols, cell: TILE_CELL, x0: R[0], z0: R[1], h: packHeights(h) }, buildings, roads, areas, trees, funiculars };
+  return { format: 'nextco-tile', tx, tz, grid: { cols, rows: cols, cell: TILE_CELL, x0: R[0], z0: R[1], h: packHeights(h) }, buildings, roads, areas, trees, funiculars };
 }

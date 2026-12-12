@@ -1,18 +1,18 @@
-# Proyecto Netxco
+# Proyecto Nextco
 
-**Sigue la corriente.** Netxco ("siguiente río") es un motor y editor 3D hecho en el celular, para el celular: crea juegos para celulares y para PC que se juegan en el navegador.
+**Sigue la corriente.** Nextco ("siguiente río") es un motor y editor 3D hecho en el celular, para el celular: crea juegos para celulares y para PC que se juegan en el navegador.
 
 - Escrito en HTML, CSS y JavaScript, sin compilar y sin dependencias externas: Three.js viene incluido en `lib/`.
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 2.1**
+**Versión actual: 2.2**
 
 ---
 
 ## Cómo usarlo
 
-**Instalado como app (recomendado).** Abre la página del proyecto en Chrome y toca **⋮ › Instalar app**. Netxco queda con su propio ícono, se abre en pantalla completa, funciona sin internet y puede exportar archivos.
+**Instalado como app (recomendado).** Abre la página del proyecto en Chrome y toca **⋮ › Instalar app**. Nextco queda con su propio ícono, se abre en pantalla completa, funciona sin internet y puede exportar archivos.
 
 **Desde Acode.** Abre la carpeta y ejecuta `index.html` con ▶. Tiene que correr por `localhost`, no con `file://`.
 - En el navegador integrado de Acode no se pueden descargar archivos (más detalles en [Exportar](#exportar)).
@@ -55,7 +55,7 @@
 - **Edificios ajustables:** pisos, texturas, paleta, techos y ventanas encendidas de noche, editables uno por uno.
 - **Quads (imágenes con transparencia):** árboles, carteles, rejas, ropa tendida y grafitis.
 - **Coordenadas reales:** latitud, longitud y altura de cada objeto.
-- **Estilo retro PS1:** vértices temblorosos, color de 15 bits y niebla costera.
+- **Estilo retro 32 bits:** vértices temblorosos, color de 15 bits y niebla costera.
 - **Cámaras fijas prerenderizadas** con controles relativos a la cámara.
 
 ### Juego
@@ -87,7 +87,7 @@ Un editor 2D de interfaces sobre el mundo 3D.
 - **Plantillas:** menú principal, pausa, HUD, muerte, victoria, diálogo, carga y mundo abierto.
 
 ### Consola (⌨ o tecla `)
-`help` · `time 18` · `weather lluvia` · `god` · `noclip` · `fov 90` · `tp x y z` · `escena nombre` · `chunks` · `ps1` · `quality baja` · `give <id>` · `items` …
+`help` · `time 18` · `weather lluvia` · `god` · `noclip` · `fov 90` · `tp x y z` · `escena nombre` · `chunks` · `retro32` · `quality baja` · `give <id>` · `items` …
 Se pueden poner varios comandos en una línea separados por `;`, y cada proyecto puede tener su propio autoexec.
 
 ---
@@ -112,17 +112,17 @@ Todo se hace desde **Archivo**:
 |---|---|
 | Exportar proyecto completo | `.nextco`: escenas, recursos y terreno editado |
 | Importar proyecto | acepta `.nextco`, `.json` o un juego `.zip` |
-| Compilar juego web | `.zip` listo para itch.io o cualquier hosting; arranca en la escena inicial, sin editor |
+| Compilar juego web | `.zip` listo para un sitio de juegos web o cualquier hosting; arranca en la escena inicial, sin editor |
 | Exportar GLB | escena, selección, mapa o arquitectura para usarlos en otros programas 3D |
-| Recibir por portapapeles | recibe archivos enviados desde otra copia de Netxco |
+| Recibir por portapapeles | recibe archivos enviados desde otra copia de Nextco |
 
 **Por qué no se descarga dentro de Acode.** El navegador integrado de Acode es un WebView de Android: le pasa cada descarga al gestor de descargas del sistema, que solo acepta direcciones http/https, y Acode se cierra (`IllegalArgumentException: Can only download HTTP/HTTPS URIs`).
 
-Por eso, dentro de Acode, Netxco nunca descarga. Al exportar te ofrece:
+Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 - **Compartir**, si el sistema lo permite.
 - **Guardar** en Recursos › Exportados.
 - **Enviar por portapapeles:** el archivo se comprime y se divide en partes. En la app instalada, toca Hub › 📥 Recibir y pega cada parte.
-- **Abrir Netxco en Chrome**, donde se puede instalar y descargar normalmente.
+- **Abrir Nextco en Chrome**, donde se puede instalar y descargar normalmente.
 
 **Para desarrolladores:** `build-manifest.json` lista los archivos del motor que entran en el juego compilado y en el caché sin conexión. Regenéralo cuando agregues archivos.
 
@@ -132,15 +132,16 @@ Por eso, dentro de Acode, Netxco nunca descarga. Al exportar te ofrece:
 
 | Versión | Cambios |
 |---|---|
+| **2.2** | Nombres definitivos de Nextco en todo el programa, sin referencias a marcas de terceros. Los datos guardados se migran solos. |
 | **2.1** | Exportación segura (sin descargas dentro de Acode), paquetes `.nextco`, compilador de juego web, transferencia por portapapeles y app instalable con funcionamiento sin conexión. |
-| **2.0** | Nueva identidad del Proyecto Netxco, gestos táctiles y paneles ajustables. |
+| **2.0** | Nueva identidad del Proyecto Nextco, gestos táctiles y paneles ajustables. |
 | **1.4** | Mundo abierto: vehículos, ciudad viva, policía, misiones, minimapa y el demo "Valparaíso Libre". |
 | **1.3** | Controles táctiles editables, botones nuevos y sprites de guantes propios. |
 | **1.2** | HUD del jugador editable y conversión a lienzo. |
 | **1.1** | Hub de proyectos, varias escenas por proyecto y Lienzo UI. En la 1.1.1 se corrigió el texto que se escribía al revés en Android. |
 | **1.0** | Coordenadas reales y exportación GLB. |
 | **0.9** | Editor de mundos (esculpir, pintar, malla editable, arquitectura) y gizmo de vista 3D / 2D. |
-| **0.8** | Mapas reales desde OpenStreetMap, carga por chunks, importación de mapas, estilo PS1, niebla costera y cámaras fijas. |
+| **0.8** | Mapas reales desde OpenStreetMap, carga por chunks, importación de mapas, estilo retro 32 bits, niebla costera y cámaras fijas. |
 | **0.7** | Interfaz con jerarquía, inspector y barra de herramientas. |
 | **0.6** | Guantes en primera persona, inventario de lentes, 48 objetos y fuente pixel propia. |
 | **0.5** | Controlador del jugador con perfiles, efectos y explorador de recursos con prefabs. |
@@ -154,8 +155,8 @@ Por eso, dentro de Acode, Netxco nunca descarga. Al exportar te ofrece:
 - **Three.js**: © autores de three.js, licencia MIT. Va incluido en `lib/`.
 - **Datos de mapas**: © colaboradores de OpenStreetMap, licencia ODbL. Si un juego usa mapas reales, debe mostrar este crédito.
 - **Relieve**: Terrain Tiles (Mapzen / AWS Open Data).
-- La fuente pixel, los sprites, los sonidos y los modelos integrados son originales del Proyecto Netxco.
+- La fuente pixel, los sprites, los sonidos y los modelos integrados son originales del Proyecto Nextco.
 
-Los nombres de otros programas, formatos o servicios que se mencionan (por ejemplo, al describir la compatibilidad de los archivos exportados) pertenecen a sus respectivos dueños. El Proyecto Netxco no está afiliado a ellos ni cuenta con su respaldo.
+Los nombres de otros programas, formatos o servicios que se mencionan (por ejemplo, al describir la compatibilidad de los archivos exportados) pertenecen a sus respectivos dueños. El Proyecto Nextco no está afiliado a ellos ni cuenta con su respaldo.
 
-© Proyecto Netxco. Todos los derechos reservados.
+© Proyecto Nextco. Todos los derechos reservados (ver `LICENSE`). Three.js conserva su propia licencia MIT en `lib/three/LICENSE`.

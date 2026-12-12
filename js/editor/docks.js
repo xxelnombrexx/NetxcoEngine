@@ -1,9 +1,9 @@
-// Paneles acoplados del editor (estilo Unity): Jerarquía a la izquierda, Inspector a la derecha.
+// Paneles acoplados del editor Jerarquía a la izquierda, Inspector a la derecha.
 // En pantallas anchas (celular horizontal) empujan el visor 3D; en vertical se abren como cajones.
 import { TYPES } from '../core/gameobject.js';
 import { h } from './dom.js';
 
-const LAYOUT_KEY = 'doomed_layout';
+const LAYOUT_KEY = 'nextco_layout';
 const PRIMS = ['cubo', 'plano', 'cilindro', 'esfera', 'cono', 'piramide', 'prisma', 'capsula', 'toroide', 'icosaedro', 'rampa', 'escalera', 'arco'];
 export const HIER_GROUPS = [
   ['Geometría', '▦', PRIMS],
@@ -229,7 +229,7 @@ export const DockUI = {
       document.querySelector('#dock-right .dt-t').textContent = '▣ Inspector UI';
       return;
     }
-    if (this.app.worldEd?.active) {   // el editor de mundos usa el panel derecho (como las herramientas de terreno de Unity)
+    if (this.app.worldEd?.active) {   // el editor de mundos usa el panel derecho 
       const top = resetScroll ? 0 : this.ins.scrollTop;
       this.ins.replaceChildren(); this.app.worldEd.renderPanel(this.ins); this.ins.scrollTop = top;
       document.querySelector('#dock-right .dt-t').textContent = '🖌 Editor de mundos';

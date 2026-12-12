@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { packHeights, unpackHeights } from '../map/geo.js';
 import { tileGet, tilePut } from '../map/tilecache.js';
-import { ps1Material } from '../map/ps1.js';
+import { r32Material } from '../map/retro32.js';
 import { materialTile } from './brushes.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -102,7 +102,7 @@ export async function buildTerrain(d, quality = 'media') {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(idx);
-  const mat = ps1Material(new THREE.MeshLambertMaterial({ map: tex }), { detail: true });
+  const mat = r32Material(new THREE.MeshLambertMaterial({ map: tex }), { detail: true });
   const mesh = new THREE.Mesh(geo, mat); mesh.name = 'Terreno';
   const root = new THREE.Group(); root.add(mesh);
   const city = { isTerrain: true, root, hf, buildings: [], cabins: [], data: { roads: [], areas: [], name: d.name }, mats: [mat] };

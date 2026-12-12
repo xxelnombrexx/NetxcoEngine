@@ -7,7 +7,7 @@
 //  · Colisiones con cuadrícula espacial (solo se revisan los edificios cercanos).
 import * as THREE from 'three';
 import { unpackHeights } from './geo.js';
-import { ps1Material, PS1 } from './ps1.js';
+import { r32Material, R32 } from './retro32.js';
 import { CitySurface } from '../world/surface.js';
 
 export const CITY_CFG = { quality: 'media' };
@@ -174,7 +174,7 @@ export async function buildCity(data, opts = {}, onStep = () => {}) {
   // ---- materiales compartidos ----
   const B0 = { ...BLD_DEFAULTS, ...(o.bld || {}) }, over = o.over || {};
   const { conc, mBConc, mBCal } = sharedMats(+B0.tex || 32);
-  PS1.lit.value = B0.lights;
+  R32.lit.value = B0.lights;
   const PAL = PALETTES[B0.palette]?.walls || WALLS;
 
   // ---- 1. textura del terreno: suelo + áreas + calles + sombras ----
@@ -240,7 +240,7 @@ export async function buildCity(data, opts = {}, onStep = () => {}) {
   const origCanvas = canvas(T); origCanvas.getContext('2d').drawImage(tc, 0, 0);
   if (o.edit?.paint) { try { const bmp = await createImageBitmap(o.edit.paint); ctx.drawImage(bmp, 0, 0, T, T); } catch { /* lienzo dañado */ } }
   const terrainTex = tex(tc, { flipY: false });
-  const mTerrain = ps1Material(new THREE.MeshLambertMaterial({ map: terrainTex }), { detail: true });
+  const mTerrain = r32Material(new THREE.MeshLambertMaterial({ map: terrainTex }), { detail: true });
   city.mats.push(mTerrain);
 
   // ---- 2. terreno cercano: bloques con LOD y faldones ----
@@ -422,7 +422,7 @@ export async function buildCity(data, opts = {}, onStep = () => {}) {
     }
     if (poles.length) {
       const pg = new THREE.BoxGeometry(0.2, 7.2, 0.2); pg.translate(0, 3.6, 0);
-      const mPole = ps1Material(new THREE.MeshLambertMaterial({ color: 0x5c5650 }), { affine: false }); city.mats.push(mPole);
+      const mPole = r32Material(new THREE.MeshLambertMaterial({ color: 0x5c5650 }), { affine: false }); city.mats.push(mPole);
       const im = new THREE.InstancedMesh(pg, mPole, poles.length); im.name = 'Postes';
       const lg = new THREE.BoxGeometry(0.55, 0.18, 0.32); lg.translate(0, 6.9, 0.3);
       const mLamp = new THREE.MeshBasicMaterial({ color: 0x777066, fog: true });
@@ -472,7 +472,7 @@ export async function buildCity(data, opts = {}, onStep = () => {}) {
         for (const k of [0, 1, 2, 0, 2, 3]) { P2.push(...v[k]); U.push(k === 0 || k === 3 ? 0 : 1, k < 2 ? 0 : 1); N.push(0, 1, 0); }
       }
       g.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-      const mTree = ps1Material(new THREE.MeshLambertMaterial({ map: treeTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), { affine: false }); city.mats.push(mTree);
+      const mTree = r32Material(new THREE.MeshLambertMaterial({ map: treeTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), { affine: false }); city.mats.push(mTree);
       const it = new THREE.InstancedMesh(g, mTree, list.length); it.name = 'Árboles';
       const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
       list.forEach((p, i) => { const s3 = 3.5 + hashN(i * 2.1) * 4; qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hashN(i) * 3); sc.set(s3, s3, s3); ps.set(p[0], heightAt(p[0], p[1]) - 0.2, p[1]); m.compose(ps, qq, sc); it.setMatrixAt(i, m); });
@@ -488,13 +488,13 @@ export async function buildCity(data, opts = {}, onStep = () => {}) {
     let A = new THREE.Vector3(a[0], heightAt(a[0], a[1]) + 0.3, a[1]), Bv = new THREE.Vector3(b[0], heightAt(b[0], b[1]) + 0.3, b[1]);
     if (A.y > Bv.y) [A, Bv] = [Bv, A];
     const len = A.distanceTo(Bv), mid = A.clone().add(Bv).multiplyScalar(0.5);
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, len), ps1Material(new THREE.MeshLambertMaterial({ color: 0x8a8478 }), { affine: false }));
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, len), r32Material(new THREE.MeshLambertMaterial({ color: 0x8a8478 }), { affine: false }));
     bed.position.copy(mid); bed.lookAt(Bv); root.add(bed);
     for (const side of [-0.6, 0.6]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, len), new THREE.MeshLambertMaterial({ color: 0x3a3a3a }));
       rail.position.copy(mid); rail.lookAt(Bv); rail.translateX(side); rail.translateY(0.3); root.add(rail);
     }
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.6, 3.2), ps1Material(new THREE.MeshLambertMaterial({ map: conc, color: fi % 2 ? 0xe8c547 : 0xd23c32 }), { windows: true, affine: false }));
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.6, 3.2), r32Material(new THREE.MeshLambertMaterial({ map: conc, color: fi % 2 ? 0xe8c547 : 0xd23c32 }), { windows: true, affine: false }));
     cab.name = f.name || 'Ascensor';
     const dir = Bv.clone().sub(A); cab.rotation.y = Math.atan2(dir.x, dir.z);
     root.add(cab);
@@ -502,7 +502,7 @@ export async function buildCity(data, opts = {}, onStep = () => {}) {
     for (const [end, P0] of [[0, A], [1, Bv]]) {   // estaciones (con colisión)
       const s2 = 2.6, ex = P0.x + (end ? 1 : -1) * dir.x / len * 3.5, ez = P0.z + (end ? 1 : -1) * dir.z / len * 3.5;
       const pts = [[ex - s2, ez - s2], [ex + s2, ez - s2], [ex + s2, ez + s2], [ex - s2, ez + s2]];
-      const st = new THREE.Mesh(new THREE.BoxGeometry(s2 * 2, 4, s2 * 2), ps1Material(new THREE.MeshLambertMaterial({ map: conc, color: 0xd9d0c1 }), { windows: true, affine: false }));
+      const st = new THREE.Mesh(new THREE.BoxGeometry(s2 * 2, 4, s2 * 2), r32Material(new THREE.MeshLambertMaterial({ map: conc, color: 0xd9d0c1 }), { windows: true, affine: false }));
       const gy = heightAt(ex, ez); st.position.set(ex, gy + 2, ez); root.add(st);
       city.buildings.push({ P: new Float32Array(pts.flat()), base: gy - 1, top: gy + 4, wallTop: gy + 4, minx: ex - s2, maxx: ex + s2, minz: ez - s2, maxz: ez + s2, cx: ex, cz: ez, color: '#d9d0c1' });
     }
@@ -518,7 +518,7 @@ export async function buildCity(data, opts = {}, onStep = () => {}) {
   root.userData.city = city;
   city.update = (dt) => {
     if (city.water) city.water.offset.x += dt * 0.004, city.water.offset.y += dt * 0.0025;
-    if (city.lamps) city.lamps.color.setRGB(0.47, 0.44, 0.4).lerp(_lampOn, PS1.night.value);
+    if (city.lamps) city.lamps.color.setRGB(0.47, 0.44, 0.4).lerp(_lampOn, R32.night.value);
     for (const c of city.cabins) {
       c.t += dt;
       const T2 = 44, ph = c.t % T2;
@@ -542,8 +542,8 @@ function sharedMats(res = 32) {
   conc.userData.owned = false; cal.userData.owned = false;
   _shared = {
     conc, cal,
-    mBConc: ps1Material(new THREE.MeshLambertMaterial({ map: conc, vertexColors: true }), { windows: true }),
-    mBCal: ps1Material(new THREE.MeshLambertMaterial({ map: cal, vertexColors: true }), { windows: true }),
+    mBConc: r32Material(new THREE.MeshLambertMaterial({ map: conc, vertexColors: true }), { windows: true }),
+    mBCal: r32Material(new THREE.MeshLambertMaterial({ map: cal, vertexColors: true }), { windows: true }),
   };
   _shared.mBConc.userData.shared = _shared.mBCal.userData.shared = true;
   _sharedBy.set(res, _shared);
@@ -552,7 +552,7 @@ function sharedMats(res = 32) {
 
 export function buildSea() {
   const wt = waterTexture(); const S = 24000; wt.repeat.set(S / 9, S / 9);
-  const mW = ps1Material(new THREE.MeshLambertMaterial({ map: wt, color: 0xb8d4e0 }), { affine: false });
+  const mW = r32Material(new THREE.MeshLambertMaterial({ map: wt, color: 0xb8d4e0 }), { affine: false });
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(S, S), mW); sea.rotation.x = -Math.PI / 2; sea.position.y = 0.35; sea.name = 'Mar';
   return { mesh: sea, tex: wt, mat: mW };
 }
@@ -584,7 +584,7 @@ export async function buildFarFill(far, opts = {}) {
   }
   fx.putImageData(img, 0, 0);
   const farTex = tex(fc, { flipY: false, nearest: false }); farTex.minFilter = THREE.LinearMipmapLinearFilter;
-  const mFar = ps1Material(new THREE.MeshLambertMaterial({ map: farTex }), { mask: opts.mask }); mats.push(mFar);
+  const mFar = r32Material(new THREE.MeshLambertMaterial({ map: farTex }), { mask: opts.mask }); mats.push(mFar);
   const step = 2, n = Math.floor((far.cols - 1) / step), pos = [], nor = [], uv = [], idx = [];
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
     const x = far.x0 + i * step * far.cell, z = far.z0 + j * step * far.cell;
@@ -600,7 +600,7 @@ export async function buildFarFill(far, opts = {}) {
   if (opts.fill !== false) {
     const N = q.fill, geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
     const uvA = geo.attributes.uv; for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 2, uvA.getY(i) * 2);
-    const mFill = ps1Material(new THREE.MeshLambertMaterial({ map: conc }), { windows: true, affine: false, mask: opts.mask }); mats.push(mFill);
+    const mFill = r32Material(new THREE.MeshLambertMaterial({ map: conc }), { windows: true, affine: false, mask: opts.mask }); mats.push(mFill);
     const SECT = 8, buckets = Array.from({ length: SECT }, () => []);
     const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const rr = rng(77); let k = 0, tries = 0;
@@ -772,7 +772,7 @@ export function bakeDetail(city, camPos, R = 60) {
   }
   const add = (list, geo, color, jitter = 0.1) => {
     if (!list.length) return;
-    const m = new THREE.InstancedMesh(geo, ps1Material(new THREE.MeshLambertMaterial({ color: 0xffffff }), { affine: false }), list.length);
+    const m = new THREE.InstancedMesh(geo, r32Material(new THREE.MeshLambertMaterial({ color: 0xffffff }), { affine: false }), list.length);
     const M = new THREE.Matrix4(), c = new THREE.Color();
     list.forEach(([x, y, z, rot], i) => { M.makeRotationY(rot).setPosition(x, y, z); m.setMatrixAt(i, M); m.setColorAt(i, c.set(Array.isArray(color) ? color[i % color.length] : color).multiplyScalar(1 - jitter + r() * jitter * 2)); });
     m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); g.add(m);

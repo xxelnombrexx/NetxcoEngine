@@ -1,4 +1,4 @@
-// Hub de proyectos (como Unity Hub): pantalla de inicio para abrir, crear, duplicar o borrar proyectos
+// Hub de proyectos: pantalla de inicio para abrir, crear, duplicar o borrar proyectos
 // antes de entrar al editor. Se abre al iniciar (se puede desactivar) o desde Archivo › Hub de proyectos.
 import { projects } from '../core/projects.js';
 import { h, fmtDate, stripExt } from './dom.js';
@@ -7,8 +7,8 @@ import { BRAND, logoEl } from '../core/brand.js';
 const TEMPLATES = [
   { k: 'vacio', icon: '◻', name: 'Vacío 3D', desc: 'Suelo, luz y punto de inicio. Para empezar desde cero.' },
   { k: 'menu', icon: '🅼', name: 'Juego con menú', desc: 'Escena de menú principal + Nivel 1 con pausa, muerte y victoria hechas con el Lienzo UI.' },
-  { k: 'demo', icon: '👹', name: 'FPS estilo DOOM', desc: 'El nivel de demostración con enemigos, objetos, eventos y física.' },
-  { k: 'gta', icon: '🚓', name: 'Valparaíso Libre (mundo abierto)', desc: 'Demo tipo GTA: calles reales de Valparaíso, autos manejables, tráfico, peatones, policía con ★, dinero, 5 misiones, minimapa y menú.' },
+  { k: 'demo', icon: '👹', name: 'FPS retro', desc: 'El nivel de demostración con enemigos, objetos, eventos y física.' },
+  { k: 'mundo', icon: '🚓', name: 'Valparaíso Libre (mundo abierto)', desc: 'Demo de mundo abierto: calles reales de Valparaíso, autos manejables, tráfico, peatones, policía con ★, dinero, 5 misiones, minimapa y menú.' },
   { k: 'mapa', icon: '🗺', name: 'Mapa real (OSM)', desc: 'Proyecto vacío que abre el editor de mapas de OpenStreetMap (ej. Valparaíso).' },
 ];
 const VER = () => window.app?.version || '';
@@ -44,7 +44,7 @@ export class ProjectHub {
       h('div', { class: 'hub-logo' }, logoEl(40), h('div', {}, h('b', {}, BRAND.product), h('small', {}, BRAND.tagline + ' · Hub · v' + VER()))),
       ...[['proyectos', '📁 Proyectos'], ['nuevo', '✚ Nuevo proyecto'], ['aprender', '📖 Aprender']].map(([k, l]) => h('button', { class: 'hub-tab' + (this.tab === k ? ' on' : ''), onclick: () => { this.tab = k; this.render(); } }, l)),
       h('div', { class: 'hub-sp' }),
-      h('label', { class: 'hub-start' }, h('input', { type: 'checkbox', checked: localStorage.getItem('doomed_hub') !== '0', onchange: (e) => localStorage.setItem('doomed_hub', e.target.checked ? '1' : '0') }), ' Mostrar el Hub al iniciar'),
+      h('label', { class: 'hub-start' }, h('input', { type: 'checkbox', checked: localStorage.getItem('nextco_hub') !== '0', onchange: (e) => localStorage.setItem('nextco_hub', e.target.checked ? '1' : '0') }), ' Mostrar el Hub al iniciar'),
       this.app.projectId ? h('button', { class: 'abtn', onclick: () => this.hide() }, '◀ Volver al editor') : null);
     const main = h('section', { class: 'hub-main' });
     if (this.tab === 'proyectos') this.renderProjects(main);
@@ -95,19 +95,19 @@ export class ProjectHub {
       h('div', { class: 'hub-create' }, name, h('button', { class: 'abtn blue', onclick: async () => {
         const n = (this._name || '').trim() || TEMPLATES.find(t => t.k === pick).name;
         this._name = '';
-        if (pick === 'gta') return this.buildGTA(n);
+        if (pick === 'mundo') return this.buildOpenWorld(n);
         await this.app.newProject(n, pick === 'mapa' ? 'vacio' : pick);
         this.hide();
         if (pick === 'mapa') this.app.ui.open('mapa');
       } }, 'Crear proyecto')));
   }
-  async buildGTA(name) {
+  async buildOpenWorld(name) {
     const main = this.el.querySelector('.hub-main'), out = h('pre', { class: 'hub-log' });
     main.replaceChildren(h('div', { class: 'hub-top' }, h('h2', {}, '🚓 Construyendo "' + name + '"…')), out);
     const log = (t) => { out.textContent += t + '\n'; out.scrollTop = out.scrollHeight; };
     try {
-      const { createGTAProject } = await import('../demo/gtaproject.js');
-      await createGTAProject(this.app, { name, real: navigator.onLine !== false }, log);
+      const { createOpenWorldProject } = await import('../demo/openworld.js');
+      await createOpenWorldProject(this.app, { name, real: navigator.onLine !== false }, log);
       this.hide();
       this.app.ui.toast('▶ Juego › Jugar desde la escena inicial', 5000);
     } catch (e) { console.error(e); log('Error: ' + e.message); }
@@ -116,7 +116,7 @@ export class ProjectHub {
     const tip = (t, d) => h('div', { class: 'hub-tip' }, h('b', {}, t), h('p', {}, d));
     main.append(h('div', { class: 'hub-top' }, h('h2', {}, 'Cómo se arma un juego')),
       tip('1 · Proyecto y escenas', 'Un proyecto es tu juego. Tiene varias escenas: menús y niveles. En Archivo › Escenas eliges el orden y cuál se abre primero (la escena inicial).'),
-      tip('2 · Lienzo UI', 'Botón ▣ de la barra: diseña menús, HUD y pantallas encima del mundo 3D. Anclas, pivote y tamaño como en Unity; texto con contorno, degradado, sombra, efectos y etiquetas tipo TextMeshPro.'),
+      tip('2 · Lienzo UI', 'Botón ▣ de la barra: diseña menús, HUD y pantallas encima del mundo 3D. Anclas, pivote y tamaño; texto con contorno, degradado, sombra, efectos y etiquetas de texto enriquecido.'),
       tip('3 · Botones con acciones', '"Cargar escena", "Siguiente escena", "Continuar", "Mostrar/ocultar elemento"… Un botón Jugar en el menú carga el Nivel 1.'),
       tip('4 · Pantallas por estado', 'Cada elemento se muestra siempre, solo jugando (HUD), en pausa, al morir o al ganar. Si existe una pantalla de pausa propia, reemplaza a la integrada.'),
       tip('5 · Probar', '▶ juega la escena abierta. Juego › Jugar desde la escena inicial prueba el juego completo, con menú incluido.'));

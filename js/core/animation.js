@@ -1,4 +1,4 @@
-// Sistema de animación por fotogramas clave (tipo "Animation" de Unity).
+// Sistema de animación por fotogramas clave .
 // Cada objeto puede tener un Animator con clips; cada clip tiene pistas (pos, rot, scl, color, visible).
 import * as THREE from 'three';
 

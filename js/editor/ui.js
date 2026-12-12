@@ -1,4 +1,4 @@
-// Interfaz del editor — estilo Macintosh clásico (barra de menús, paleta de herramientas, ventanas con rayas)
+// Interfaz del editor — estilo escritorio clásico (barra de menús, paleta de herramientas, ventanas con rayas)
 import * as THREE from 'three';
 import { TYPES, MESH_TYPES, TAGS, defaultData } from '../core/gameobject.js';
 import { PROC_TEXTURES } from '../core/textures.js';
@@ -154,7 +154,7 @@ export class UI {
         '-',
         { label: 'Importar assets…', fn: () => { this.fileInput.value = ''; this.fileInput.click(); } },
         { label: 'Exportar proyecto (JSON)…', fn: () => app.exportJSON() },
-        { label: '📦 Exportar GLB (Blender/Unity)…', fn: () => this.open('exportar') },
+        { label: '📦 Exportar modelo 3D (GLB)…', fn: () => this.open('exportar') },
         { label: '📥 Importar proyecto (.nextco / .json)…', fn: () => { this.jsonInput.value = ''; this.jsonInput.click(); } },
         { label: '📋 Recibir por portapapeles…', fn: () => this.receiveUI() },
         { label: '📦 Exportar proyecto completo (.nextco)…', fn: () => this.exportPackageUI() },
@@ -391,7 +391,7 @@ export class UI {
       footer('Nextco Engine es el programa; cada juego es un proyecto independiente guardado en este teléfono.'));
     const nameIn = h('input', { type: 'text', placeholder: 'Nombre del proyecto nuevo', style: 'width:100%' });
     body.append(group('Nuevo proyecto', h('div', { class: 'cell' }, nameIn),
-      bar(btn('Vacío', () => app.newProject(nameIn.value.trim() || 'Proyecto nuevo', 'vacio')), btn('Juego con menú', () => app.newProject(nameIn.value.trim() || 'Juego con menú', 'menu')), btn('Desde demo DOOM', () => app.newProject(nameIn.value.trim() || 'Demo DOOM', 'demo')), btn('◆ Hub…', () => app.hub.show()))));
+      bar(btn('Vacío', () => app.newProject(nameIn.value.trim() || 'Proyecto nuevo', 'vacio')), btn('Juego con menú', () => app.newProject(nameIn.value.trim() || 'Juego con menú', 'menu')), btn('Desde demo FPS', () => app.newProject(nameIn.value.trim() || 'Demo FPS retro', 'demo')), btn('◆ Hub…', () => app.hub.show()))));
     const list = projects.list();
     body.append(group(`Mis proyectos (${list.length})`, h('div', { class: 'listview' }, ...list.map(p => {
       const isCur = p.id === app.projectId;
@@ -494,11 +494,11 @@ export class UI {
         cell('Mostrar FPS', chk(s.showFps, (v) => set('showFps', v))),
         cell('Distancia de dibujo', ...range(s.drawDistance || 600, 200, 3000, 100, (v, fin) => { s.drawDistance = v; if (fin) { app.applySettings(); app.changed(); } }, (v) => Math.round(v) + ' m')),
         h('div', { class: 'gf' }, 'Gama baja: menos resolución, 40% de partículas y física a 30 Hz. En mapas grandes usa 1500–2000 m: la niebla y la camanchaca esconden el borde.')),
-      group('🕹 Estilo PS1',
-        cell('Activo', chk(s.ps1.on, (v) => { s.ps1.on = v; app.changed(); })),
-        cell('Resolución de vértices', ...range(s.ps1.snap, 60, 320, 10, (v, fin) => { s.ps1.snap = v; if (fin) app.changed(); }, (v) => Math.round(v) + ' px')),
-        cell('Texturas afines', ...range(s.ps1.affine, 0, 1, 0.05, (v, fin) => { s.ps1.affine = v; if (fin) app.changed(); })),
-        cell('Tramado 15 bits', chk(s.ps1.dither, (v) => { s.ps1.dither = v; app.changed(); })),
+      group('🕹 Estilo retro 32 bits',
+        cell('Activo', chk(s.r32.on, (v) => { s.r32.on = v; app.changed(); })),
+        cell('Resolución de vértices', ...range(s.r32.snap, 60, 320, 10, (v, fin) => { s.r32.snap = v; if (fin) app.changed(); }, (v) => Math.round(v) + ' px')),
+        cell('Texturas afines', ...range(s.r32.affine, 0, 1, 0.05, (v, fin) => { s.r32.affine = v; if (fin) app.changed(); })),
+        cell('Tramado 15 bits', chk(s.r32.dither, (v) => { s.r32.dither = v; app.changed(); })),
         h('div', { class: 'gf' }, 'Vértices que tiemblan, texturas que se deforman y color de 15 bits, como en la consola original. Menos resolución = más temblor.')),
       group('🌫 Camanchaca (niebla costera)',
         cell('Activa', chk(s.camanchaca.on, (v) => { s.camanchaca.on = v; app.changed(); })),
@@ -578,7 +578,7 @@ export class UI {
         catch (err) { console.error(err); log('Error: ' + err.message); }
         e.currentTarget.disabled = false;
       }, 'blue')), out,
-      footer('Publicar: en itch.io crea un proyecto tipo HTML, sube el .zip y marca "se juega en el navegador". También sirve cualquier hosting estático (GitHub Pages, Netlify). Para probarlo en el celular: descomprímelo, ábrelo en Acode y ejecuta index.html.')));
+      footer('Publicar: sube el .zip a un sitio de juegos web (como proyecto HTML que se juega en el navegador) o su contenido a cualquier hosting estático. Para probarlo en el celular: descomprímelo, ábrelo en Acode y ejecuta index.html.')));
   }
 
   // ======================= INSPECTOR (componentes) =======================
@@ -597,7 +597,7 @@ export class UI {
     const updH = () => { upd(); this.renderHierarchy(); };
     const uvRebuild = () => d.uvMundo && (d.type === 'cubo' || d.type === 'plano');
 
-    // encabezado tipo Unity: [icono] [✓ activo] [nombre] / Tag · Oculto en editor
+    // encabezado del Inspector: [icono] [✓ activo] [nombre] / Tag · Oculto en editor
     body.append(h('div', { class: 'ins-head' },
       h('div', { class: 'ih-row' },
         h('span', { class: 'glyph' }, TYPES[d.type]?.icon),
@@ -746,7 +746,7 @@ export class UI {
         cell('Zona', select([{ value: '', label: '— ninguna —' }, ...triggers.map(t => ({ value: t.id, label: t.name }))], c.zone, (v) => { c.zone = v; upd(); })),
         cell('Fondo en alta resolución', chk(c.hiRes !== false, (v) => { c.hiRes = v; upd(); })),
         cell('Decorado extra al hornear', chk(c.detail !== false, (v) => { c.detail = v; upd(); })),
-        h('div', { class: 'gf' }, 'Al entrar a su zona, la escena estática se dibuja una vez en alta calidad (con balcones, aires acondicionados, maceteros y cables extra) y solo los objetos dinámicos se dibujan encima, como Resident Evil en PS1.'),
+        h('div', { class: 'gf' }, 'Al entrar a su zona, la escena estática se dibuja una vez en alta calidad (con balcones, aires acondicionados, maceteros y cables extra) y solo los objetos dinámicos se dibujan encima, como en los survival horror clásicos.'),
         bar(btn('Crear zona', async () => {
           const fw = new THREE.Vector3(0, 0, -1).applyQuaternion(g.quaternion); fw.y = 0; fw.normalize();
           const p = g.position.clone().addScaledVector(fw, 8);
@@ -828,7 +828,7 @@ export class UI {
       cell('Longitud', num(st.lon, (v) => { st.lon = v; }, 0.00001)),
       cell('Sobre el suelo', num(st.alt, (v) => { st.alt = v; if (d.geo) d.geo.alt = v; }, 0.1), h('span', { class: 'val' }, 'm')),
       bar(btn('Ir a coordenadas', () => goTo(st.lat, st.lon), 'blue'), btn('Pegar…', pasteFrom), btn('Copiar', async () => { const t = `${la.toFixed(6)}, ${lo.toFixed(6)}`; try { await navigator.clipboard.writeText(t); this.toast('Copiado: ' + t); } catch { prompt('Coordenadas:', t); } }), btn('Apoyar en el suelo', settle)),
-      h('div', { class: 'gf' }, 'Pega coordenadas copiadas de Google Maps u OpenStreetMap (mantén presionado un punto del mapa). El objeto se apoya en el terreno según su base.'));
+      h('div', { class: 'gf' }, 'Pega coordenadas copiadas de una app de mapas u OpenStreetMap (mantén presionado un punto del mapa). El objeto se apoya en el terreno según su base.'));
   }
   // ---------- exportar GLB ----------
   render_exportar(body) {
@@ -849,7 +849,7 @@ export class UI {
     if (res) body.append(group('✓ Listo',
       h('div', { class: 'card' }, h('span', { class: 'glyph big' }, '📦'), h('div', { class: 'two' }, h('b', {}, res.name), h('small', {}, `${(res.stats.bytes / 1048576).toFixed(1)} MB · ${res.stats.meshes} mallas · ${Math.round(res.stats.tris / 1000)}k triángulos · ${res.stats.textures} texturas`))),
       bar(btn('Descargar / compartir', async () => { const r = await deliverFile(res.blob, res.name); this.toast(r === 'compartido' ? 'Compartido' : r === 'cancelado' ? 'Cancelado' : 'Descargando…'); }, 'blue')),
-      h('div', { class: 'gf' }, 'También quedó guardado en Recursos › Exportados. Blender: Archivo › Importar › glTF 2.0. Unity: paquete glTFast (o pásalo por Blender y exporta FBX). Godot lo abre directo.')));
+      h('div', { class: 'gf' }, 'También quedó guardado en Recursos › Exportados. GLB (glTF 2.0) es un formato abierto: lo importan la mayoría de los programas 3D y motores de juego.')));
   }
   async runExport() {
     const app = this.app, o = this._exp;
@@ -872,7 +872,7 @@ export class UI {
     const B = m.bld, set = (k) => (v, fin) => { B[k] = v; if (fin !== false) this._bldDirty = true; };
     const nOver = Object.keys(m.over).length;
     body.append(group('🏢 Edificios generados',
-      cell('Resolución de textura', select([{ value: '32', label: '32 px (retro PS1)' }, { value: '64', label: '64 px' }, { value: '128', label: '128 px (detalle)' }, { value: '256', label: '256 px (gama alta)' }], String(B.tex), (v) => { B.tex = +v; this._bldDirty = true; })),
+      cell('Resolución de textura', select([{ value: '32', label: '32 px (retro)' }, { value: '64', label: '64 px' }, { value: '128', label: '128 px (detalle)' }, { value: '256', label: '256 px (gama alta)' }], String(B.tex), (v) => { B.tex = +v; this._bldDirty = true; })),
       cell('Paleta', select(Object.entries(PALETTES).map(([k, p]) => ({ value: k, label: p.name })), B.palette, (v) => { B.palette = v; this._bldDirty = true; })),
       cell('Altura de piso', ...range(B.floorH, 2.4, 4.5, 0.1, set('floorH'), (v) => v.toFixed(1) + ' m')),
       cell('Multiplicar altura', ...range(B.hMul, 0.5, 3, 0.1, set('hMul'), (v) => '×' + v.toFixed(1))),
@@ -882,7 +882,7 @@ export class UI {
       cell('Calamina', ...range(B.calamina, 0, 1, 0.05, set('calamina'), (v) => Math.round(v * 100) + '%')),
       cell('Techos a dos aguas', ...range(B.gable, 0, 1, 0.05, set('gable'), (v) => Math.round(v * 100) + '%')),
       cell('Tanques en azoteas', ...range(B.tanks, 0, 1, 0.05, set('tanks'), (v) => Math.round(v * 100) + '%')),
-      cell('Ventanas encendidas de noche', ...range(B.lights, 0, 1, 0.05, (v) => { B.lights = v; import('../map/ps1.js').then(mod => { mod.PS1.lit.value = v; }); }, (v) => Math.round(v * 100) + '%')),
+      cell('Ventanas encendidas de noche', ...range(B.lights, 0, 1, 0.05, (v) => { B.lights = v; import('../map/retro32.js').then(mod => { mod.R32.lit.value = v; }); }, (v) => Math.round(v * 100) + '%')),
       cell('Distancia de detalle', ...range(B.lodDist, 60, 500, 10, set('lodDist'), (v) => Math.round(v) + ' m')),
       h('div', { class: 'gf' }, `Los cambios se aplican al reconstruir. Las ventanas encendidas cambian al instante.${nOver ? ` ${nOver} edificio(s) con ajustes propios.` : ''}`),
       bar(btn('↻ Reconstruir edificios', () => { this._bldDirty = false; this.app.changed(); upd(true); this.toast('Reconstruyendo…'); }, 'blue'),

@@ -1,8 +1,8 @@
-// Exportar la escena a GLB (glTF 2.0 binario) para Blender, Unity, Godot…
-// · Convierte los materiales del motor (PS1, Lambert) a materiales estándar de glTF con su textura y colores.
+// Exportar la escena a GLB (glTF 2.0 binario), el formato abierto que leen los programas 3D
+// · Convierte los materiales del motor (retro 32 bits, Lambert) a materiales estándar de glTF con su textura y colores.
 // · De cada objeto con niveles de detalle exporta solo el de máximo detalle.
 // · Las instancias (casas lejanas, árboles, postes) pueden desarmarse en mallas normales.
-// · Unidades en metros, Y hacia arriba (Blender lo pasa a Z arriba solo). Las coordenadas reales del mapa
+// · Unidades en metros, Y hacia arriba (los programas con Z arriba lo convierten solos). Las coordenadas reales del mapa
 //   quedan en los "extras" de la escena (lat/lon del origen) para alinear con otros datos.
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';

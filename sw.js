@@ -1,7 +1,7 @@
 // Service worker de Nextco Engine: la app funciona sin conexión (y fuera de Acode, instalada desde
 // Chrome). Estrategia "primero la red": mientras desarrollas siempre ves los archivos nuevos; sin red
 // usa la copia guardada.
-const CACHE = 'nextco-2.1';
+const CACHE = 'nextco-2.2';
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
@@ -20,7 +20,7 @@ self.addEventListener('fetch', (e) => {
   if (r.method !== 'GET' || u.origin !== location.origin) return;
   e.respondWith((async () => {
     try {
-      const res = await fetch(r);
+      const res = await fetch(r.mode === 'navigate' ? r.url : r, { cache: 'no-cache' });   // revalida: nunca un archivo viejo del caché HTTP
       if (res.ok) { const c = await caches.open(CACHE); c.put(r, res.clone()); }
       return res;
     } catch {

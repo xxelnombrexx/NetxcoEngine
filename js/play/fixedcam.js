@@ -1,13 +1,13 @@
-// Cámaras fijas con fondos PRERENDERIZADOS (como Resident Evil en PS1):
+// Cámaras fijas con fondos PRERENDERIZADOS (estilo survival horror clásico):
 //  1. Al entrar a la zona de una cámara, la escena estática se dibuja UNA vez en alta calidad
-//     (máximo detalle, sin temblor PS1, con decorado extra que no existe en tiempo real) a una textura
+//     (máximo detalle, sin temblor retro, con decorado extra que no existe en tiempo real) a una textura
 //     de color + una textura de PROFUNDIDAD.
 //  2. Mientras sigas en esa zona, solo se dibujan los objetos dinámicos (tú, enemigos, objetos, partículas)
 //     encima de ese fondo. La profundidad horneada hace que queden detrás de muros y barandas.
 //  3. El jugador se ve en tercera persona; los controles son relativos a la cámara y se mantienen
 //     al cambiar de plano mientras no sueltes el joystick (para no desorientarte).
 import * as THREE from 'three';
-import { PS1 } from '../map/ps1.js';
+import { R32 } from '../map/retro32.js';
 import { bakeDetail } from '../map/city.js';
 
 const DYNAMIC_TYPES = ['enemigo', 'objeto', 'pickup', 'particulas', 'sprite', 'video', 'luz', 'spawn', 'trigger', 'salida', 'camara', 'vacio'];
@@ -22,7 +22,7 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
-// personaje de PS1: pocas caras, chaleco naranjo con cinta reflectante (guiño a cosemar)
+// personaje retro: pocas caras, chaleco naranjo con cinta reflectante (guiño a cosemar)
 function makeAvatar() {
   const g = new THREE.Group(); g.name = 'Jugador (3ª persona)';
   const L = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
@@ -111,7 +111,7 @@ export class FixedCams {
       c.rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true });
       c.rt.depthTexture = new THREE.DepthTexture(w, h); c.rt.depthTexture.type = THREE.UnsignedIntType;
     }
-    // ocultar lo dinámico; forzar máximo detalle; apagar el temblor PS1; añadir decorado extra
+    // ocultar lo dinámico; forzar máximo detalle; apagar el temblor retro; añadir decorado extra
     const hidden = [], shown = [], bgWas = this.bg.visible;
     for (const g of eng.root.children) if (g.visible && !this.statics.includes(g)) { hidden.push(g); g.visible = false; }
     for (const g of this.statics) if (!g.visible) { shown.push(g); g.visible = true; }
@@ -119,7 +119,7 @@ export class FixedCams {
     for (const o of [this.avatar, world.rain, world.snow, this.play.flash].filter(Boolean)) if (o.visible) { extra.push(o); o.visible = false; }
     const lods = [];
     eng.root.traverse(o => { if (o.isLOD) { lods.push([o, o.levels.map(l => l.distance)]); o.levels.forEach((l, i) => { if (i) l.distance = Infinity; }); o.update(cam); } });
-    const snap = PS1.snap.value.clone(), dith = PS1.dither.value; PS1.snap.value.set(0, 0); PS1.dither.value = 0; PS1.linOut.value = 1;
+    const snap = R32.snap.value.clone(), dith = R32.dither.value; R32.snap.value.set(0, 0); R32.dither.value = 0; R32.linOut.value = 1;
     const detailGroups = [];
     if (c.d.cam?.detail !== false) for (const g of this.statics) {
       const city = g.userData.city; if (!city) continue;
@@ -131,7 +131,7 @@ export class FixedCams {
     r.setRenderTarget(c.rt); r.clear(); r.render(sc, cam); r.setRenderTarget(prevT);
     // restaurar
     for (const dg of detailGroups) { dg.parent.remove(dg); dg.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); }
-    PS1.snap.value.copy(snap); PS1.dither.value = dith; PS1.linOut.value = 0;
+    R32.snap.value.copy(snap); R32.dither.value = dith; R32.linOut.value = 0;
     for (const [o, ds] of lods) o.levels.forEach((l, i) => { l.distance = ds[i]; });
     for (const g of hidden) g.visible = true;
     for (const g of shown) g.visible = false;

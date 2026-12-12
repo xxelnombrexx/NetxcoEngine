@@ -1,4 +1,4 @@
-// PROYECTO DE DEMOSTRACIÓN (separado del motor): nivel estilo DOOM generado desde un mapa ASCII.
+// PROYECTO DE DEMOSTRACIÓN (separado del motor): nivel de FPS retro generado desde un mapa ASCII.
 // Muestra puertas con máquina de estados, patio exterior con clima y día/noche, rampa, escalera,
 // arco, figuras geométricas, barriles destructibles y un interruptor que cambia el clima.
 import { defaultData } from '../core/gameobject.js';
@@ -148,7 +148,7 @@ export function demoScene() {
   }
 
   return {
-    format: 'doomeditor', version: 2,
+    format: 'nextco', version: 2,
     settings: {
       sky: '#000000', skyImage: '', fog: '#120a08', fogDensity: 0.02, ambient: 0.45, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true,
       audio: { master: 0.9, sfx: 1, music: 0.35, amb: 0.7, musicTrack: 'proc:ambiente_oscuro' },

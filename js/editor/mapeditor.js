@@ -20,7 +20,7 @@ function tileImg(z, x, y, onload) {
 
 export const MapEditorUI = {
   mapState() {
-    if (!this._map) this._map = { lat: PLACES.concepcion.lat, lon: PLACES.concepcion.lon, zoom: 16, size: TILE * 3, radius: 1.5, items: 6, place: 'concepcion', newProject: true, far: true, fill: true, cables: true, trees: true, autoCams: true, ps1: true, camanchaca: true, log: [] };
+    if (!this._map) this._map = { lat: PLACES.concepcion.lat, lon: PLACES.concepcion.lon, zoom: 16, size: TILE * 3, radius: 1.5, items: 6, place: 'concepcion', newProject: true, far: true, fill: true, cables: true, trees: true, autoCams: true, r32: true, camanchaca: true, log: [] };
     return this._map;
   },
   render_mapa(body) {
@@ -62,7 +62,7 @@ export const MapEditorUI = {
       cell('Postes y cables', chk(S.cables, (v) => { S.cables = v; })),
       cell('Árboles', chk(S.trees, (v) => { S.trees = v; })),
       cell('Cámaras fijas en escaleras', chk(S.autoCams, (v) => { S.autoCams = v; })),
-      cell('Estilo PS1', chk(S.ps1, (v) => { S.ps1 = v; })),
+      cell('Estilo retro 32 bits', chk(S.r32, (v) => { S.r32 = v; })),
       cell('Camanchaca', chk(S.camanchaca, (v) => { S.camanchaca = v; })),
       bar(btn('⬇ Descargar y generar', () => this.generateMap(false), 'blue'), btn('🧪 Cerro de prueba (sin internet)', () => this.generateMap(true)))));
     // ---- importar desde la galería ----
@@ -74,7 +74,7 @@ export const MapEditorUI = {
       try { const a = await assets.add(f, 'Assets/Mapas'); S.importId = a.id; this.refresh(); } catch (err) { this.toast(err.message, 3000); }
     } });
     const imgOpts = sel?.kind === 'image' ? [
-      cell('Tipo de imagen', select([{ value: 'auto', label: 'Mapa (detectar estilo)' }, { value: 'osm', label: 'Captura de OpenStreetMap' }, { value: 'google', label: 'Captura de mapa estilo Google' }, { value: 'dibujo', label: 'Dibujo propio (leyenda de colores)' }, { value: 'satelital', label: 'Foto satelital / aérea' }], S.imgStyle || 'auto', (v) => { S.imgStyle = v; this.refresh(); })),
+      cell('Tipo de imagen', select([{ value: 'auto', label: 'Mapa (detectar estilo)' }, { value: 'osm', label: 'Captura de OpenStreetMap' }, { value: 'alt', label: 'Captura de otro mapa web' }, { value: 'dibujo', label: 'Dibujo propio (leyenda de colores)' }, { value: 'satelital', label: 'Foto satelital / aérea' }], S.imgStyle || 'auto', (v) => { S.imgStyle = v; this.refresh(); })),
       cell('Ancho real de la imagen', num(S.imgWidth || 500, (v) => { S.imgWidth = Math.max(50, Math.min(3000, v)); }, 10), h('span', { class: 'val' }, 'm')),
       (S.imgStyle || 'auto') !== 'satelital' ? cell('Detectar edificios', chk(S.imgBld !== false, (v) => { S.imgBld = v; })) : null,
       S.imgStyle === 'dibujo' ? h('div', { class: 'gf' }, 'Leyenda: negro/gris oscuro = edificio · blanco = calle · amarillo = avenida · naranjo = escalera · azul = agua · verde = parque. Lo demás es suelo.') : null,
@@ -87,7 +87,7 @@ export const MapEditorUI = {
       cell('Origen', select([{ value: '', label: srcs.length ? '— elige de la galería —' : '— la galería no tiene mapas ni imágenes —' }, ...srcs.map(a => ({ value: a.id, label: (a.kind === 'geo' ? '🌐 ' : '🖼 ') + a.name }))], S.importId || '', (v) => { S.importId = v; this.refresh(); }), btn('Subir…', () => fileIn.click(), 'mini'), fileIn),
       ...imgOpts, ...hmOpts,
       sel ? bar(btn('⬇ Generar desde ' + (sel.kind === 'geo' ? 'el archivo' : 'la imagen'), () => this.importMap(), 'blue')) : null,
-      footer('Lee exportaciones de OpenStreetMap (.osm), Google Earth y My Maps (.kml/.kmz), GeoJSON, y capturas, dibujos o fotos aéreas de mapas. Ojo: las capturas de Google Maps/Earth tienen términos de uso que no permiten extraer sus datos; para algo que vayas a publicar usa OpenStreetMap o tus propios dibujos.')));
+      footer('Lee exportaciones de OpenStreetMap (.osm), archivos .kml/.kmz, GeoJSON, y capturas, dibujos o fotos aéreas de mapas. Ojo: las capturas de mapas comerciales suelen tener términos de uso que no permiten extraer sus datos; para algo que vayas a publicar usa OpenStreetMap o tus propios dibujos.')));
     const log = h('pre', { class: 'maplog' }, S.log.slice(-14).join('\n') || 'Listo para generar.');
     this._mapLog = log;
     body.append(group('📜 Registro', log), footer(ATTRIBUTION));
@@ -185,7 +185,7 @@ export const MapEditorUI = {
     const s = app.settings;
     s.drawDistance = 1800; s.fogDensity = 0.0011; s.fog = '#b9c6d2';
     if (s.skybox.mode === 'color') s.skybox.mode = 'procedural';
-    s.ps1 = { ...s.ps1, on: S.ps1 }; s.camanchaca = { ...s.camanchaca, on: S.camanchaca, top: 20, thick: 38, dens: 0.0045 };
+    s.r32 = { ...s.r32, on: S.r32 }; s.camanchaca = { ...s.camanchaca, on: S.camanchaca, top: 20, thick: 38, dens: 0.0045 };
     await app.applySettings();
     app.emit('scene'); app.changed(); app.saveLocal(true);
     const e = app.editor, tp = new THREE.Vector3(...sd.pos);

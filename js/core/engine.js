@@ -1,4 +1,4 @@
-// ID ENGINE 3D — núcleo de render y bucle principal
+// Nextco Engine — núcleo de render y bucle principal
 import * as THREE from 'three';
 
 // Perfiles de rendimiento: resolución, partículas y frecuencia de física
@@ -58,7 +58,7 @@ export class Engine {
   resize() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
-    // Modo retro: resolución interna ~360 px en el lado largo (estilo DOOM)
+    // Modo retro: resolución interna ~360 px en el lado largo (estilo FPS de los 90)
     const Q = QUALITY[this.quality] || QUALITY.media;
     const pr = this.retro ? Math.max(0.2, Q.retroPx / Math.max(w, h)) : Math.min(window.devicePixelRatio || 1, Q.maxPr);
     this.renderer.setPixelRatio(pr);

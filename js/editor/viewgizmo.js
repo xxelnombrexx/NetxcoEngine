@@ -1,4 +1,4 @@
-// Gizmo de vista (como el de Unity): toca un eje para ver desde arriba, frente, costados…;
+// Gizmo de vista: toca un eje para ver desde arriba, frente, costados…;
 // toca el cubo o "Persp/Iso" para cambiar a vista ortográfica; arrástralo para girar la cámara.
 // Pestaña 3D / 2D: en 2D la vista es ortográfica, no se rota y un dedo desplaza el plano.
 // La vista ortográfica se simula con un teleobjetivo (cámara muy lejos + zoom): no cambia la cámara

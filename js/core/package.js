@@ -2,7 +2,7 @@
 //  · .nextco = proyecto completo (todas las escenas, lienzos, recursos usados, modelos, mapas y
 //    ediciones de terreno) en un ZIP, para respaldar o llevar a otro navegador/celular.
 //  · Compilado web = el juego listo para publicar (motor + juego) en un ZIP: se sube tal cual a
-//    itch.io o a cualquier hosting estático y arranca en la escena inicial, sin editor.
+//    un sitio de juegos web o a cualquier hosting estático y arranca en la escena inicial, sin editor.
 import { assets } from './assets.js';
 import { projects } from './projects.js';
 import { tileEntries, tilePut } from '../map/tilecache.js';
@@ -103,7 +103,7 @@ export async function buildGame(app, projectId = app.projectId, log = () => {}) 
     files.push({ name: path, data });
     if (++n % 10 === 0) log(`Motor: ${n}/${list.length} archivos`);
   }
-  files.push({ name: 'LEEME.txt', data: `${title}\nHecho con ${BRAND.product} v${app.version} · ${BRAND.tagline}\n\nCómo publicarlo:\n- itch.io: crea un proyecto "HTML", sube este .zip completo y marca "This file will be played in the browser".\n- Cualquier hosting estático (GitHub Pages, Netlify…): sube el contenido tal cual.\n\nNo funciona abriendo index.html directo desde la carpeta (file://): los navegadores exigen un servidor.\nPara probarlo en el celular: Acode › abre index.html › Ejecutar.\n` });
+  files.push({ name: 'LEEME.txt', data: `${title}\nHecho con ${BRAND.product} v${app.version} · ${BRAND.tagline}\n\nCómo publicarlo:\n- Sitio de juegos web: crea un proyecto de tipo HTML, sube este .zip completo y márcalo como juego que se juega en el navegador.\n- Cualquier hosting estático: sube el contenido tal cual.\n\nNo funciona abriendo index.html directo desde la carpeta (file://): los navegadores exigen un servidor.\nPara probarlo en el celular: Acode › abre index.html › Ejecutar.\n` });
   log('Comprimiendo…');
   const blob = await writeZip(files, { onProgress: (i, t) => { if (i % 20 === 0) log(`Comprimiendo ${i}/${t}`); } });
   return { blob, name: `${safe(title)}_web.zip`, manifest };

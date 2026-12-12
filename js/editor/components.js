@@ -246,7 +246,7 @@ export function renderAnimation(ui, body) {
   const save = (re = false) => { app.changed(); if (re) ui.refresh(); };
   if (!d.animator) {
     body.append(group(null, h('p', {}, `"${d.name}" no tiene Animator.`)), bar(btn('＋ Crear Animator', () => { d.animator = emptyAnimator(); save(true); }, 'blue')),
-      footer('Graba movimientos con ● y el gizmo, igual que en Unity: cada vez que mueves, rotas o escalas el objeto se guarda un fotograma clave en el tiempo actual.'));
+      footer('Graba movimientos con ● y el gizmo: cada vez que mueves, rotas o escalas el objeto se guarda un fotograma clave en el tiempo actual.'));
     return;
   }
   const an = d.animator;

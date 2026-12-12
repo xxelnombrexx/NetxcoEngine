@@ -1,7 +1,7 @@
-// Modelo del Lienzo UI (equivalente al Canvas + RectTransform + TextMeshPro de Unity).
+// Modelo del Lienzo UI: lienzo, rectángulos anclados y texto enriquecido.
 // Cada escena tiene un documento `ui` con elementos 2D en coordenadas de una resolución de referencia.
 import { normalizeHud } from './hud.js';
-// Ejes como en Unity: X a la derecha, Y hacia ARRIBA; anclas 0..1 (0,0 = abajo-izquierda).
+// Ejes: X a la derecha, Y hacia ARRIBA; anclas 0..1 (0,0 = abajo-izquierda).
 
 export const UI_TYPES = {
   panel:      { label: 'Panel', icon: '▭' },
@@ -22,7 +22,7 @@ export const UI_SHOW = {
   siempre: 'Siempre', jugando: 'Solo jugando (HUD)', pausa: 'En pausa', muerto: 'Al morir', victoria: 'Al ganar', oculto: 'Oculto al inicio',
 };
 export const BUILTIN_FONTS = [
-  { value: 'DoomPixel', label: 'Píxel Nextco' },
+  { value: 'NextcoPixel', label: 'Píxel Nextco' },
   { value: 'sans-serif', label: 'Sans (sistema)' },
   { value: 'serif', label: 'Serif (sistema)' },
   { value: 'monospace', label: 'Monoespaciada' },
@@ -59,7 +59,7 @@ export const VALUE_BINDS = {
   '': 'Ninguno (valor fijo)', salud: 'Salud del jugador', estamina: 'Estamina', vehiculo: 'Salud del vehículo', buscado: 'Nivel de búsqueda (★)', volumen: 'Volumen general', musica: 'Volumen música', efectos: 'Volumen efectos',
   'var:': 'Variable de eventos…',
 };
-export const TOGGLE_BINDS = { '': 'Ninguno', mute: 'Silenciar audio', retro: 'Modo retro', ps1: 'Estilo PS1', fps: 'Mostrar FPS', pantalla: 'Pantalla completa', 'var:': 'Variable de eventos…' };
+export const TOGGLE_BINDS = { '': 'Ninguno', mute: 'Silenciar audio', retro: 'Modo retro', r32: 'Estilo retro 32 bits', fps: 'Mostrar FPS', pantalla: 'Pantalla completa', 'var:': 'Variable de eventos…' };
 export const TEXT_TAGS = '{dinero} {estrellas} {mision} {distancia} {tiempoMision} {velocidad} {vehiculo} {salud} {saludMax} {estamina} {municion} {arma} {cargador} {enemigos} {total} {tiempo} {hora} {clima} {fps} {escena} {proyecto} {var:nombre}';
 export const RICH_HELP = '<b> <i> <u> <s> <color=#f00> <size=32> <size=150%> <mark=#ff0> <font=serif> <sup> <sub> <br> <space=20> <wave> <shake> <rainbow> <pulse> <sprite=katana>';
 
@@ -123,7 +123,7 @@ export function normalizeElement(e) {
   if (d.map) out.map = { ...d.map, ...(e.map || {}) };
   return out;
 }
-export const UI_DEFAULTS = { ref: [640, 360], match: 1, mode: 'escalar', pixel: false, font: 'DoomPixel', preview: '16:9', hideHud: false, menuCam: 'girar' };
+export const UI_DEFAULTS = { ref: [640, 360], match: 1, mode: 'escalar', pixel: false, font: 'NextcoPixel', preview: '16:9', hideHud: false, menuCam: 'girar' };
 export function normalizeUI(u) {
   const out = { ...UI_DEFAULTS, ...(u || {}) };
   out.ref = [...(u?.ref || UI_DEFAULTS.ref)];

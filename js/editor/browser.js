@@ -1,4 +1,4 @@
-// Explorador de recursos (como la ventana "Project" de Unity):
+// Explorador de recursos:
 // árbol de carpetas · cuadrícula con miniaturas · búsqueda y filtros · vista previa · acciones
 // Incluye paquetes integrados (texturas, sprites, sonidos, partículas, objetos, cielos, efectos, movimiento)
 // y prefabs propios (objetos guardados con todos sus componentes).
@@ -14,7 +14,7 @@ import { QUAD_PRESETS, quadTextureURL } from '../core/quads.js';
 import { ITEMS, CATEGORIES, itemIconURL } from '../game/items.js';
 
 // ---------------- prefabs (guardados en el teléfono, compartidos entre proyectos) ----------------
-const PF_KEY = 'doomed_prefabs', FOLD_KEY = 'doomed_folders';
+const PF_KEY = 'nextco_prefabs', FOLD_KEY = 'nextco_folders';
 const readJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
 export const prefabs = {
   list() { return readJ(PF_KEY, []); },
