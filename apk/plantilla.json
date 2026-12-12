@@ -1,0 +1,29 @@
+{
+ "format": "nextco-apk-plantilla",
+ "version": 1,
+ "motor": "",
+ "icons": [
+  {
+   "path": "res/yn.png",
+   "size": 72
+  },
+  {
+   "path": "res/9w.png",
+   "size": 48
+  },
+  {
+   "path": "res/FS.png",
+   "size": 96
+  },
+  {
+   "path": "res/RJ.png",
+   "size": 144
+  },
+  {
+   "path": "res/o-.png",
+   "size": 192
+  }
+ ],
+ "files": 11,
+ "built": "2026-12-12T22:26:00.903Z"
+}
