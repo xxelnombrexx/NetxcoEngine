@@ -6,7 +6,7 @@
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 2.3.1**
+**Versión actual: 2.3.2**
 
 ---
 

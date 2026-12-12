@@ -85,19 +85,30 @@ export async function importPackage(data, { name } = {}) {
 }
 
 // ---------------- compilado web (juego publicable) ----------------
+// lee un archivo del motor: red sin caché → red normal → copia sin conexión del service worker,
+// con reintentos (la red del celular a veces corta una petición suelta)
+async function getFile(path) {
+  let last = null;
+  for (let i = 0; i < 3; i++) {
+    for (const opt of [{ cache: 'no-cache' }, {}]) {
+      try { const res = await fetch(path, opt); if (res.ok) return res; last = new Error(`${path}: respuesta ${res.status}`); } catch (e) { last = e; }
+    }
+    try { const c = await caches?.match(path, { ignoreSearch: true }); if (c) return c; } catch { /* sin caché */ }
+    await new Promise((res) => setTimeout(res, 400 * (i + 1)));
+  }
+  const offline = navigator.onLine === false ? ' (no hay conexión: conéctate una vez para que la app guarde el motor completo)' : '';
+  throw new Error(`No se pudo leer "${path}"${offline}. Detalle: ${last?.message || last}`);
+}
 export async function buildGame(app, projectId = app.projectId, log = () => {}) {
   const meta = projects.get(projectId), title = meta?.name || app.projectName;
   log('Empaquetando el juego…');
   const { manifest, files } = await collect(app, projectId, 'game/');
   log('Copiando el motor…');
-  const r = await fetch('build-manifest.json', { cache: 'no-cache' });
-  if (!r.ok) throw new Error('Falta build-manifest.json en la carpeta del motor');
+  const r = await getFile('build-manifest.json');
   const list = (await r.json()).files;
   let n = 0;
   for (const path of list) {
-    const res = await fetch(path, { cache: 'no-cache' });
-    if (!res.ok) throw new Error('No se pudo leer ' + path);
-    let data = new Uint8Array(await res.arrayBuffer());
+    let data = new Uint8Array(await (await getFile(path)).arrayBuffer());
     if (path === 'index.html') data = new TextEncoder().encode(new TextDecoder().decode(data).replace(/<title>[^<]*<\/title>/, `<title>${title.replace(/[<&]/g, '')}</title>`));
     if (path === 'manifest.webmanifest') { const m = JSON.parse(new TextDecoder().decode(data)); Object.assign(m, { name: title, short_name: title.slice(0, 12), description: `${title} · hecho con ${BRAND.product}`, id: './?juego=' + slug(title) }); data = new TextEncoder().encode(JSON.stringify(m, null, 1)); }
     files.push({ name: path, data });
