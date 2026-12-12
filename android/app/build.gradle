@@ -1,0 +1,30 @@
+// Plantilla Android de Nextco: una app mínima con WebView (sin librerías extra).
+// Nextco arma cada APK a partir de esta plantilla dentro del navegador (js/core/apk.js):
+// cambia assets/www, el nombre, el paquete y el ícono, y la firma. No editar el paquete ni el
+// nombre de abajo sin actualizar js/core/apk.js (TEMPLATE_PACKAGE / TEMPLATE_LABEL).
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.nextco.player'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.nextco.plantilla.juego'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            crunchPngs false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+    androidResources { noCompress += ['png', 'jpg', 'jpeg', 'webp', 'ogg', 'mp3', 'm4a', 'wav'] }
+}

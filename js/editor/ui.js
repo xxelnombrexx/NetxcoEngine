@@ -16,7 +16,7 @@ import { MapEditorUI } from './mapeditor.js';
 import { ScenesUI } from './scenesui.js';
 import { BRAND, logoEl } from '../core/brand.js';
 import { GESTURES } from './gestures.js';
-import { exportPackage, importPackage, buildGame } from '../core/package.js';
+import { exportPackage, importPackage, buildGame, buildApkFor } from '../core/package.js';
 import { deliver, receiveByClipboard, showOpenInChrome, ENV } from '../core/deliver.js';
 import { ATTRIBUTION } from '../map/geo.js';
 import { BLD_DEFAULTS, PALETTES, pointInPoly } from '../map/city.js';
@@ -579,6 +579,71 @@ export class UI {
         e.currentTarget.disabled = false;
       }, 'blue')), out,
       footer('Publicar: sube el .zip a un sitio de juegos web (como proyecto HTML que se juega en el navegador) o su contenido a cualquier hosting estático. Para probarlo en el celular: descomprímelo, ábrelo en Acode y ejecuta index.html.')));
+    body.append(this.apkGroup(out, log));
+  }
+
+  // ---------- APK de Android: se arma y se firma aquí mismo (core/apk.js) ----------
+  apkGroup(out, log) {
+    const app = this.app, proj = app.proj || {};
+    const st = { editor: false, title: app.projectName, orientation: proj.apk?.orientation || 'horizontal', icon: null, iconName: '' };
+    const gameCfg = () => (proj.apk = proj.apk || {});
+    let pkgIn, titleIn, orientSel, iconLbl;
+    const wrap = h('div');
+    const draw = () => {
+      const cfg = st.editor ? editorCfg() : gameCfg();
+      const defPkg = st.editor ? 'com.nextco.editor' : (cfg.package || pkgFrom(st.title));
+      titleIn = txt(st.title, (v) => { st.title = v.trim() || st.title; if (!cfg.package && !st.editor) pkgIn.value = pkgFrom(st.title); });
+      pkgIn = txt(cfg.package || defPkg, () => {});
+      orientSel = select([{ value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }, { value: 'libre', label: 'Libre (gira)' }], st.editor ? 'libre' : st.orientation, (v) => { st.orientation = v; });
+      iconLbl = h('span', { class: 'val' }, st.iconName || (st.editor ? 'Logo de Nextco' : (projects.thumb(app.projectId) ? 'Miniatura del proyecto' : 'Logo de Nextco')));
+      const next = (cfg.versionCode || 0) + 1;
+      wrap.replaceChildren(
+        cell('Compilar', select([{ value: 'juego', label: `Este juego (${app.projectName})` }, { value: 'editor', label: 'Nextco completo (el editor)' }], st.editor ? 'editor' : 'juego', (v) => { st.editor = v === 'editor'; st.title = st.editor ? 'Nextco' : app.projectName; st.icon = null; st.iconName = ''; draw(); })),
+        cell('Nombre', titleIn), cell('Paquete', pkgIn), cell('Orientación', orientSel),
+        cell('Ícono', iconLbl, btn('Elegir…', () => pickIcon())),
+        cell('Versión', h('span', { class: 'val' }, `1.${next} (código ${next})`)),
+        cell('Firma', h('span', { class: 'val' }, cfg.key ? `propia · creada ${new Date(cfg.key.created).toLocaleDateString('es-CL')}` : 'se crea al compilar'), cfg.key ? btn('Exportar', () => deliver(new Blob([JSON.stringify(cfg.key)], { type: 'application/json' }), `firma_${(cfg.package || defPkg)}.json`)) : null),
+        bar(btn('📱 Compilar APK', (e) => run(e.currentTarget), 'blue')),
+        footer(st.editor
+          ? 'Crea la app de Nextco para instalar en Android: el editor completo, que también compila APKs. Funciona sin internet.'
+          : 'Crea una app de Android con tu juego: arranca en la escena inicial, a pantalla completa y sin internet. Para actualizarla, vuelve a compilar: el número de versión sube solo. Guarda la firma (Exportar): sin ella no se puede actualizar una app ya instalada.'));
+    };
+    const editorCfg = () => { let c = {}; try { c = JSON.parse(localStorage.getItem('nextco_apk_editor') || '{}'); } catch { c = {}; } return c; };
+    const saveCfg = (cfg) => { if (st.editor) localStorage.setItem('nextco_apk_editor', JSON.stringify(cfg)); else { proj.apk = cfg; app.saveLocal(true); } };
+    const pkgFrom = (t) => this._apkMod ? this._apkMod.packageFor(t) : 'com.nextco.' + (String(t).toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '') || 'juego');
+    const pickIcon = () => {
+      const inp = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+      inp.onchange = () => { const f = inp.files[0]; inp.remove(); if (f) { st.icon = f; st.iconName = f.name; iconLbl.textContent = f.name; } };
+      document.body.append(inp); inp.click();
+    };
+    const defaultIcon = async () => {
+      const thumb = !st.editor && projects.thumb(app.projectId);
+      const url = thumb || 'icons/nextco-512.png';
+      return (await fetch(url)).blob();
+    };
+    const run = async (button) => {
+      button.disabled = true; out.textContent = '';
+      try {
+        const m = this._apkMod = this._apkMod || await import('../core/apk.js');
+        const cfg = st.editor ? editorCfg() : { ...gameCfg() };
+        const pkg = pkgIn.value.trim();
+        if (!m.validPackage(pkg)) throw new Error(`Paquete no válido: "${pkg}". Usa minúsculas y puntos, por ejemplo com.nextco.mijuego`);
+        if (cfg.package && cfg.package !== pkg && cfg.key) log('Aviso: cambiaste el paquete; Android lo tratará como otra app distinta.');
+        if (!cfg.key) { log('Creando la firma del juego…'); cfg.key = await m.createSigningKey(st.title); }
+        cfg.package = pkg; cfg.orientation = st.editor ? 'libre' : st.orientation; cfg.versionCode = (cfg.versionCode || 0) + 1;
+        const r = await buildApkFor(app, app.projectId, {
+          editor: st.editor, title: st.title, package: pkg, orientation: st.editor ? 'libre' : st.orientation,
+          versionCode: cfg.versionCode, versionName: '1.' + cfg.versionCode, key: cfg.key, icon: st.icon || await defaultIcon(),
+        }, log);
+        saveCfg(cfg);
+        log(`Listo: ${r.name} (${(r.blob.size / 1048576).toFixed(1)} MB) · ${r.info.package} · versión 1.${cfg.versionCode}`);
+        deliver(r.blob, r.name, { note: 'app Android', apk: true });
+        draw();
+      } catch (err) { console.error(err); log('Error: ' + err.message); }
+      button.disabled = false;
+    };
+    draw();
+    return group('📱 Compilar APK (Android)', wrap);
   }
 
   // ======================= INSPECTOR (componentes) =======================

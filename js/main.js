@@ -35,7 +35,7 @@ import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '2.3.2';
+export const VERSION = '2.4';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -129,7 +129,7 @@ class App {
 
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window._nxInstall = e; });
     // app instalable (PWA): funciona sin conexión y permite exportar desde Chrome
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.NextcoNative) navigator.serviceWorker.register('sw.js').catch(() => {});
     // ¿es un juego compilado? (game/nextco.json junto al motor) → modo jugador, sin editor
     step('Preparando proyectos…');
     if (await loadBundledGame(this)) { document.getElementById('boot')?.remove(); return; }

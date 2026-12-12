@@ -6,7 +6,7 @@
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 2.3.2**
+**Versión actual: 2.4**
 
 ---
 
@@ -113,6 +113,7 @@ Todo se hace desde **Archivo**:
 | Exportar proyecto completo | `.nextco`: escenas, recursos y terreno editado |
 | Importar proyecto | acepta `.nextco`, `.json` o un juego `.zip` |
 | Compilar juego web | `.zip` listo para un sitio de juegos web o cualquier hosting; arranca en la escena inicial, sin editor |
+| Compilar APK (Android) | app instalable del juego, o de Nextco completo; se arma y se firma dentro del celular, sin internet |
 | Exportar GLB | escena, selección, mapa o arquitectura para usarlos en otros programas 3D |
 | Recibir de otra app | recibe proyectos y archivos desde otra copia de Nextco en el mismo celular |
 
@@ -125,6 +126,12 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 - **Enviar por portapapeles:** el archivo se comprime y se divide en partes. En la app instalada, toca Hub › 📥 Recibir y pega cada parte. Sirve para archivos chicos.
 - **Abrir Nextco en Chrome**, donde se puede instalar y descargar normalmente.
 
+**APK (Android).** En la ventana *Compilar juego web*, la sección **📱 Compilar APK** arma una app Android con el juego (o con Nextco completo). Elige el nombre, el paquete (por ejemplo `com.nextco.mijuego`), la orientación y el ícono.
+- Cada juego tiene su propia firma, guardada en el proyecto. **Expórtala y guárdala:** sin ella no se puede actualizar una app ya instalada.
+- La versión sube sola en cada compilación.
+- Dentro de la app de Nextco para Android aparece **📲 Instalar ahora**; en el navegador, el APK se descarga y se abre desde Descargas.
+- La plantilla Android está en `android/`. GitHub Actions la compila y la prueba (`.github/workflows/apk.yml`) y la deja en `apk/`.
+
 **Para desarrolladores:** `build-manifest.json` lista los archivos del motor que entran en el juego compilado y en el caché sin conexión. Regenéralo cuando agregues archivos.
 
 ---
@@ -133,6 +140,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 
 | Versión | Cambios |
 |---|---|
+| **2.4** | Compilador de APK dentro del celular: plantilla Android propia, manifiesto, íconos, alineado y firma v2 hechos en el navegador. |
 | **2.3** | Pasar directo a otra app: transferencia local de proyectos grandes (por ejemplo, de Acode a la app instalada) con dos códigos. |
 | **2.2** | Nombres definitivos de Nextco en todo el programa, sin referencias a marcas de terceros. Los datos guardados se migran solos. |
 | **2.1** | Exportación segura (sin descargas dentro de Acode), paquetes `.nextco`, compilador de juego web, transferencia por portapapeles y app instalable con funcionamiento sin conexión. |

@@ -1,0 +1,77 @@
+# Compila la plantilla Android de Nextco (android/) y la deja en apk/ para que la app la use.
+# Nextco arma y firma cada APK dentro del celular a partir de esta plantilla (js/core/apk.js);
+# este flujo solo corre cuando cambia la plantilla o el armador, y de paso los prueba.
+name: Plantilla APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'js/core/apk.js', 'js/core/zip.js', 'tools/apk-*.mjs', '.github/workflows/apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plantilla-apk
+  cancel-in-progress: true
+
+jobs:
+  plantilla:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Compilar la plantilla
+        shell: bash
+        run: |
+          mkdir -p apk
+          set +e
+          gradle -p android assembleRelease --no-daemon --stacktrace > /tmp/gradle.txt 2>&1
+          status=$?
+          set -e
+          tail -120 /tmp/gradle.txt > apk/gradle.txt
+          exit $status
+
+      - name: Describir y probar
+        shell: bash
+        run: |
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk apk/plantilla.apk
+          node tools/apk-plantilla.mjs apk/plantilla.apk android/app/src/main/res > apk/plantilla.json
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          {
+            echo "== armado con js/core/apk.js =="
+            node tools/apk-prueba.mjs apk/plantilla.apk /tmp/prueba.apk
+            echo "== apksigner (herramienta oficial de Android) =="
+            "$BT/apksigner" verify -v --min-sdk-version 24 /tmp/prueba.apk
+            echo "== aapt2 badging =="
+            "$BT/aapt2" dump badging /tmp/prueba.apk | head -25
+            echo "== zipalign =="
+            "$BT/zipalign" -c -p 4 /tmp/prueba.apk && echo "alineado OK"
+            echo "== manifiesto de la plantilla =="
+            "$BT/aapt2" dump xmltree --file AndroidManifest.xml apk/plantilla.apk | head -60
+          } > apk/verificacion.txt 2>&1 || echo "FALLÓ ALGUNA PRUEBA" >> apk/verificacion.txt
+          cat apk/verificacion.txt
+
+      - name: Guardar en el repositorio
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/
+          git commit -m "Plantilla APK compilada y probada" || { echo "sin cambios"; exit 0; }
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done

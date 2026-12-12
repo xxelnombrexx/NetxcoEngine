@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "2.3.2",
+ "version": "2.4",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -56,6 +56,7 @@
   "js/demo/fpsdemo.js",
   "js/demo/openworld.js",
   "js/core/animation.js",
+  "js/core/apk.js",
   "js/core/assets.js",
   "js/core/audio.js",
   "js/core/brand.js",

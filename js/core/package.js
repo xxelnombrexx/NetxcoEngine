@@ -37,6 +37,7 @@ async function collect(app, projectId, dir = '') {
   if (projectId === app.projectId) app.saveLocal(true);
   const meta = projects.get(projectId), data = projects.load(projectId);
   if (!data) throw new Error('No se pudo leer el proyecto');
+  if (dir === 'game/') delete data.apk;   // la firma del APK nunca viaja dentro del juego
   const json = JSON.stringify(data), files = [];
   const used = assets.list().filter(a => json.includes(`"${a.id}"`));
   const list = [];
@@ -99,10 +100,12 @@ async function getFile(path) {
   const offline = navigator.onLine === false ? ' (no hay conexión: conéctate una vez para que la app guarde el motor completo)' : '';
   throw new Error(`No se pudo leer "${path}"${offline}. Detalle: ${last?.message || last}`);
 }
-export async function buildGame(app, projectId = app.projectId, log = () => {}) {
-  const meta = projects.get(projectId), title = meta?.name || app.projectName;
-  log('Empaquetando el juego…');
-  const { manifest, files } = await collect(app, projectId, 'game/');
+// archivos de un juego listo para publicar: el motor (build-manifest.json) + game/ con el proyecto
+export async function gameFiles(app, projectId = app.projectId, log = () => {}, { withGame = true, title } = {}) {
+  const meta = projects.get(projectId);
+  title = title || meta?.name || app.projectName;
+  let files = [], manifest = null;
+  if (withGame) { log('Empaquetando el juego…'); ({ manifest, files } = await collect(app, projectId, 'game/')); }
   log('Copiando el motor…');
   const r = await getFile('build-manifest.json');
   const list = (await r.json()).files;
@@ -114,10 +117,53 @@ export async function buildGame(app, projectId = app.projectId, log = () => {}) 
     files.push({ name: path, data });
     if (++n % 10 === 0) log(`Motor: ${n}/${list.length} archivos`);
   }
+  if (!withGame) files.push({ name: 'build-manifest.json', data: new Uint8Array(await (await getFile('build-manifest.json')).arrayBuffer()) });
+  return { files, manifest, title };
+}
+
+export async function buildGame(app, projectId = app.projectId, log = () => {}) {
+  const { files, manifest, title } = await gameFiles(app, projectId, log);
   files.push({ name: 'LEEME.txt', data: `${title}\nHecho con ${BRAND.product} v${app.version} · ${BRAND.tagline}\n\nCómo publicarlo:\n- Sitio de juegos web: crea un proyecto de tipo HTML, sube este .zip completo y márcalo como juego que se juega en el navegador.\n- Cualquier hosting estático: sube el contenido tal cual.\n\nNo funciona abriendo index.html directo desde la carpeta (file://): los navegadores exigen un servidor.\nPara probarlo en el celular: Acode › abre index.html › Ejecutar.\n` });
   log('Comprimiendo…');
   const blob = await writeZip(files, { onProgress: (i, t) => { if (i % 20 === 0) log(`Comprimiendo ${i}/${t}`); } });
   return { blob, name: `${safe(title)}_web.zip`, manifest };
+}
+
+// ---------------- APK de Android (sin servidores: se arma y se firma aquí mismo) ----------------
+export async function loadApkTemplate() {
+  const [a, j] = await Promise.all([getFile('apk/plantilla.apk').catch(() => null), getFile('apk/plantilla.json').catch(() => null)]);
+  if (!a || !j) throw new Error('Falta la plantilla Android (apk/plantilla.apk). Se compila sola en GitHub: actualiza Nextco desde la app instalada o extrae el zip más reciente.');
+  return { apk: new Uint8Array(await a.arrayBuffer()), json: await j.json() };
+}
+
+/**
+ * opts: { editor: bool (Nextco completo en vez del juego), title, package, orientation, icon (Blob PNG), key }
+ * Devuelve { blob, name, info }
+ */
+export async function buildApkFor(app, projectId, opts, log = () => {}) {
+  const { buildApk, ORIENTATION } = await import('./apk.js');
+  const tpl = await loadApkTemplate();
+  const { files, title } = await gameFiles(app, projectId, log, { withGame: !opts.editor, title: opts.title });
+  const icons = opts.icon ? await iconSizes(opts.icon, tpl.json.icons.map(i => i.size)) : {};
+  if (opts.editor) files.push({ name: 'apk/plantilla.apk', data: tpl.apk }, { name: 'apk/plantilla.json', data: JSON.stringify(tpl.json) });   // el editor instalado también compila APKs
+  const r = await buildApk(tpl.apk, tpl.json, files, {
+    package: opts.package, label: opts.title || title, versionCode: opts.versionCode, versionName: opts.versionName,
+    orientation: ORIENTATION[opts.orientation] ?? ORIENTATION.horizontal, key: opts.key, icons, editor: !!opts.editor,
+  }, log);
+  return { blob: new Blob([r.data], { type: 'application/vnd.android.package-archive' }), name: `${safe(opts.title || title)}.apk`, info: r.info };
+}
+
+// ícono cuadrado en cada tamaño que pide la plantilla
+async function iconSizes(src, sizes) {
+  const img = await createImageBitmap(src), out = {};
+  for (const s of new Set(sizes)) {
+    const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(s, s) : Object.assign(document.createElement('canvas'), { width: s, height: s });
+    const g = c.getContext('2d'), k = Math.max(s / img.width, s / img.height);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, (s - img.width * k) / 2, (s - img.height * k) / 2, img.width * k, img.height * k);
+    out[s] = c.convertToBlob ? await c.convertToBlob({ type: 'image/png' }) : await new Promise(r => c.toBlob(r, 'image/png'));
+  }
+  return out;
 }
 
 // ---------------- modo jugador: arranca un juego compilado ----------------

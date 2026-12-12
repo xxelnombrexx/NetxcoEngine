@@ -8,8 +8,10 @@ import { BRAND } from './brand.js';
 import { startSend, startReceive, isOffer, isAnswer, p2pSupported } from './p2p.js';
 
 const UA = navigator.userAgent;
+const NATIVE = typeof window !== 'undefined' && window.NextcoNative;
 export const ENV = {
-  webview: /; wv\)/.test(UA) || (/Android/.test(UA) && /Version\/\d+\.\d+ Chrome\//.test(UA)),
+  native: !!NATIVE,   // app Android de Nextco (plantilla): guarda e instala con el puente nativo
+  webview: !NATIVE && (/; wv\)/.test(UA) || (/Android/.test(UA) && /Version\/\d+\.\d+ Chrome\//.test(UA))),
   get acode() { return this.webview && location.hostname === 'localhost'; },
   canShare(file) { try { return !!navigator.canShare?.({ files: [file] }); } catch { return false; } },
 };
@@ -39,22 +41,49 @@ function download(blob, name) {
 }
 
 /** Muestra el centro de entrega. Devuelve: 'descargado' | 'compartido' | 'guardado' | 'portapapeles' | 'cerrado' */
-export function deliver(blob, name, { saved = false, note = '' } = {}) {
+export function deliver(blob, name, { saved = false, note = '', apk = false } = {}) {
   return new Promise((resolve) => {
     let result = 'cerrado';
     const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
     const done = (r) => { result = r; close(); };
     const btn = (label, sub, fn, cls = '') => el('button', { class: 'nx-opt ' + cls, onclick: fn }, el('b', {}, label), el('small', {}, sub));
     const opts = [];
-    if (!ENV.webview) opts.push(btn('⬇ Descargar', 'Se guarda en la carpeta Descargas', () => { download(blob, name); done('descargado'); }, 'main'));
+    if (ENV.native) {
+      if (apk || /\.apk$/i.test(name)) opts.push(btn('📲 Instalar ahora', 'Abre el instalador de Android con esta app', async () => { const r = await nativeSend(blob, name, 'install'); if (r === 'ok') { toast('Sigue los pasos del instalador'); done('instalado'); } else if (r === 'permiso') toast('Permite "Instalar apps desconocidas" para Nextco y vuelve a tocar Instalar', 5000); else toast(r, 5000); }, 'main'));
+      opts.push(btn('💾 Guardar en Descargas', 'Queda en Descargas › Nextco', async () => { const r = await nativeSend(blob, name, 'save'); if (r.startsWith('error')) toast(r, 5000); else { toast('Guardado en ' + r, 4000); done('descargado'); } }, apk ? '' : 'main'));
+    }
+    if (!ENV.webview && !ENV.native) opts.push(btn('⬇ Descargar', 'Se guarda en la carpeta Descargas', () => { download(blob, name); done('descargado'); }, 'main'));
     if (ENV.canShare(file)) opts.push(btn('↗ Compartir…', 'Drive, Archivos, WhatsApp, correo…', async () => { try { await navigator.share({ files: [file], title: name }); done('compartido'); } catch (e) { if (e?.name !== 'AbortError') toast('No se pudo compartir'); } }, ENV.webview ? 'main' : ''));
     if (!saved) opts.push(btn('💾 Guardar en Recursos', 'Queda en Recursos › Exportados de este navegador', async () => { try { await assets.add(file, 'Exportados'); toast('Guardado en Recursos › Exportados'); done('guardado'); } catch (e) { toast('No se pudo guardar: ' + e.message); } }));
-    if (p2pSupported()) opts.push(btn('⚡ Pasar directo a otra app', 'Para la app de Nextco o Chrome en este celular: 2 códigos y listo, sin importar el tamaño', () => { close(); result = null; sendDirect(blob, name).then(r => resolve(r)); }, ENV.webview && !ENV.canShare(file) ? 'main' : ''));
-    opts.push(btn('📋 Enviar por portapapeles', blob.size > 3e6 ? `En partes (~${Math.ceil(blob.size * 1.37 / PART)}): mejor usa "Pasar directo"` : 'En partes, para pegarlo en Nextco abierto en Chrome', () => { close(); sendByClipboard(blob, name).then(r => resolve(r)); result = null; }));
+    if (p2pSupported() && !ENV.native) opts.push(btn('⚡ Pasar directo a otra app', 'Para la app de Nextco o Chrome en este celular: 2 códigos y listo, sin importar el tamaño', () => { close(); result = null; sendDirect(blob, name).then(r => resolve(r)); }, ENV.webview && !ENV.canShare(file) ? 'main' : ''));
+    if (!ENV.native) opts.push(btn('📋 Enviar por portapapeles', blob.size > 3e6 ? `En partes (~${Math.ceil(blob.size * 1.37 / PART)}): mejor usa "Pasar directo"` : 'En partes, para pegarlo en Nextco abierto en Chrome', () => { close(); sendByClipboard(blob, name).then(r => resolve(r)); result = null; }));
     if (ENV.webview) opts.push(btn('🌐 Abrir Nextco en Chrome', 'Ahí sí se puede descargar e instalar como app', () => { close(); showOpenInChrome(); result = null; }));
     const warn = ENV.webview ? el('div', { class: 'nx-warn' }, el('b', {}, 'Este navegador no puede guardar archivos.'), ' Es el navegador integrado de Acode (WebView de Android): una descarga aquí cierra Acode. Usa una de estas opciones.') : null;
     const close = modal('Exportar archivo', [el('div', { class: 'nx-file' }, el('b', {}, name), el('small', {}, fmtSize(blob.size) + (note ? ' · ' + note : ''))), warn, el('div', { class: 'nx-opts' }, opts)], () => { if (result !== null) resolve(result); });
   });
+}
+
+// ---------------- puente con la app Android (android/…/MainActivity.java) ----------------
+async function nativeSend(blob, name, mode) {
+  const N = window.NextcoNative, id = N.fileBegin(name), u8 = new Uint8Array(await blob.arrayBuffer()), STEP = 384 * 1024;
+  for (let i = 0; i < u8.length; i += STEP) {
+    let s = ''; const part = u8.subarray(i, i + STEP);
+    for (let k = 0; k < part.length; k += 0x8000) s += String.fromCharCode.apply(null, part.subarray(k, k + 0x8000));
+    if (!N.fileAppend(id, btoa(s))) return 'error: no se pudo escribir el archivo';
+    if (i % (STEP * 8) === 0) await new Promise(r => setTimeout(r, 0));
+  }
+  return mode === 'install' ? N.fileInstall(id) : N.fileSave(id, name, blob.type || '');
+}
+if (NATIVE) {
+  window.nxNativeEvent = (type, status, msg) => { if (type === 'install') toast(status === 'ok' ? 'App instalada ✔' : 'No se instaló' + (msg ? ': ' + msg : ''), 4000); };
+  // botón Atrás de Android: cierra ventanas, sale del juego… y si no hay nada, deja la app en segundo plano
+  window.nxBack = () => {
+    const m = document.querySelector('.nx-modal'); if (m) { m.querySelector('.closebox')?.click(); return true; }
+    const a = window.app; if (!a) return false;
+    if (a.playing) { if (a.play?.fsm?.is('jugando')) a.play.pause(); else if (!a.player) a.stopPlay(); else return false; return true; }
+    if (a.hub?.open) return false;
+    return false;
+  };
 }
 
 export function showOpenInChrome() {
