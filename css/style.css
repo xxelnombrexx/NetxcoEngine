@@ -765,3 +765,7 @@ body.hub-open #menu-drop{z-index:96}
 body.player #editor-ui,body.player #hub,body.player :is(#btn-exit,#pm-editor){display:none!important}
 .nx-prog{height:8px;background:#fff;border:1px solid #000;margin-top:4px}.nx-fill{height:100%;width:0;background:#1fa6b8;transition:width .2s}
 .nx-opt[disabled]{opacity:.5}
+.boot-fail{display:flex;flex-direction:column;gap:6px;margin-top:12px;max-width:320px;text-align:left}
+.boot-fail small{color:#555;word-break:break-word;font-size:11px}
+.boot-fail button{padding:8px;background:#fff;border:1px solid #000;box-shadow:1px 1px 0 #000;text-align:left;font:inherit}
+.boot-fail button:first-of-type{background:#0b3d5c;color:#dff8ff}

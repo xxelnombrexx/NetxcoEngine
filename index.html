@@ -169,14 +169,39 @@
 <div id="boot"><div class="boot-box"><div class="boot-icon nx"><svg width="40" height="40" viewBox="0 0 64 64"><path d="M32 3C32 3 9 27 9 41a23 23 0 0 0 46 0C55 27 32 3 32 3z" fill="#dff8ff" stroke="#0b3d5c" stroke-width="3"/><path d="M16 36c5-4 9-4 14 0s9 4 14 0 7-3 8-2" fill="none" stroke="#1fa6b8" stroke-width="4" stroke-linecap="round"/><path d="M14 45c5-4 10-4 15 0s10 4 15 0 8-3 9-2" fill="none" stroke="#1fa6b8" stroke-width="4" stroke-linecap="round"/><path d="M19 54c4-3 8-3 12 0s8 3 12 0" fill="none" stroke="#0b3d5c" stroke-width="3.5" stroke-linecap="round"/></svg></div><b>Nextco Engine</b><small class="boot-tag">Sigue la corriente</small><div class="barber"></div></div></div>
 
 <script>
-// si una actualización dejó archivos viejos en caché y falta un módulo: limpia el caché y recarga una vez
-function nxRecover() {
-  if (sessionStorage.getItem('nx_rec')) { var b = document.getElementById('boot'); if (b) b.textContent = 'No se pudo cargar Nextco: recarga la página.'; return; }
-  sessionStorage.setItem('nx_rec', '1');
-  var regs = navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); }) : Promise.resolve();
-  var cs = self.caches ? caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }) : Promise.resolve();
-  Promise.all([regs, cs]).finally(function () { location.reload(); });
-}
+// Arranque protegido: si una actualización deja archivos viejos y nuevos mezclados (o algo falla al
+// cargar), limpia el caché y recarga una vez; si sigue fallando, muestra el error con botones.
+(function () {
+  function boot() { return document.getElementById('boot'); }
+  function clean() {
+    var regs = navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); }) : Promise.resolve();
+    var cs = self.caches ? caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }) : Promise.resolve();
+    return Promise.all([regs, cs]).catch(function () {});
+  }
+  function panel(title, detail) {
+    var b = boot(); if (!b || b.querySelector('.boot-fail')) return;
+    var d = document.createElement('div'); d.className = 'boot-fail';
+    d.innerHTML = '<b></b><small></small><button data-a="r">🔄 Actualizar y reintentar</button><button data-a="s">🛟 Abrir en modo seguro</button><button data-a="c">📋 Copiar el error</button>';
+    d.querySelector('b').textContent = title; d.querySelector('small').textContent = detail || '';
+    d.onclick = function (e) {
+      var a = e.target.getAttribute('data-a');
+      if (a === 'r') { sessionStorage.removeItem('nx_rec'); clean().then(function () { location.reload(); }); }
+      if (a === 's') { sessionStorage.setItem('nx_safe', '1'); location.reload(); }
+      if (a === 'c') { try { navigator.clipboard.writeText(title + '\n' + detail + '\n' + navigator.userAgent); e.target.textContent = '✓ Copiado'; } catch (_) {} }
+    };
+    b.querySelector('.boot-box').appendChild(d);
+  }
+  window.nxBootFail = function (msg) {
+    if (!boot()) return;
+    if (!sessionStorage.getItem('nx_rec')) { sessionStorage.setItem('nx_rec', '1'); clean().then(function () { location.reload(); }); return; }
+    panel('Nextco no pudo arrancar', msg);
+  };
+  window.nxRecover = function () { window.nxBootFail('Falta un archivo del motor (actualización a medias).'); };
+  window.nxStep = function (t) { var b = boot(), s = b && b.querySelector('.boot-tag'); if (s) s.textContent = t; window.__nxStep = t; };
+  addEventListener('error', function (e) { if (boot() && e.message) nxBootFail(e.message + (e.filename ? ' · ' + e.filename.split('/').slice(-2).join('/') : '')); });
+  addEventListener('unhandledrejection', function (e) { if (boot()) nxBootFail(String((e.reason && (e.reason.message || e.reason)) || 'error')); });
+  setTimeout(function () { if (boot()) panel('Está tardando demasiado', 'Último paso: ' + (window.__nxStep || 'cargando archivos')); }, 25000);
+})();
 </script>
 <script type="module" src="js/main.js" onerror="nxRecover()"></script>
 </body>

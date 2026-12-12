@@ -35,7 +35,7 @@ import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '2.3';
+export const VERSION = '2.3.1';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -74,8 +74,10 @@ class App {
   }
 
   async init() {
-    sessionStorage.removeItem('nx_rec');
+    const step = (t) => window.nxStep?.(t);
+    step('Revisando datos guardados…');
     await migrateStorage();
+    step('Cargando recursos…');
     try { await assets.init(); } catch (e) { console.warn(e); toast('IndexedDB no disponible: no se podrán guardar assets', 4000); }
     this.console = new GameConsole();
     this.editor = new Editor(this);
@@ -129,7 +131,9 @@ class App {
     // app instalable (PWA): funciona sin conexión y permite exportar desde Chrome
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
     // ¿es un juego compilado? (game/nextco.json junto al motor) → modo jugador, sin editor
+    step('Preparando proyectos…');
     if (await loadBundledGame(this)) { document.getElementById('boot')?.remove(); return; }
+    const safe = sessionStorage.getItem('nx_safe'); sessionStorage.removeItem('nx_safe');
     // proyectos: migración de v0.1 y demo inicial
     if (!projects.list().length) {
       let old = null; try { old = JSON.parse(localStorage.getItem('nextco_v01_escena') || 'null'); } catch { old = null; }
@@ -144,9 +148,12 @@ class App {
     }
     const id = projects.get(projects.currentId) ? projects.currentId : projects.list()[0].id;
     // primero el Hub: selector de proyectos (se puede desactivar)
-    if (localStorage.getItem('nextco_hub') !== '0' && !new URLSearchParams(location.search).has('directo')) this.hub.show(true);
+    step('Abriendo…');
+    if (safe || (localStorage.getItem('nextco_hub') !== '0' && !new URLSearchParams(location.search).has('directo'))) this.hub.show(true);
     else await this.openProject(id, false);
     document.getElementById('boot').remove();
+    sessionStorage.removeItem('nx_rec');
+    if (safe) toast('Modo seguro: elige un proyecto en el Hub');
   }
 
   // ---------------- proyectos ----------------
@@ -650,4 +657,4 @@ function clampNum(v, a, b) { return Math.max(a, Math.min(b, isNaN(v) ? a : v)); 
 
 const app = new App();
 window.app = app;
-app.init().catch(e => { console.error(e); const b = document.getElementById('boot'); if (b) b.textContent = 'Error: ' + e.message; });
+app.init().catch(e => { console.error(e); if (window.nxBootFail) window.nxBootFail(e.message + (window.__nxStep ? ' · en: ' + window.__nxStep : '')); else { const b = document.getElementById('boot'); if (b) b.textContent = 'Error: ' + e.message; } });
