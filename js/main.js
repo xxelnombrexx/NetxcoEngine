@@ -35,7 +35,7 @@ import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '2.4';
+export const VERSION = '2.4.1';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -154,6 +154,7 @@ class App {
     document.getElementById('boot').remove();
     sessionStorage.removeItem('nx_rec');
     if (safe) toast('Modo seguro: elige un proyecto en el Hub');
+    watchUpdates();
   }
 
   // ---------------- proyectos ----------------
@@ -481,6 +482,39 @@ class App {
 // ---------------- proyectos v3 (varias escenas) ----------------
 let _sn = 0;
 function sid() { return 's' + Date.now().toString(36) + (_sn++).toString(36); }
+// ---------------- aviso de versión nueva ----------------
+// Android deja la app abierta en segundo plano: al volver no recarga y seguiría con la versión vieja.
+// Al abrir y al volver a la app se compara con build-manifest.json del servidor.
+let lastCheck = 0;
+function watchUpdates() {
+  if (window.NextcoNative || app.player || !location.protocol.startsWith('http')) return;
+  const check = async () => {
+    if (Date.now() - lastCheck < 60000 || document.querySelector('.nx-update')) return;
+    lastCheck = Date.now();
+    try {
+      const m = await (await fetch('build-manifest.json?v=' + Date.now(), { cache: 'no-store' })).json();
+      if (m.version && m.version !== VERSION) showUpdate(m.version);
+    } catch { /* sin conexión */ }
+  };
+  check();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+}
+function showUpdate(v) {
+  const b = document.createElement('div'); b.className = 'nx-update';
+  b.innerHTML = `<span>Hay una versión nueva de Nextco: <b>${v}</b> (tienes ${VERSION})</span>`;
+  const go = document.createElement('button'); go.textContent = '⟳ Actualizar';
+  go.onclick = async () => {
+    go.disabled = true; go.textContent = 'Actualizando…';
+    try { app.saveLocal?.(true); } catch { /* sigue */ }
+    const upTo = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]).catch(() => {});
+    await upTo((async () => { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); })(), 4000);
+    await upTo((async () => { for (const k of await caches.keys()) await caches.delete(k); })(), 3000);
+    location.reload();
+  };
+  const x = document.createElement('button'); x.textContent = '✕'; x.onclick = () => b.remove();
+  b.append(go, x); document.body.append(b);
+}
+
 function normalizeProject(data) {
   if (Array.isArray(data?.scenes) && data.scenes.length) {
     const p = { format: 'nextco', version: 3, ...data };

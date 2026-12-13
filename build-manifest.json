@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "2.4",
+ "version": "2.4.1",
  "files": [
   "index.html",
   "manifest.webmanifest",
