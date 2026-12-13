@@ -55,7 +55,7 @@ export class WorldEditor {
   close() {
     if (this.modal) this.cancelModal();
     this.active = false; this.cursor.visible = false; this.cancelWall(); this.clearOverlay();
-    document.body.classList.remove('world-on'); this.exitFull();
+    document.body.classList.remove('world-on'); this.exitFull(); if (this.uv?.open) this.uv.toggle(false);
     const ed = this.app.editor; this.applyNav();
     const g = this.app.objects.get(this.app.selected); ed.attach(g || null);
     this.updateHud(); this.app.ui.renderInspector(true);
@@ -217,6 +217,7 @@ export class WorldEditor {
     for (const [a, b] of E) { const on = M.mode === 'arista' ? sel.has(a + '_' + b) : M.mode === 'vertice' ? sel.has(a) && sel.has(b) : false; (on ? es : ep).push(...MD.V(m, a), ...MD.V(m, b)); }
     const line = (arr, col) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: 0.85 })); l.renderOrder = 997; this.overlay.add(l); };
     if (ep.length) line(ep, 0x111111); if (es.length) line(es, 0xff9a1a);
+    if (m.seams?.length) { const sp = []; for (const k of m.seams) { const [a, b] = k.split('_').map(Number); if (a * 3 < m.v.length && b * 3 < m.v.length) sp.push(...MD.V(m, a), ...MD.V(m, b)); } if (sp.length) line(sp, 0xff2a2a); }   // costuras UV en rojo
     // vértices
     if (M.mode === 'vertice') {
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(m.v, 3));
@@ -239,6 +240,7 @@ export class WorldEditor {
       this.pivot.position.copy(c); this.pivot.rotation.set(0, 0, 0); this.pivot.scale.set(1, 1, 1); this.pivot.updateMatrixWorld();
       ed.attach(this.pivot);
     } else ed.attach(null);
+    this.uv?.draw();
   }
   meshTap(x, y) {
     const g = this.meshG; if (!g) return false;
@@ -293,11 +295,16 @@ export class WorldEditor {
     else if (pick) { pick.geometry.dispose(); pick.geometry = MD.meshGeometry(d.mesh, 1); }
     if (overlay) this.refreshMesh(); else { this.clearOverlay(); const E = MD.edges(d.mesh), ep = []; for (const [a, b] of E) ep.push(...MD.V(d.mesh, a), ...MD.V(d.mesh, b)); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xff9a1a, depthTest: false })); l.renderOrder = 997; this.overlay.add(l); this.syncOverlayMatrix(); }
   }
-  commitMesh() { const g = this.meshG; if (!g) return; this.rebuildMeshVisual(g, true); this.app.changed(); this.app.ui.renderInspector(); }
+  commitMesh() {
+    const g = this.meshG; if (!g) return;
+    if (this._uvSnap) { MD.uvRestore(g.userData.entity.mesh, this._uvSnap); this._uvSnap = null; }   // las caras que no cambiaron conservan sus UV y costuras
+    this.rebuildMeshVisual(g, true); this.app.changed(); this.app.ui.renderInspector(); this.uv?.draw();
+  }
   meshOp(op) {
     const g = this.meshG; if (!g) return this.app.ui.toast('Selecciona una malla editable');
     const d = g.userData.entity, m = d.mesh, M = this.M;
     const faces = MD.facesFromSel(m, M.mode, M.sel), verts = MD.vertsFromSel(m, M.mode, M.sel);
+    if (!['todo', 'nada', 'invertir', 'conectado', 'suavizar'].includes(op)) this._uvSnap = MD.uvSnapshot(m);
     const need = (n, what) => { if (n) return true; this.app.ui.toast('Selecciona ' + what + ' primero'); return false; };
     switch (op) {
       case 'todo': M.sel = new Set(M.mode === 'cara' ? m.f.map((_, i) => i) : M.mode === 'vertice' ? [...Array(m.v.length / 3).keys()] : MD.edges(m).map(([a, b]) => a + '_' + b)); break;
@@ -478,6 +485,10 @@ export class WorldEditor {
           h('div', { class: 'wops' }, btn('X', () => this.meshOp('espejoX')), btn('Y', () => this.meshOp('espejoY')), btn('Z', () => this.meshOp('espejoZ'))),
           cell('Distancia al extruir', num(M.dist, (v) => { M.dist = v; }, 0.1), h('span', { class: 'val' }, 'm')),
           h('div', { class: 'gf' }, this.kbm ? 'Con teclado: G/R/S mueven, rotan y escalan siguiendo el ratón; X/Y/Z fija el eje y puedes escribir el valor. E extruye y desliza. Tab sale.' : 'Con teclado y ratón conectados aparecen los atajos abajo (G, R, S, E, Ctrl+R…).')));
+        body.append(group('🗺 UV y costuras',
+          h('div', { class: 'wops' }, ...[['desplegar', '🗺 Desplegar (U)'], ['inteligente', '✨ Inteligente'], ['cubica', '▣ Cúbica'], ['cilindrica', '◍ Cilíndrica'], ['esferica', '◯ Esférica'], ['vista', '👁 Desde la vista'], ['reset', '⬜ Restablecer'], ['costura', '✂ Marcar costura (Ctrl+E)'], ['sinCostura', '⌫ Quitar costura'], ['autoCosturas', '🤖 Costuras automáticas'], ['quitarUV', '↺ Quitar UV']].map(([k, nm]) => btn(nm, () => this.uvOp(k), k === 'desplegar' ? 'blue' : ''))),
+          bar(btn(this.uv?.open ? 'Cerrar el editor UV' : '🖼 Abrir el editor UV', () => { this.uv.toggle(); this.app.ui.renderInspector(); })),
+          h('div', { class: 'gf' }, `${m.fuv ? m.fuv.filter(Boolean).length + ' cara(s) con UV propias' : 'Sin UV propias (proyección automática)'} · ${(m.seams || []).length} costura(s). Marca costuras en las aristas (rojo) donde quieres "cortar" la piel, y luego Desplegar. Se aplica a las caras elegidas, o a toda la malla.`)));
         body.append(this.modifiersGroup(g));
       }
     }

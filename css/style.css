@@ -839,3 +839,15 @@ body.mesh-full.kbm #wshelf{bottom:30px}
 .wmod.off{opacity:.55}
 .wmod-h{display:flex;align-items:center;gap:4px;font-size:12px}
 .wmod-b{margin-left:auto;display:flex;gap:2px}
+
+/* ---------- v3.0: editor UV ---------- */
+#uv-anchor{position:fixed;width:1px;height:1px;pointer-events:none;z-index:1}
+#uved{position:fixed;z-index:23;left:52px;top:calc(var(--edtop) + 44px);bottom:6px;width:min(46vw,560px);display:flex;flex-direction:column;background:#202326;border:1px solid #000;border-radius:6px;box-shadow:2px 2px 0 #000;overflow:hidden}
+#uved.hidden{display:none}
+body.kbm #uved{bottom:30px}
+#uved .uv-bar{display:flex;gap:3px;align-items:center;padding:4px;background:#e9e9e9;border-bottom:1px solid #000;overflow-x:auto;scrollbar-width:none;flex:0 0 auto}
+#uved .uv-t{font:bold 12px var(--chi,sans-serif);padding:0 4px}
+#uved .uvb{min-width:30px;height:28px;border:1px solid #000;border-radius:4px;background:linear-gradient(#fff,#d4d4d4);font-size:14px;padding:0 4px;flex:0 0 auto}
+#uved .uvb.on{background:#0b3d5c;color:#dff8ff}
+#uved .uv-cv{flex:1 1 auto;width:100%;min-height:0;touch-action:none;display:block}
+@media (orientation:portrait){ #uved{left:4px;right:4px;width:auto;top:auto;height:44vh} }

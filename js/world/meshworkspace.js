@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { h } from '../editor/dom.js';
 import * as MD from './meshdata.js';
 import { SCULPT_TOOLS } from './brushes.js';
+import { UVEditor } from './uveditor.js';
 
 const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const isTyping = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
@@ -28,8 +29,63 @@ export const MeshWorkspace = {
     this.status = h('div', { id: 'wstatus', class: 'hidden' }); ui.append(this.status);
     this.boxEl = h('div', { id: 'wbox', class: 'hidden' }); ui.append(this.boxEl);
     this.knifeEl = h('div', { id: 'wknife', class: 'hidden' }); ui.append(this.knifeEl);
+    this.uvAnchor = h('div', { id: 'uv-anchor' }); ui.append(this.uvAnchor);
+    this.uv = new UVEditor(this);
     this.bindMeshPointer();
     this.bindKeys();
+  },
+
+  // ---------------- UV: menú desplegable (U) ----------------
+  uvMenu(anchor) {
+    if (!this.meshG) return this.app.ui.toast('Selecciona una malla editable');
+    if (!anchor) { const [x, y] = this._mouse || [innerWidth / 2, innerHeight / 2]; Object.assign(this.uvAnchor.style, { left: x + 'px', top: y + 'px' }); anchor = this.uvAnchor; }
+    const sel = MD.facesFromSel(this.meshG.userData.entity.mesh, this.M.mode, this.M.sel).length, scope = sel ? ` (${sel} cara${sel > 1 ? 's' : ''})` : ' (toda la malla)';
+    const it = (label, op, key) => ({ label, key, fn: () => this.uvOp(op) });
+    this.app.ui.openMenu('uv', anchor, [
+      { label: `── Desplegar UV${scope}`, disabled: true },
+      it('🗺 Desplegar (usa las costuras)', 'desplegar', 'U'),
+      it('✨ Proyección inteligente', 'inteligente'),
+      it('▣ Proyección cúbica', 'cubica'),
+      it('◍ Proyección cilíndrica', 'cilindrica'),
+      it('◯ Proyección esférica', 'esferica'),
+      it('👁 Proyectar desde la vista', 'vista'),
+      it('⬜ Restablecer (cada cara en 0..1)', 'reset'),
+      '-',
+      { label: '── Costuras', disabled: true },
+      it('✂ Marcar costura', 'costura', 'Ctrl+E'),
+      it('⌫ Quitar costura', 'sinCostura'),
+      it('🤖 Costuras automáticas por ángulo', 'autoCosturas'),
+      it('🧹 Quitar todas las costuras', 'limpiarCosturas'),
+      '-',
+      { label: this.uv.open ? '✓ Editor UV abierto' : '🖼 Abrir el editor UV', fn: () => this.uv.toggle() },
+      it('↺ Quitar UV (volver a la proyección automática)', 'quitarUV'),
+    ]);
+  },
+  uvOp(op) {
+    const g = this.meshG; if (!g) return;
+    const m = g.userData.entity.mesh, M = this.M, faces = MD.facesFromSel(m, M.mode, M.sel);
+    const edgeSel = () => { if (M.mode === 'arista') return [...M.sel]; const vs = new Set(MD.vertsFromSel(m, M.mode, M.sel)); return MD.edges(m).filter(([a, b]) => vs.has(a) && vs.has(b)).map(([a, b]) => a + '_' + b); };
+    let msg = '';
+    switch (op) {
+      case 'desplegar': msg = `Desplegado en ${MD.unwrap(m, faces)} isla(s)`; break;
+      case 'inteligente': msg = `Proyección inteligente: ${MD.smartProject(m, faces)} isla(s)`; break;
+      case 'cubica': MD.cubeProject(m, faces); MD.packIslands(m, MD.uvIslands(m, faces.length ? faces : m.f.map((_, i) => i))); msg = 'Proyección cúbica'; break;
+      case 'cilindrica': MD.cylinderProject(m, faces); msg = 'Proyección cilíndrica'; break;
+      case 'esferica': MD.sphereProject(m, faces); msg = 'Proyección esférica'; break;
+      case 'vista': {
+        const cam = this.app.engine.camera; g.updateWorldMatrix(true, false);
+        const v = new THREE.Vector3(); MD.viewProject(m, faces, (p) => { v.set(...p).applyMatrix4(g.matrixWorld).project(cam); return [v.x * cam.aspect, v.y]; }); msg = 'Proyectado desde la vista'; break;
+      }
+      case 'reset': MD.resetUV(m, faces); msg = 'UV restablecidas'; break;
+      case 'costura': { const e = edgeSel(); if (!e.length) return this.app.ui.toast('Elige aristas para marcar la costura'); MD.setSeams(m, e, true); msg = `${e.length} arista(s) marcadas como costura`; break; }
+      case 'sinCostura': { const e = edgeSel(); MD.setSeams(m, e, false); msg = 'Costura quitada'; break; }
+      case 'autoCosturas': msg = `${MD.seamsFromAngles(m, faces)} costura(s) automáticas`; break;
+      case 'limpiarCosturas': m.seams = []; msg = 'Sin costuras'; break;
+      case 'quitarUV': MD.clearUV(m, faces); msg = 'Vuelve a la proyección automática'; break;
+    }
+    this.commitMesh(); this.uv.draw();
+    if (msg) this.app.ui.toast(msg);
+    if (['desplegar', 'inteligente', 'cubica', 'cilindrica', 'esferica', 'vista', 'reset'].includes(op) && !this.uv.open) this.uv.toggle(true);
   },
 
   // ---------------- pantalla completa ----------------
@@ -80,6 +136,8 @@ export const MeshWorkspace = {
       items.push(b('⟳', 'Rotar (R)', gm === 'rotate', () => { this.app.editor.setMode('rotate'); this.updateShelf(); }));
       items.push(b('⤢', 'Escalar (S)', gm === 'scale', () => { this.app.editor.setMode('scale'); this.updateShelf(); }));
       items.push(sep());
+      items.push(b('🗺', 'UV: desplegar, costuras, editor UV (U)', this.uv?.open, (e) => this.uvMenu(e.currentTarget)));
+      items.push(sep());
       items.push(b('⤒', 'Extruir (E)', false, () => this.meshOp('extruir')), b('◢', 'Biselar (Ctrl+B)', false, () => this.kbm ? this.startBevel() : this.meshOp('biselar')), b('▣', 'Inset (I)', false, () => this.meshOp('inset')), b('◌', 'Suavizar', false, () => this.meshOp('suavizar')), b('🗑', 'Borrar (X)', false, () => this.meshOp('borrar'), 'red'));
     }
     if (!items.length) { el.classList.add('hidden'); return; }
@@ -99,7 +157,7 @@ export const MeshWorkspace = {
     } else if (this.radiusModal) {
       list = [h('b', { class: 'wk-t' }, this.radiusModal.what === 'radio' ? 'Radio del pincel' : 'Fuerza del pincel'), k('Mover', 'ajustar'), k('Clic', 'confirmar'), k('Esc', 'cancelar')];
     } else if (this.tab === 'malla') {
-      list = [k('Clic', 'seleccionar'), k('Mayús', 'sumar'), k('Alt+clic', 'bucle'), k('Arrastrar', 'caja'), k('G R S', 'mover/rotar/escalar'), k('E', 'extruir'), k('I', 'inset'), k('Ctrl+R', 'corte en bucle'), k('Ctrl+B', 'biselar'), k('K', 'cuchillo'), k('A / Alt+A', 'todo/nada'), k('Ctrl+I', 'invertir'), k('L', 'conectado'), k('X', 'borrar'), k('F', 'rellenar'), k('M', 'unir'), k('Mayús+D', 'duplicar'), k('1 2 3', 'vért/arista/cara'), k('Ctrl+Z', 'deshacer')];
+      list = [k('Clic', 'seleccionar'), k('Mayús', 'sumar'), k('Alt+clic', 'bucle'), k('Arrastrar', 'caja'), k('G R S', 'mover/rotar/escalar'), k('E', 'extruir'), k('I', 'inset'), k('Ctrl+R', 'corte en bucle'), k('Ctrl+B', 'biselar'), k('K', 'cuchillo'), k('U', 'UV'), k('Ctrl+E', 'costura'), k('A / Alt+A', 'todo/nada'), k('Ctrl+I', 'invertir'), k('L', 'conectado'), k('X', 'borrar'), k('F', 'rellenar'), k('M', 'unir'), k('Mayús+D', 'duplicar'), k('1 2 3', 'vért/arista/cara'), k('Ctrl+Z', 'deshacer')];
     } else if (this.tab === 'esculpir') {
       list = [k('Clic', 'esculpir'), k('Ctrl', 'invertir'), k('Mayús', 'suavizar'), k('F', 'radio'), k('Mayús+F', 'fuerza'), k('[ ]', 'radio'), k('1-8', 'pincel'), k('Ctrl+Z', 'deshacer')];
     } else if (this.tab === 'pintar') {
@@ -197,7 +255,8 @@ export const MeshWorkspace = {
   },
   cutAt(x, y) {
     const g = this.meshG, e = this.nearestEdge(x, y); if (!g || !e) return this.app.ui.toast('Apunta a una arista');
-    const m = g.userData.entity.mesh, ne = MD.loopCut(m, e[0], e[1], this.M.cuts || 1);
+    const m = g.userData.entity.mesh; this._uvSnap = MD.uvSnapshot(m);
+    const ne = MD.loopCut(m, e[0], e[1], this.M.cuts || 1);
     if (!ne.length) return this.app.ui.toast('Esa arista no tiene caras de 4 lados para cortar');
     this.clearPreview();
     this.M.mode = 'arista'; this.M.sel = new Set(ne);
@@ -280,7 +339,7 @@ export const MeshWorkspace = {
   },
   confirmModal() { const md = this.modal; if (!md) return; this.modal = null; if (md.type === 'B') this.M.bevel = +md.width.toFixed(3); this.commitMesh(); this.updateStatus(); },
   cancelModal() {
-    const md = this.modal, g = this.meshG; if (!md) return; this.modal = null;
+    const md = this.modal, g = this.meshG; if (!md) return; this.modal = null; this._uvSnap = null;
     if (g) { const m = g.userData.entity.mesh; if (md.origMesh) { m.v = md.origMesh.v; m.f = md.origMesh.f; this.M.mode = md.mode; this.M.sel = md.sel; } else m.v = md.orig; this.rebuildMeshVisual(g, true); }
     this.updateStatus();
   },
@@ -295,6 +354,7 @@ export const MeshWorkspace = {
   startBevel() {
     const g = this.meshG; if (!g) return;
     const edges = this.bevelEdgesFromSel(); if (!edges.length) return this.app.ui.toast('Selecciona aristas (o caras) para biselar');
+    this._uvSnap = MD.uvSnapshot(g.userData.entity.mesh);
     this.startModal('B'); const md = this.modal; if (!md) return;
     const m = g.userData.entity.mesh, s = new THREE.Vector3(); g.getWorldScale(s);
     Object.assign(md, { edges, origMesh: { v: m.v.slice(), f: m.f.map(f => f.slice()) }, mode: this.M.mode, sel: new Set(this.M.sel), w0: this.M.bevel || 0.1, scale: (Math.abs(s.x) + Math.abs(s.y) + Math.abs(s.z)) / 3 || 1, width: this.M.bevel || 0.1 });
@@ -314,7 +374,7 @@ export const MeshWorkspace = {
     g.updateWorldMatrix(true, false);
     const inv = g.matrixWorld.clone().invert(), pL = C.clone().applyMatrix4(inv);
     const nL = nW.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(g.matrixWorld).transpose()).normalize();
-    const m = g.userData.entity.mesh, faces = MD.facesFromSel(m, this.M.mode, this.M.sel);
+    const m = g.userData.entity.mesh, faces = MD.facesFromSel(m, this.M.mode, this.M.sel); this._uvSnap = MD.uvSnapshot(m);
     const ne = MD.bisect(m, pL.toArray(), nL.toArray(), faces.length ? faces : null);
     if (!ne.length) return this.app.ui.toast('La línea no cruzó ninguna cara');
     this.M.mode = 'arista'; this.M.sel = new Set(ne); this.commitMesh(); this.updateShelf();
@@ -375,6 +435,7 @@ export const MeshWorkspace = {
       if (e.ctrlKey && k === 'r') { stop(); return this.setMeshTool(M.tool === 'corte' ? 'tocar' : 'corte'); }
       if (e.ctrlKey && k === 'i') { stop(); return this.meshOp('invertir'); }
       if (e.ctrlKey && k === 'b') { stop(); return this.startBevel(); }
+      if (e.ctrlKey && k === 'e') { stop(); return this.uvOp('costura'); }
       if (e.ctrlKey || e.metaKey) return;   // Ctrl+Z / Ctrl+S… quedan para el editor
       if (e.altKey && k === 'a') { stop(); return this.meshOp('nada'); }
       if (e.key === 'Escape' && M.tool && M.tool !== 'tocar') { stop(); return this.setMeshTool('tocar'); }
@@ -384,6 +445,7 @@ export const MeshWorkspace = {
       if (k === 'd' && e.shiftKey) { stop(); this.meshOp('duplicar'); return this.startModal('G'); }
       if (k === 'b') { stop(); return this.setMeshTool(M.tool === 'caja' ? 'tocar' : 'caja'); }
       if (k === 'k') { stop(); return this.setMeshTool(M.tool === 'cuchillo' ? 'tocar' : 'cuchillo'); }
+      if (k === 'u') { stop(); return this.uvMenu(); }
       if (k === '1') { stop(); return this.setMeshMode('vertice'); }
       if (k === '2') { stop(); return this.setMeshMode('arista'); }
       if (k === '3') { stop(); return this.setMeshMode('cara'); }
@@ -406,6 +468,7 @@ export const MeshWorkspace = {
     if (!faces.length) return this.app.ui.toast('Selecciona caras para extruir');
     const n = new THREE.Vector3(); for (const fi of faces) n.add(new THREE.Vector3(...MD.faceNormal(m, m.f[fi])));
     n.normalize().transformDirection(g.matrixWorld);
+    this._uvSnap = MD.uvSnapshot(m);
     MD.extrude(m, faces, 0.0001); this.M.mode = 'cara'; this.M.sel = new Set(faces);
     this.rebuildMeshVisual(g, true);
     this.startModal('G', { vec: n, name: 'normal' });

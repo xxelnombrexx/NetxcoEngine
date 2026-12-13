@@ -23,6 +23,11 @@ function orientOutward(m, faces, center) {
 }
 // quita vértices sin uso y caras degeneradas
 export function compact(m) {
+  if (Array.isArray(m.fuv) && m.fuv.length === m.f.length) {   // las UV acompañan a sus caras
+    const keep = []; const nf = [], nu = [];
+    m.f.forEach((f, fi) => { const u = m.fuv[fi], kk = f.map((v, i) => v !== f[(i + 1) % f.length]); const ff = f.filter((_, i) => kk[i]), uu = Array.isArray(u) && u.length === f.length ? u.filter((_, i) => kk[i]) : null; if (ff.length >= 3 && new Set(ff).size === ff.length) { nf.push(ff); nu.push(uu); } });
+    m.f = nf; m.fuv = nu;
+  }
   m.f = m.f.map(f => f.filter((v, i) => v !== f[(i + 1) % f.length])).filter(f => f.length >= 3 && new Set(f).size === f.length);
   const used = new Map(), nv = [];
   for (const f of m.f) for (let i = 0; i < f.length; i++) { if (!used.has(f[i])) { used.set(f[i], nv.length / 3); nv.push(...V(m, f[i])); } f[i] = used.get(f[i]); }
@@ -44,11 +49,13 @@ export function meshGeometry(m, tile = 1) {
       try { tris = THREE.ShapeUtils.triangulateShape(pts2, []); } catch { tris = []; }
       if (!tris.length) { tris = []; for (let i = 1; i < f.length - 1; i++) tris.push([0, i, i + 1]); }
     }
+    const fuv = m.fuv?.[fi], hasUV = Array.isArray(fuv) && fuv.length === f.length && fuv.every(Boolean);   // UV propias (editor UV) o proyección automática
     for (const t of tris) {
-      let [a, b, c] = t.map(k => V(m, f[k]));
+      let [ka, kb, kc] = t;
+      let [a, b, c] = [ka, kb, kc].map(k => V(m, f[k]));
       const cx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), cy = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), cz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-      if (cx * n[0] + cy * n[1] + cz * n[2] < 0) [b, c] = [c, b];
-      for (const p of [a, b, c]) { pos.push(...p); nor.push(...n); uv.push(...proj(p)); }
+      if (cx * n[0] + cy * n[1] + cz * n[2] < 0) { [b, c] = [c, b]; [kb, kc] = [kc, kb]; }
+      [[a, ka], [b, kb], [c, kc]].forEach(([p, k]) => { pos.push(...p); nor.push(...n); uv.push(...(hasUV ? [fuv[k][0] * tile, fuv[k][1] * tile] : proj(p))); });
       triFace.push(fi);
     }
   });
@@ -449,10 +456,13 @@ export function mergeByDistance(m, eps = 0.001, only = null) {
 export function mirror(m, axis = 0) {
   const n = m.v.length / 3, nf = m.f.length;
   for (let i = 0; i < n; i++) { const p = V(m, i); p[axis] = -p[axis]; m.v.push(...p); }
-  for (let fi = 0; fi < nf; fi++) m.f.push(m.f[fi].map(v => v + n).reverse());
+  const hasUV = Array.isArray(m.fuv) && m.fuv.length === nf;
+  for (let fi = 0; fi < nf; fi++) { m.f.push(m.f[fi].map(v => v + n).reverse()); if (hasUV) m.fuv.push(m.fuv[fi] ? m.fuv[fi].map(p => [...p]).reverse() : null); }
   // quita caras que quedaron en el plano del espejo duplicadas y une la costura
   mergeByDistance(m, 0.0005);
-  const seen = new Set(); m.f = m.f.filter(f => { const k = [...f].sort((p, q) => p - q).join(','); if (seen.has(k)) return false; seen.add(k); return true; });
+  const seen = new Set(), keep = m.f.map(f => { const k = [...f].sort((p, q) => p - q).join(','); if (seen.has(k)) return false; seen.add(k); return true; });
+  if (Array.isArray(m.fuv) && m.fuv.length === m.f.length) m.fuv = m.fuv.filter((_, i) => keep[i]);
+  m.f = m.f.filter((_, i) => keep[i]);
   compact(m);
 }
 /** caras conectadas a las dadas (por vértices compartidos) */
@@ -596,6 +606,7 @@ export function evaluate(d) {
   const base = d.mesh || MESH_DEFAULT, mods = (d.modifiers || []).filter(x => x.on !== false);
   if (!mods.length) return base;
   let m = { v: base.v.slice(), f: base.f.map(f => f.slice()) };
+  if (Array.isArray(base.fuv) && base.fuv.length === base.f.length) m.fuv = base.fuv.map(u => u ? u.map(p => [...p]) : null);
   for (const md of mods) {
     if (md.type === 'espejo') mirror(m, md.eje | 0);
     else if (md.type === 'subdividir') for (let i = 0; i < Math.min(3, Math.max(1, md.niveles | 0)); i++) m = catmullClark(m);
@@ -641,10 +652,14 @@ export function catmullClark(m) {
   for (const p of vp) out.v.push(...p);
   const eIdx = new Map(); for (const [k, p] of ep) { eIdx.set(k, out.v.length / 3); out.v.push(...p); }
   const fIdx = fp.map(p => { const i = out.v.length / 3; out.v.push(...p); return i; });
+  const UV = Array.isArray(m.fuv) && m.fuv.length === m.f.length; if (UV) out.fuv = [];
   m.f.forEach((f, fi) => {
+    const u = UV && Array.isArray(m.fuv[fi]) && m.fuv[fi].length === f.length ? m.fuv[fi] : null;
+    const fc = u ? [u.reduce((s, p) => s + p[0], 0) / f.length, u.reduce((s, p) => s + p[1], 0) / f.length] : null;
     for (let i = 0; i < f.length; i++) {
-      const prev = f[(i - 1 + f.length) % f.length], cur = f[i], next = f[(i + 1) % f.length];
+      const pi = (i - 1 + f.length) % f.length, ni = (i + 1) % f.length, prev = f[pi], cur = f[i], next = f[ni];
       out.f.push([cur, eIdx.get(ekey(cur, next)), fIdx[fi], eIdx.get(ekey(prev, cur))]);
+      if (UV) out.fuv.push(u ? [[...u[i]], [(u[i][0] + u[ni][0]) / 2, (u[i][1] + u[ni][1]) / 2], fc, [(u[pi][0] + u[i][0]) / 2, (u[pi][1] + u[i][1]) / 2]] : null);
     }
   });
   return out;
@@ -657,6 +672,219 @@ export function solidify(m, t = 0.1) {
   const cnt = new Map(), dir = new Map();
   for (const f of m.f) for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length], k = ekey(a, b); cnt.set(k, (cnt.get(k) || 0) + 1); dir.set(k, [a, b]); }
   const nf = m.f.length;
-  for (let fi = 0; fi < nf; fi++) m.f.push(m.f[fi].map(v => v + nv).reverse());
-  for (const [k, c] of cnt) if (c === 1) { const [a, b] = dir.get(k); m.f.push([b, a, a + nv, b + nv]); }
+  const UV = Array.isArray(m.fuv) && m.fuv.length === nf;
+  for (let fi = 0; fi < nf; fi++) { m.f.push(m.f[fi].map(v => v + nv).reverse()); if (UV) m.fuv.push(m.fuv[fi] ? m.fuv[fi].map(p => [...p]).reverse() : null); }
+  for (const [k, c] of cnt) if (c === 1) { const [a, b] = dir.get(k); m.f.push([b, a, a + nv, b + nv]); if (UV) m.fuv.push(null); }
+}
+
+// ======================================================================
+// v3.0 · UV: costuras, despliegue (mapeo conforme por mínimos cuadrados), proyecciones y empaquetado
+// m.fuv[fi] = [[u,v] por cada esquina de la cara]  ·  m.seams = ["i_j", …] (aristas de costura)
+// ======================================================================
+const posKey = (m, i) => `${m.v[i * 3].toFixed(4)},${m.v[i * 3 + 1].toFixed(4)},${m.v[i * 3 + 2].toFixed(4)}`;
+const faceSig = (m, f) => f.map(i => posKey(m, i)).sort().join('|');
+/** antes de una operación que cambia la topología: guarda UV y costuras por posición */
+export function uvSnapshot(m) {
+  if (!m.fuv && !m.seams?.length) return null;
+  const faces = new Map(), geo = [];
+  m.f.forEach((f, fi) => { const u = m.fuv?.[fi]; if (Array.isArray(u) && u.length === f.length && u.every(Boolean)) { const c = new Map(); f.forEach((v, k) => c.set(posKey(m, v), u[k])); faces.set(faceSig(m, f), c); geo.push({ p: f.map(v => V(m, v)), uv: u.map(q => [...q]), n: faceNormal(m, f) }); } });
+  const seams = (m.seams || []).map(k => k.split('_').map(Number)).filter(([a, b]) => a * 3 < m.v.length && b * 3 < m.v.length).map(([a, b]) => [posKey(m, a), posKey(m, b)]);
+  return { faces, seams, geo };
+}
+// UV de un punto que cae dentro de una cara vieja (baricéntricas en su abanico de triángulos)
+function uvInFace(o, P, tol) {
+  const a = o.p[0], n = o.n, d = (P[0] - a[0]) * n[0] + (P[1] - a[1]) * n[1] + (P[2] - a[2]) * n[2];
+  if (Math.abs(d) > tol) return null;
+  for (let k = 1; k < o.p.length - 1; k++) {
+    const b = o.p[k], c = o.p[k + 1], v0 = sub3(b, a), v1 = sub3(c, a), v2 = sub3(P, a);
+    const d00 = v0[0] * v0[0] + v0[1] * v0[1] + v0[2] * v0[2], d01 = v0[0] * v1[0] + v0[1] * v1[1] + v0[2] * v1[2], d11 = v1[0] * v1[0] + v1[1] * v1[1] + v1[2] * v1[2];
+    const d20 = v2[0] * v0[0] + v2[1] * v0[1] + v2[2] * v0[2], d21 = v2[0] * v1[0] + v2[1] * v1[1] + v2[2] * v1[2], den = d00 * d11 - d01 * d01; if (Math.abs(den) < 1e-14) continue;
+    const y = (d11 * d20 - d01 * d21) / den, z = (d00 * d21 - d01 * d20) / den, x = 1 - y - z, e = -1e-4;
+    if (x >= e && y >= e && z >= e) { const A = o.uv[0], B = o.uv[k], C = o.uv[k + 1]; return [x * A[0] + y * B[0] + z * C[0], x * A[1] + y * B[1] + z * C[1]]; }
+  }
+  return null;
+}
+/** después: las caras que siguen iguales recuperan sus UV; las costuras se reubican por posición */
+export function uvRestore(m, snap) {
+  if (!snap) return;
+  if (snap.faces.size) {
+    let size = 0; for (let i = 0; i < m.v.length; i++) size = Math.max(size, Math.abs(m.v[i])); const tol = Math.max(1e-4, size * 1e-4);
+    m.fuv = m.f.map(f => {
+      const c = snap.faces.get(faceSig(m, f)); if (c) return f.map(v => c.get(posKey(m, v)));
+      if (snap.geo.length > 4000) return null;
+      // cara nueva (cortada, biselada…): cada esquina toma la UV de la cara vieja que la contiene,
+      // prefiriendo la que también contiene el centro de la cara nueva (así no se mezclan islas)
+      const cen = faceCenter(m, f), home = snap.geo.filter(o => uvInFace(o, cen, tol));
+      const out = f.map(v => { const P = V(m, v); for (const o of [...home, ...snap.geo]) { const uv = uvInFace(o, P, tol); if (uv) return uv; } return null; });
+      return out.every(Boolean) ? out : null;
+    });
+  }
+  const byPos = new Map(); for (let i = 0; i < m.v.length / 3; i++) if (!byPos.has(posKey(m, i))) byPos.set(posKey(m, i), i);
+  const ek = new Set(edges(m).map(([a, b]) => ekey(a, b)));
+  m.seams = snap.seams.map(([pa, pb]) => { const a = byPos.get(pa), b = byPos.get(pb); return a !== undefined && b !== undefined ? ekey(a, b) : null; }).filter(k => k && ek.has(k));
+}
+export function setSeams(m, edgeKeys, on) {
+  const s = new Set(m.seams || []);
+  for (const k of edgeKeys) { const [a, b] = String(k).split('_').map(Number); on ? s.add(ekey(a, b)) : s.delete(ekey(a, b)); }
+  m.seams = [...s];
+}
+/** islas: caras unidas por aristas que no son costura */
+export function uvIslands(m, faceIdx) {
+  const use = new Set(faceIdx), seam = new Set(m.seams || []), byEdge = new Map();
+  for (const fi of use) { const f = m.f[fi]; for (let i = 0; i < f.length; i++) { const k = ekey(f[i], f[(i + 1) % f.length]); (byEdge.get(k) || byEdge.set(k, []).get(k)).push(fi); } }
+  const seen = new Set(), out = [];
+  for (const fi of use) {
+    if (seen.has(fi)) continue;
+    const isl = [], st = [fi]; seen.add(fi);
+    while (st.length) {
+      const c = st.pop(); isl.push(c); const f = m.f[c];
+      for (let i = 0; i < f.length; i++) { const k = ekey(f[i], f[(i + 1) % f.length]); if (seam.has(k)) continue; for (const g of byEdge.get(k) || []) if (!seen.has(g)) { seen.add(g); st.push(g); } }
+    }
+    out.push(isl);
+  }
+  return out;
+}
+/** despliegue conforme (LSCM) de una isla: devuelve Map(vértice → [u,v]) */
+function lscm(m, island) {
+  const verts = [...new Set(island.flatMap(fi => m.f[fi]))], idx = new Map(verts.map((v, i) => [v, i])), n = verts.length;
+  if (n < 3) return new Map(verts.map(v => [v, [0, 0]]));
+  const rows = [];
+  for (const fi of island) {
+    const f = m.f[fi];
+    for (let k = 1; k < f.length - 1; k++) {
+      const ids = [f[0], f[k], f[k + 1]], P = ids.map(i => V(m, i));
+      const e1 = sub3(P[1], P[0]), e2 = sub3(P[2], P[0]), l1 = len3(e1); if (l1 < 1e-9) continue;
+      const x = [e1[0] / l1, e1[1] / l1, e1[2] / l1];
+      const nn = [x[1] * e2[2] - x[2] * e2[1], x[2] * e2[0] - x[0] * e2[2], x[0] * e2[1] - x[1] * e2[0]], ln = len3(nn); if (ln < 1e-9) continue;
+      const y = [(nn[1] * x[2] - nn[2] * x[1]) / ln, (nn[2] * x[0] - nn[0] * x[2]) / ln, (nn[0] * x[1] - nn[1] * x[0]) / ln];
+      const q = [[0, 0], [l1, 0], [e2[0] * x[0] + e2[1] * x[1] + e2[2] * x[2], e2[0] * y[0] + e2[1] * y[1] + e2[2] * y[2]]];
+      const d = Math.abs(q[1][0] * q[2][1]); if (d < 1e-12) continue;
+      const W = [[q[2][0] - q[1][0], q[2][1] - q[1][1]], [q[0][0] - q[2][0], q[0][1] - q[2][1]], [q[1][0] - q[0][0], q[1][1] - q[0][1]]], sc = 1 / Math.sqrt(d);
+      rows.push({ j: ids.map(i => idx.get(i)), a: W.map(w => w[0] * sc), b: W.map(w => w[1] * sc) });
+    }
+  }
+  // dos vértices fijos: los más alejados (aprox.)
+  let p0 = 0, p1 = 0, best = -1;
+  for (let t = 0; t < 2; t++) { const A = V(m, verts[p0]); for (let i = 0; i < n; i++) { const d = len3(sub3(V(m, verts[i]), A)); if (d > best) { best = d; p1 = i; } } if (t === 0) { p0 = p1; best = -1; } }
+  if (p0 === p1) p1 = (p0 + 1) % n;
+  const X = new Float64Array(2 * n);   // [u..., v...]
+  X[p1] = best || 1;
+  const fixed = (i) => i === p0 || i === p1 || i === p0 + n || i === p1 + n;
+  const Ax = (x, out) => { out.fill(0); const r = new Float64Array(2 * rows.length); rows.forEach((R, t) => { let re = 0, im = 0; for (let c = 0; c < 3; c++) { const u = x[R.j[c]], v = x[R.j[c] + n]; re += R.a[c] * u - R.b[c] * v; im += R.b[c] * u + R.a[c] * v; } r[2 * t] = re; r[2 * t + 1] = im; }); rows.forEach((R, t) => { const re = r[2 * t], im = r[2 * t + 1]; for (let c = 0; c < 3; c++) { out[R.j[c]] += R.a[c] * re + R.b[c] * im; out[R.j[c] + n] += -R.b[c] * re + R.a[c] * im; } }); return out; };
+  // gradiente conjugado sobre las incógnitas libres (AᵀA x = 0 con los fijos puestos)
+  const tmp = new Float64Array(2 * n), rr = Ax(X, new Float64Array(2 * n)).map((v, i) => fixed(i) ? 0 : -v);
+  const pp = rr.slice(); let rs = rr.reduce((s, v) => s + v * v, 0);
+  for (let it = 0; it < Math.min(4000, 40 * n) && rs > 1e-14; it++) {
+    const pz = pp.map((v, i) => fixed(i) ? 0 : v), Ap = Ax(pz, tmp).map((v, i) => fixed(i) ? 0 : v);
+    const pAp = pz.reduce((s, v, i) => s + v * Ap[i], 0); if (Math.abs(pAp) < 1e-20) break;
+    const al = rs / pAp;
+    for (let i = 0; i < 2 * n; i++) if (!fixed(i)) { X[i] += al * pz[i]; rr[i] -= al * Ap[i]; }
+    const rn = rr.reduce((s, v) => s + v * v, 0); for (let i = 0; i < 2 * n; i++) pp[i] = rr[i] + (rn / rs) * pp[i]; rs = rn;
+  }
+  return new Map(verts.map((v, i) => [v, [X[i], X[i + n]]]));
+}
+const area3 = (m, f) => { let s = 0; for (let k = 1; k < f.length - 1; k++) { const a = V(m, f[0]), e1 = sub3(V(m, f[k]), a), e2 = sub3(V(m, f[k + 1]), a); s += len3([e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]) / 2; } return s; };
+const area2 = (uv) => { let s = 0; for (let k = 0; k < uv.length; k++) { const a = uv[k], b = uv[(k + 1) % uv.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+function ensureFuv(m) { if (!Array.isArray(m.fuv) || m.fuv.length !== m.f.length) { const old = m.fuv || []; m.fuv = m.f.map((f, i) => Array.isArray(old[i]) && old[i].length === f.length ? old[i] : null); } return m.fuv; }
+/** escala cada isla a su tamaño real (misma densidad) y las acomoda en el cuadro 0..1 */
+export function packIslands(m, islands, margin = 0.02) {
+  const fuv = ensureFuv(m), boxes = [];
+  let a3 = 0, a2 = 0;
+  for (const isl of islands) for (const fi of isl) { a3 += area3(m, m.f[fi]); a2 += Math.abs(area2(fuv[fi])); }
+  const k = a2 > 1e-12 ? Math.sqrt(a3 / a2) : 1;
+  for (const isl of islands) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const fi of isl) for (const p of fuv[fi]) { p[0] *= k; p[1] *= k; x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+    let w = x1 - x0, hh = y1 - y0;
+    if (w > hh * 1.0001) { for (const fi of isl) for (const p of fuv[fi]) { const u = p[0]; p[0] = p[1]; p[1] = u; } [x0, y0, w, hh] = [y0, x0, hh, w]; }   // más alto que ancho: ocupa mejor las filas
+    boxes.push({ isl, x0, y0, w, h: hh });
+  }
+  boxes.sort((A, B) => B.h - A.h);
+  const total = boxes.reduce((s, b) => s + (b.w + margin) * (b.h + margin), 0), side = Math.sqrt(total) * 1.05;
+  let x = 0, y = 0, row = 0, W = 0, H = 0;
+  for (const b of boxes) {
+    if (x > 0 && x + b.w > side) { x = 0; y += row + margin; row = 0; }
+    b.ox = x - b.x0; b.oy = y - b.y0; x += b.w + margin; row = Math.max(row, b.h); W = Math.max(W, x); H = Math.max(H, y + row);
+  }
+  const s = (1 - 2 * margin) / Math.max(W, H, 1e-9);
+  for (const b of boxes) for (const fi of b.isl) for (const p of fuv[fi]) { p[0] = margin + (p[0] + b.ox) * s; p[1] = margin + (p[1] + b.oy) * s; }
+}
+/** Desplegar: corta por las costuras y aplana cada isla */
+export function unwrap(m, faceIdx) {
+  const faces = faceIdx?.length ? faceIdx : m.f.map((_, i) => i), fuv = ensureFuv(m), islands = uvIslands(m, faces);
+  for (const isl of islands) {
+    const map = lscm(m, isl);
+    for (const fi of isl) fuv[fi] = m.f[fi].map(v => [...map.get(v)]);
+    // si quedó espejada, se voltea
+    if (isl.reduce((s, fi) => s + area2(fuv[fi]), 0) < 0) for (const fi of isl) for (const p of fuv[fi]) p[0] = -p[0];
+  }
+  packIslands(m, islands);
+  return islands.length;
+}
+/** proyección plana de un grupo de caras sobre el plano de su normal media */
+function planar(m, faces, nrm) {
+  const n = nrm || faces.reduce((s, fi) => { const q = faceNormal(m, m.f[fi]); return [s[0] + q[0], s[1] + q[1], s[2] + q[2]]; }, [0, 0, 0]);
+  const L = len3(n) || 1, N = [n[0] / L, n[1] / L, n[2] / L], up = Math.abs(N[1]) > 0.9 ? [0, 0, -1] : [0, 1, 0];
+  let X = [up[1] * N[2] - up[2] * N[1], up[2] * N[0] - up[0] * N[2], up[0] * N[1] - up[1] * N[0]]; const lx = len3(X); X = X.map(v => v / lx);
+  const Y = [N[1] * X[2] - N[2] * X[1], N[2] * X[0] - N[0] * X[2], N[0] * X[1] - N[1] * X[0]];
+  const fuv = ensureFuv(m);
+  for (const fi of faces) fuv[fi] = m.f[fi].map(v => { const p = V(m, v); return [p[0] * X[0] + p[1] * X[1] + p[2] * X[2], p[0] * Y[0] + p[1] * Y[1] + p[2] * Y[2]]; });
+}
+/** proyección inteligente: agrupa caras por dirección (límite de ángulo) y proyecta cada grupo */
+export function smartProject(m, faceIdx, angle = 66) {
+  const faces = faceIdx?.length ? faceIdx : m.f.map((_, i) => i), groups = smartGroups(m, faces, angle);
+  for (const g of groups) planar(m, g);
+  packIslands(m, groups);
+  return groups.length;
+}
+function smartGroups(m, faces, angle) {
+  const cos = Math.cos(angle * Math.PI / 180), groups = [];
+  const byEdge = new Map(); for (const fi of faces) { const f = m.f[fi]; for (let i = 0; i < f.length; i++) { const k = ekey(f[i], f[(i + 1) % f.length]); (byEdge.get(k) || byEdge.set(k, []).get(k)).push(fi); } }
+  const seen = new Set();
+  for (const fi of faces) {
+    if (seen.has(fi)) continue;
+    const n0 = faceNormal(m, m.f[fi]), g = [], st = [fi]; seen.add(fi);
+    while (st.length) { const c = st.pop(); g.push(c); const f = m.f[c]; for (let i = 0; i < f.length; i++) for (const o of byEdge.get(ekey(f[i], f[(i + 1) % f.length])) || []) { if (seen.has(o)) continue; const q = faceNormal(m, m.f[o]); if (q[0] * n0[0] + q[1] * n0[1] + q[2] * n0[2] >= cos) { seen.add(o); st.push(o); } } }
+    groups.push(g);
+  }
+  return groups;
+}
+export function cubeProject(m, faceIdx, size = 1) {
+  const faces = faceIdx?.length ? faceIdx : m.f.map((_, i) => i), fuv = ensureFuv(m);
+  for (const fi of faces) { const f = m.f[fi], n = faceNormal(m, f), ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]); fuv[fi] = f.map(v => { const p = V(m, v); return (ay >= ax && ay >= az ? [p[0], p[2]] : ax >= az ? [p[2], p[1]] : [p[0], p[1]]).map(c => c / size + 0.5); }); }
+}
+export function cylinderProject(m, faceIdx) {
+  const faces = faceIdx?.length ? faceIdx : m.f.map((_, i) => i), fuv = ensureFuv(m);
+  let y0 = Infinity, y1 = -Infinity; for (const fi of faces) for (const v of m.f[fi]) { y0 = Math.min(y0, m.v[v * 3 + 1]); y1 = Math.max(y1, m.v[v * 3 + 1]); }
+  for (const fi of faces) { const uv = m.f[fi].map(v => [Math.atan2(m.v[v * 3], m.v[v * 3 + 2]) / (2 * Math.PI) + 0.5, (m.v[v * 3 + 1] - y0) / Math.max(1e-6, y1 - y0)]); fixWrap(uv); fuv[fi] = uv; }
+}
+export function sphereProject(m, faceIdx) {
+  const faces = faceIdx?.length ? faceIdx : m.f.map((_, i) => i), fuv = ensureFuv(m);
+  const c = [0, 0, 0]; let n = 0; for (const fi of faces) for (const v of m.f[fi]) { c[0] += m.v[v * 3]; c[1] += m.v[v * 3 + 1]; c[2] += m.v[v * 3 + 2]; n++; } c.forEach((_, i) => c[i] /= n || 1);
+  for (const fi of faces) { const uv = m.f[fi].map(v => { const p = sub3(V(m, v), c), L = len3(p) || 1; return [Math.atan2(p[0], p[2]) / (2 * Math.PI) + 0.5, Math.acos(Math.max(-1, Math.min(1, p[1] / L))) / Math.PI * -1 + 1]; }); fixWrap(uv); fuv[fi] = uv; }
+}
+function fixWrap(uv) { const us = uv.map(p => p[0]); if (Math.max(...us) - Math.min(...us) > 0.5) for (const p of uv) if (p[0] < 0.5) p[0] += 1; }
+/** proyectar desde la vista: project(p) → [x, y] en pantalla normalizada */
+export function viewProject(m, faceIdx, project) {
+  const faces = faceIdx?.length ? faceIdx : m.f.map((_, i) => i), fuv = ensureFuv(m);
+  for (const fi of faces) fuv[fi] = m.f[fi].map(v => project(V(m, v)));
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const fi of faces) for (const p of fuv[fi]) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+  const s = 1 / Math.max(x1 - x0, y1 - y0, 1e-9);
+  for (const fi of faces) for (const p of fuv[fi]) { p[0] = (p[0] - x0) * s; p[1] = (p[1] - y0) * s; }
+}
+/** restablecer: cada cara ocupa todo el cuadro 0..1 */
+export function resetUV(m, faceIdx) {
+  const faces = faceIdx?.length ? faceIdx : m.f.map((_, i) => i), fuv = ensureFuv(m);
+  for (const fi of faces) { const k = m.f[fi].length; fuv[fi] = m.f[fi].map((_, i) => k === 4 ? [[0, 0], [1, 0], [1, 1], [0, 1]][i] : [0.5 + 0.5 * Math.cos(i / k * 2 * Math.PI), 0.5 + 0.5 * Math.sin(i / k * 2 * Math.PI)]); }
+}
+export function clearUV(m, faceIdx) { if (!m.fuv) return; if (!faceIdx?.length) { delete m.fuv; return; } for (const fi of faceIdx) m.fuv[fi] = null; if (m.fuv.every(x => !x)) delete m.fuv; }
+/** costuras automáticas: bordes entre grupos de caras con distinta dirección (como en la proyección inteligente) */
+export function seamsFromAngles(m, faceIdx, angle = 66) {
+  const faces = faceIdx?.length ? faceIdx : m.f.map((_, i) => i), groups = smartGroups(m, faces, angle), gid = new Map();
+  groups.forEach((g, i) => g.forEach(fi => gid.set(fi, i)));
+  const owner = new Map(), seams = [];
+  for (const fi of faces) { const f = m.f[fi]; for (let i = 0; i < f.length; i++) { const k = ekey(f[i], f[(i + 1) % f.length]); if (owner.has(k) && owner.get(k) !== gid.get(fi)) seams.push(k); else owner.set(k, gid.get(fi)); } }
+  setSeams(m, seams, true);
+  return seams.length;
 }
