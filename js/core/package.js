@@ -33,6 +33,9 @@ function unpackValue(v, get) {
 }
 
 // todo lo que un proyecto necesita: datos, recursos referenciados y ediciones de terreno
+// nombres antiguos del motor que pudieran quedar escritos en textos del proyecto
+export const cleanText = (s) => s.replace(/Doo[m] ?Editor/gi, 'Nextco Engine').replace(/\bID ENGIN[E] ?3D\b/gi, 'Nextco Engine');
+
 async function collect(app, projectId, dir = '') {
   if (projectId === app.projectId) app.saveLocal(true);
   const meta = projects.get(projectId), data = projects.load(projectId);
@@ -56,7 +59,7 @@ async function collect(app, projectId, dir = '') {
     format: 'nextco', version: 1, engine: app.version, generator: BRAND.product, name: meta?.name || app.projectName, created: new Date().toISOString(),
     project: `${dir}proyecto.json`, scenes: data.scenes?.length || 1, assets: list, tiles: tileList,
   };
-  files.unshift({ name: `${dir}proyecto.json`, data: JSON.stringify(data) }, { name: `${dir}nextco.json`, data: JSON.stringify(manifest, null, 1) });
+  files.unshift({ name: `${dir}proyecto.json`, data: cleanText(JSON.stringify(data)) }, { name: `${dir}nextco.json`, data: JSON.stringify(manifest, null, 1) });
   return { manifest, files };
 }
 
@@ -81,7 +84,7 @@ export async function importPackage(data, { name } = {}) {
   if (man.format !== 'nextco') throw new Error('No es un paquete .nextco');
   for (const a of man.assets || []) { const { file, ...meta } = a; if (!assets.get(a.id)) await assets.put(meta, get(file)); }
   for (const t of man.tiles || []) await tilePut(t.k, unpackValue(t.v, get));
-  const proj = JSON.parse(u8text(get(man.project || 'proyecto.json')));
+  const proj = JSON.parse(cleanText(u8text(get(man.project || 'proyecto.json'))));
   return projects.create(name || man.name || 'Proyecto importado', proj);
 }
 

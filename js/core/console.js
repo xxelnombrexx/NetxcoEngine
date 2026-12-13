@@ -36,6 +36,7 @@ export class GameConsole {
   }
 
   toggle(force) {
+    if (window.app?.player && (force ?? !this.open)) return;   // los juegos publicados no traen consola
     this.open = force ?? !this.open;
     this.el.classList.toggle('hidden', !this.open);
     if (this.open) setTimeout(() => this.input.focus({ preventScroll: true }), 30);

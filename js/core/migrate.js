@@ -65,7 +65,19 @@ async function copyDB(from, to) {
 
 /** Copia las bases de IndexedDB antiguas (una sola vez). Llamar antes de abrir recursos o mapas. */
 export async function migrateStorage() {
-  if (localStorage.getItem('nextco_migrado') === '2') return;
+  if (localStorage.getItem('nextco_migrado') === '3') return;
+  if (localStorage.getItem('nextco_migrado') === '2') {
+    // v3: textos con el nombre antiguo dentro de proyectos ya migrados (p. ej. el pie de un menú)
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i); if (!k.startsWith('nextco_proy')) continue;
+        const v = localStorage.getItem(k), nv = v.replace(/Doo[m] ?Editor/gi, 'Nextco Engine').replace(/\bID ENGIN[E] ?3D\b/gi, 'Nextco Engine');
+        if (nv !== v) localStorage.setItem(k, nv);
+      }
+      localStorage.setItem('nextco_migrado', '3');
+    } catch { /* se reintenta la próxima vez */ }
+    return;
+  }
   try {
     await copyDB('iden' + 'gine3d', 'nextco_assets');
     await copyDB('doo' + 'med_osm', 'nextco_osm');

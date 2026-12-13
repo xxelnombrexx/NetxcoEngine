@@ -35,7 +35,7 @@ import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '2.4.1';
+export const VERSION = '2.4.2';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -124,7 +124,7 @@ class App {
     this.console.onToggle = (open) => {
       if (!this.playing) return;
       if (open && this.play.fsm.is('jugando')) { this.play.pause(false); this._consolePause = true; }
-      else if (!open && this._consolePause) { this._consolePause = false; this.play.resume(); }
+      else if (!open && (this._consolePause || (this.play.fsm.is('pausa') && document.getElementById('pause-menu').classList.contains('hidden') && !this.play.canvas.hasState('pausa')))) { this._consolePause = false; this.play.resume(); }
     };
 
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window._nxInstall = e; });

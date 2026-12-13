@@ -52,7 +52,7 @@ export class PlayMode {
     $('btn-pause').addEventListener('click', () => this.pause(true));
     $('pm-continue').addEventListener('click', () => this.resume());
     $('pm-restart').addEventListener('click', () => this.restart());
-    $('pm-console').addEventListener('click', () => { this.el.pause.classList.add('hidden'); this.app.console.toggle(true); });
+    $('pm-console').addEventListener('click', () => { this.el.pause.classList.add('hidden'); this.app._consolePause = true; this.app.console.toggle(true); });
     $('pm-editor').addEventListener('click', () => this.app.stopPlay());
     $('ov-editor').addEventListener('click', () => this.app.stopPlay());
     $('ov-retry').addEventListener('click', () => this.restart());
@@ -463,7 +463,11 @@ export class PlayMode {
   fxDust(n = 1) { this.pfx?.dust(this.pos, n); }
 
   async restart() { this.stop(); await this.app.reloadSnapshot(); await this.start(); }
-  pause(menu = true) { if (this.fsm?.is('jugando')) { this.fsm.go('pausa', menu); audio.suspend(); } }
+  pause(menu = true) {
+    if (!this.fsm?.is('jugando')) return;
+    if (this.app.player && menu && !this.canvas.hasState('pausa')) return;   // juego publicado sin pantalla de pausa propia: no se pausa
+    this.fsm.go('pausa', menu); audio.suspend();
+  }
   resume() {
     if (!this.fsm?.is('pausa')) return;
     audio.resume();

@@ -762,7 +762,7 @@ body.hub-open #menu-drop{z-index:96}
 .nx-steps{margin:0;padding-left:20px;font-size:12px;display:flex;flex-direction:column;gap:4px}
 .nx-steps code{word-break:break-all;background:#fff;border:1px solid #999;padding:0 3px}
 .nx-paste{width:100%;font:11px var(--mono)}
-body.player #editor-ui,body.player #hub,body.player :is(#btn-exit,#pm-editor){display:none!important}
+body.player #editor-ui,body.player #hub,body.player :is(#btn-exit,#pm-editor,#btn-pause,#pause-menu,#pm-console,#console){display:none!important}
 .nx-prog{height:8px;background:#fff;border:1px solid #000;margin-top:4px}.nx-fill{height:100%;width:0;background:#1fa6b8;transition:width .2s}
 .nx-opt[disabled]{opacity:.5}
 .boot-fail{display:flex;flex-direction:column;gap:6px;margin-top:12px;max-width:320px;text-align:left}

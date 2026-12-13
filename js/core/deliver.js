@@ -80,7 +80,12 @@ if (NATIVE) {
   window.nxBack = () => {
     const m = document.querySelector('.nx-modal'); if (m) { m.querySelector('.closebox')?.click(); return true; }
     const a = window.app; if (!a) return false;
-    if (a.playing) { if (a.play?.fsm?.is('jugando')) a.play.pause(); else if (!a.player) a.stopPlay(); else return false; return true; }
+    if (a.playing) {
+      if (a.play?.fsm?.is('pausa')) { a.play.resume(); return true; }
+      if (a.play?.fsm?.is('jugando') && (!a.player || a.play.canvas.hasState('pausa'))) { a.play.pause(); return true; }
+      if (!a.player) { a.stopPlay(); return true; }
+      return false;   // juego publicado sin pantalla de pausa: Atrás deja la app en segundo plano
+    }
     if (a.hub?.open) return false;
     return false;
   };
