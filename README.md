@@ -6,7 +6,7 @@
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 2.4.2**
+**Versión actual: 2.5**
 
 ---
 
@@ -37,6 +37,12 @@
   - Mantener presionado = menú del objeto o "Crear aquí".
   - Deslizar desde un borde abre un panel.
 - **Gizmo de vista 3D / 2D:** vistas de planta, frente y costado; perspectiva u ortográfica.
+- **Jerarquía con padres e hijos:**
+  - Vista de árbol (🌳) o agrupada por tipo (▤). Los grupos se pliegan con ▸.
+  - Arrastra con ⠿: al centro de otra fila lo hace hijo; arriba o abajo lo mueve antes o después; sobre el nombre de la escena lo deja en la raíz.
+  - Mantén presionado un objeto para: crear hijo vacío, agrupar en un objeto vacío, hacer hijo de…, soltar del padre o seleccionar varios.
+  - Los hijos siguen al padre al moverlo, girarlo o escalarlo (también durante el juego). Ocultar, duplicar o borrar un padre afecta a todo el grupo.
+  - Con padre, el Inspector muestra la posición, rotación y escala locales (relativas al padre).
 - **Deshacer y rehacer** hasta 60 pasos.
 
 ### Modelado y mundo
@@ -140,6 +146,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 
 | Versión | Cambios |
 |---|---|
+| **2.5** | Jerarquía con padres e hijos, objetos vacíos para agrupar, arrastrar y soltar, selección múltiple y valores locales en el Inspector. Juegos publicados sin el botón de pausa ni la consola del motor. |
 | **2.4** | Compilador de APK dentro del celular: plantilla Android propia, manifiesto, íconos, alineado y firma v2 hechos en el navegador. |
 | **2.3** | Pasar directo a otra app: transferencia local de proyectos grandes (por ejemplo, de Acode a la app instalada) con dos códigos. |
 | **2.2** | Nombres definitivos de Nextco en todo el programa, sin referencias a marcas de terceros. Los datos guardados se migran solos. |

@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "2.4.2",
+ "version": "2.5",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -76,6 +76,7 @@
   "js/core/quads.js",
   "js/core/skybox.js",
   "js/core/textures.js",
+  "js/core/tree.js",
   "js/core/world.js",
   "js/core/zip.js",
   "lib/three/LICENSE",

@@ -771,3 +771,21 @@ body.player #editor-ui,body.player #hub,body.player :is(#btn-exit,#pm-editor,#bt
 .boot-fail button:first-of-type{background:#0b3d5c;color:#dff8ff}
 .nx-update{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:97;display:flex;gap:8px;align-items:center;background:#0b3d5c;color:#dff8ff;border:1px solid #000;box-shadow:2px 2px 0 #000;padding:6px 8px;font-size:13px;max-width:calc(100% - 16px)}
 .nx-update button{background:#dff8ff;color:#0b3d5c;border:1px solid #000;padding:5px 9px;font:inherit;font-weight:bold}
+
+/* ---------- v2.5: jerarquía en árbol (padres e hijos) ---------- */
+.h-tri.open{transform:rotate(90deg)}
+.h-tri.none{visibility:hidden}
+.h-tri[data-efold]{cursor:pointer;padding:6px 3px;margin:-6px -1px;box-sizing:content-box}
+.h-grip{margin-left:auto;padding:0 8px;font-size:15px;color:#888;touch-action:none;cursor:grab;align-self:stretch;display:flex;align-items:center}
+.h-grip + .h-eye{margin-left:0}
+.hrow.sel .h-grip{color:#fff}
+.hrow.dragging{opacity:.45}
+.hrow.drop-in{background:#dff8ff!important;outline:2px solid #1fa6b8;outline-offset:-2px}
+.hrow.drop-before{box-shadow:inset 0 3px 0 #1fa6b8}
+.hrow.drop-after{box-shadow:inset 0 -3px 0 #1fa6b8}
+.hrow.msel{background:#e8f6fa}
+.h-chk{width:16px;text-align:center}
+.hpick{display:flex;flex-wrap:wrap;gap:3px;align-items:center;padding:4px;background:#fff4d6;border-bottom:1px solid #b88a00;font-size:11px;position:sticky;top:0;z-index:2}
+.hpick b{flex:1 1 100%;font-size:11px}
+.hpick button{padding:3px 6px;background:#fff;border:1px solid #000;font:11px var(--chi, inherit);white-space:nowrap}
+.hpick button[disabled]{opacity:.4}

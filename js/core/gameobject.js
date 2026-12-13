@@ -47,7 +47,7 @@ export const TYPES = {
   pickup:   { label: 'Pickup',    icon: '✚' },
   objeto:   { label: 'Objeto recogible', icon: '◇' },
   salida:   { label: 'Salida',    icon: '🏁' },
-  vacio:    { label: 'Vacío',     icon: '✳' },
+  vacio:    { label: 'Objeto vacío', icon: '✳' },
   trigger:  { label: 'Zona de evento', icon: '⬚' },
   particulas: { label: 'Partículas', icon: '✺' },
   modelo:   { label: 'Modelo 3D', icon: '🧊' },

@@ -29,13 +29,14 @@ import { BRAND, setFavicon } from './core/brand.js';
 import { Gestures } from './editor/gestures.js';
 import { loadBundledGame } from './core/package.js';
 import { deliver } from './core/deliver.js';
+import { SceneTree } from './core/tree.js';
 import { normalizeUI, UI_TEMPLATES } from './ui/model.js';
 import { UIEditor } from './editor/uieditor.js';
 import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '2.4.2';
+export const VERSION = '2.5';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -44,6 +45,7 @@ class App {
     this.world = new World(this.engine);
     this.particles = new ParticleManager(this.engine);
     this.history = new History(this);
+    this.tree = new SceneTree(this);
     this.version = VERSION;
     this.objects = new Map();
     this.settings = this.normalizeSettings({});
@@ -315,6 +317,7 @@ class App {
       this.objects.set(g.userData.entity.id, g);
       this.applyVisibility(g);
     }
+    this.tree.resync();
     this.emit('scene');
   }
   frameAll() {
@@ -330,32 +333,45 @@ class App {
     if (!d.id || this.objects.has(d.id)) d.id = uid();
     const g = await buildObject(d);
     this.engine.root.add(g); this.objects.set(d.id, g); this.applyVisibility(g);
+    g.updateMatrix(); g.userData._m = g.matrix.clone();
     if (!silent) { this.emit('scene'); this.changed(); }
     if (select) this.select(d.id);
     return g;
   }
   removeEntity(id) {
     const g = this.objects.get(id); if (!g) return;
-    if (this.selected === id) this.select(null);
-    this.engine.root.remove(g); disposeObject(g); this.objects.delete(id);
+    for (const cid of [id, ...this.tree.descendants(id)]) {   // borrar un padre borra a sus hijos
+      const o = this.objects.get(cid); if (!o) continue;
+      if (this.selected === cid) this.select(null);
+      this.engine.root.remove(o); disposeObject(o); this.objects.delete(cid);
+    }
     this.emit('scene'); this.changed();
   }
   async duplicate(id) {
-    const g = this.objects.get(id); if (!g) return;
-    const d = structuredClone(g.userData.entity);
-    d.id = uid(); d.name += ' (copia)'; d.pos[0] += 1;
-    await this.addEntity(d, { select: true });
+    if (!this.objects.has(id)) return;
+    const sub = new Set([id, ...this.tree.descendants(id)]);
+    const ids = [...this.objects.keys()].filter(k => sub.has(k)), map = new Map(ids.map(k => [k, uid()]));
+    for (const k of ids) {   // copia el grupo completo (con sus hijos) con ids nuevos
+      const d = structuredClone(this.objects.get(k).userData.entity);
+      d.id = map.get(k); d.pos[0] += 1;
+      if (k === id) d.name += ' (copia)'; else d.parent = map.get(d.parent) || d.parent;
+      await this.addEntity(d, { silent: true });
+    }
+    this.tree.move(map.get(id), id, true);   // la copia queda justo debajo del original
+    this.emit('scene'); this.changed(); this.select(map.get(id));
   }
   async updateEntity(id, { rebuild = false } = {}) {
     const g = this.objects.get(id); if (!g) return;
     const d = g.userData.entity;
     if (rebuild) await buildVisual(g, d);
     applyTransform(g, d); this.applyVisibility(g);
+    if (this.tree.propagate(id)) this.emit('transform', id);
+    for (const cid of this.tree.descendants(id)) { const c = this.objects.get(cid); if (c) this.applyVisibility(c); }
     this.changed(); this.emit('entity', id);
   }
   applyVisibility(g) {
     const d = g.userData.entity;
-    g.visible = d.visible !== false && !(d.editorHidden && !this.playing);
+    g.visible = d.visible !== false && !(d.editorHidden && !this.playing) && !this.tree.hiddenByParent(d.id);
     g.traverse(o => { if (o.userData.editorOnly) o.visible = !this.playing; });
   }
   select(id) {
@@ -413,6 +429,7 @@ class App {
       }
     }
     this.objects = new Map(json.entities.map(d => [d.id, this.objects.get(d.id)]));
+    this.tree.resync();
     clearTimeout(this._saveT); this._saveT = setTimeout(() => this.saveLocal(true), 800);
     this.select(this.objects.has(sel) ? sel : null);
     this.emit('scene');

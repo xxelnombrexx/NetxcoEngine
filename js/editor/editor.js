@@ -87,6 +87,7 @@ export class Editor {
     d.pos = g.position.toArray().map(r3);
     d.rot = [g.rotation.x, g.rotation.y, g.rotation.z].map(v => r2(THREE.MathUtils.radToDeg(v)));
     d.scl = g.scale.toArray().map(r3);
+    this.app.tree?.propagate(d.id);   // los hijos acompañan al padre
     this.app.emit('transform', d.id);
   }
 

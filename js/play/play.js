@@ -727,6 +727,7 @@ export class PlayMode {
     this.input.poll();
     for (const m of this.mixers) m.update(dt);
     this.fsm.update(dt);
+    this.app.tree?.step();   // padres que se mueven arrastran a sus hijos
     const cam = this.app.engine.camera;
     if (this.fsm.is('jugando', 'menu')) this.updateAudio(dt);
     // guantes y HUD de lentes (con tiempo real, aunque el mundo vaya lento)

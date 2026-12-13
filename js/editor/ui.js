@@ -224,7 +224,7 @@ export class UI {
     this._menuName = name;
     anchor.classList.add('on'); this._menuAnchor = anchor;
     const list = items || this.menus()[name];
-    this.drop.replaceChildren(...list.map(it => it === '-' ? h('hr') : h('div', {
+    this.drop.replaceChildren(...list.filter(Boolean).map(it => it === '-' ? h('hr') : h('div', {
       class: 'mi' + (it.disabled ? ' off' : ''),
       onclick: () => { if (it.disabled) return; this.closeMenu(); it.fn(); },
     }, h('span', { class: 'ck' }, it.check ? '✓' : ''), h('span', { class: 'ml' }, it.label), h('span', { class: 'mk' }, it.key || ''))));
@@ -674,13 +674,19 @@ export class UI {
         h('label', { class: 'ih-chk' }, chk(d.editorHidden, (v) => { d.editorHidden = v; updH(); }), 'Oculto en editor')),
       h('div', { class: 'ih-sub' }, `${TYPES[d.type]?.label} · ${id}`)));
 
+    // con padre, los valores son locales (relativos al padre)
     this.vecRefs = { id };
+    const parentId = app.tree.parentOf(id), parentEnt = parentId && app.tree.ent(parentId);
     const vec = (key, step) => {
-      const inputs = d[key].map((v, i) => num(v, (nv) => { d[key][i] = nv; upd(key === 'scl' && uvRebuild()); }, step));
+      const inputs = app.tree.local(d)[key].map((v, i) => num(v, (nv) => {
+        const loc = app.tree.local(d); loc[key][i] = nv; app.tree.setLocal(d, loc);
+        upd(key === 'scl' && uvRebuild());
+      }, step));
       this.vecRefs[key] = inputs;
       return h('div', { class: 'vec' }, ...inputs.flatMap((inp, i) => [h('span', { class: 'axis a' + i }, 'XYZ'[i]), inp]));
     };
-    body.append(group('✥ Transform', cell('Posición', vec('pos', 0.1)), cell('Rotación', vec('rot', 5)), cell('Escala', vec('scl', 0.1))));
+    body.append(group('✥ Transform', cell('Posición', vec('pos', 0.1)), cell('Rotación', vec('rot', 5)), cell('Escala', vec('scl', 0.1)),
+      parentEnt ? h('div', { class: 'gf' }, `Valores locales, relativos al padre: `, h('a', { href: '#', onclick: (e) => { e.preventDefault(); app.select(parentId); } }, `${TYPES[parentEnt.type]?.icon || ''} ${parentEnt.name}`), ' · ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); this.unparent(id); } }, 'Soltar del padre')) : null));
     const ref = !['mapa', 'terreno'].includes(d.type) ? mapRef(app) : null;
     if (ref) body.append(this.geoGroup(g, d, ref, upd));
 
@@ -1016,8 +1022,8 @@ export class UI {
     const r = this.vecRefs;
     if (!r) return;
     const g = this.app.objects.get(r.id); if (!g) return;
-    const d = g.userData.entity;
-    for (const key of ['pos', 'rot', 'scl']) r[key]?.forEach((inp, i) => { if (document.activeElement !== inp) inp.value = d[key][i]; });
+    const loc = this.app.tree.local(g.userData.entity);
+    for (const key of ['pos', 'rot', 'scl']) r[key]?.forEach((inp, i) => { if (document.activeElement !== inp) inp.value = loc[key][i]; });
   }
 
   // ======================= ACERCA DE =======================
