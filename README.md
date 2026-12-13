@@ -6,7 +6,7 @@
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 2.5**
+**Versión actual: 2.6**
 
 ---
 
@@ -36,7 +36,7 @@
   - Doble toque = enfocar.
   - Mantener presionado = menú del objeto o "Crear aquí".
   - Deslizar desde un borde abre un panel.
-- **Gizmo de vista 3D / 2D:** vistas de planta, frente y costado; perspectiva u ortográfica.
+- **Gizmo de vista 3D / 2D:** vistas de planta, frente y costado; perspectiva u ortográfica. Se mueve arrastrando ⠿⠿; si lo deslizas fuera de un borde se esconde y queda una pestaña 🧭 para traerlo (doble toque en ⠿⠿ lo devuelve a su lugar).
 - **Jerarquía con padres e hijos:**
   - Vista de árbol (🌳) o agrupada por tipo (▤). Los grupos se pliegan con ▸.
   - Arrastra con ⠿: al centro de otra fila lo hace hijo; arriba o abajo lo mueve antes o después; sobre el nombre de la escena lo deja en la raíz.
@@ -88,6 +88,7 @@ Un editor 2D de interfaces sobre el mundo 3D.
   - Fuentes propias y auto-tamaño.
   - Degradado, contorno, sombra y brillo; máquina de escribir y animaciones.
   - Valores en vivo: `{salud}`, `{dinero}`, `{var:x}`…
+- **Guías con medidas (📏):** al mover un elemento, un botón o una pieza del HUD se ven las distancias a los bordes y a los vecinos, y el tamaño. Los elementos se alinean solos con bordes y centros cercanos.
 - **Botones con acciones:** cargar escena, mostrar u ocultar, eventos, variables y sonidos.
 - **HUD del jugador editable:** joystick fijo o flotante, botones táctiles que se arrastran a su lugar, botones nuevos con acciones propias y sprites propios para los guantes.
 - **Plantillas:** menú principal, pausa, HUD, muerte, victoria, diálogo, carga y mundo abierto.
@@ -146,6 +147,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 
 | Versión | Cambios |
 |---|---|
+| **2.6** | Guías con medidas en el Lienzo UI y el HUD; orientador de vistas arrastrable y escondible deslizándolo. |
 | **2.5** | Jerarquía con padres e hijos, objetos vacíos para agrupar, arrastrar y soltar, selección múltiple y valores locales en el Inspector. Juegos publicados sin el botón de pausa ni la consola del motor. |
 | **2.4** | Compilador de APK dentro del celular: plantilla Android propia, manifiesto, íconos, alineado y firma v2 hechos en el navegador. |
 | **2.3** | Pasar directo a otra app: transferencia local de proyectos grandes (por ejemplo, de Acode a la app instalada) con dos códigos. |

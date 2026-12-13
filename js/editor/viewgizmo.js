@@ -17,12 +17,16 @@ export class ViewGizmo {
   constructor(app) {
     this.app = app; this.ortho = false; this.mode2d = false; this.view = null; this.anim = null; this._q = new THREE.Quaternion(1, 1, 1, 1);
     const el = document.createElement('div'); el.id = 'vgizmo';
-    el.innerHTML = '<canvas class="vg-c"></canvas><button class="vg-lab"></button><div class="vg-tabs"><button data-m="3d">3D</button><button data-m="2d">2D</button></div>';
+    el.innerHTML = '<div class="vg-grip" title="Arrastra para mover · desliza a un borde para esconder">⠿⠿</div><canvas class="vg-c"></canvas><button class="vg-lab"></button><div class="vg-tabs"><button data-m="3d">3D</button><button data-m="2d">2D</button></div>';
     document.getElementById('editor-ui').appendChild(el);
+    this.tab = document.createElement('button'); this.tab.id = 'vg-tab'; this.tab.className = 'hidden'; this.tab.textContent = '🧭';
+    this.tab.title = 'Mostrar el orientador de vistas';
+    document.getElementById('editor-ui').appendChild(this.tab);
     this.el = el; this.cv = el.querySelector('.vg-c'); this.lab = el.querySelector('.vg-lab');
     this.lab.onclick = () => this.setOrtho(!this.ortho);
     el.querySelectorAll('.vg-tabs button').forEach(b => b.onclick = () => this.set2D(b.dataset.m === '2d'));
     this.bindCanvas();
+    this.bindMove();
     // las funciones que mueven la cámara respetan la vista ortográfica
     const ed = app.editor, f = ed.focus.bind(ed), fa = app.frameAll.bind(app);
     ed.focus = (g) => { f(g); this.afterJump(); };
@@ -35,6 +39,63 @@ export class ViewGizmo {
       if (e.code === 'Numpad5') { e.preventDefault(); this.setOrtho(!this.ortho); }
     });
     this.updateUI();
+  }
+  // ---------------- mover / esconder deslizando ----------------
+  // Se arrastra desde ⠿⠿. Si se suelta pasado un borde (o se lanza rápido hacia él) se esconde
+  // y queda una pestaña 🧭 en ese borde; tocarla (o arrastrarla hacia adentro) lo trae de vuelta.
+  bindMove() {
+    const KEY = 'nextco_vgizmo', grip = this.el.querySelector('.vg-grip');
+    try { this.pos = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { this.pos = {}; }
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(this.pos)); } catch { /* sin espacio */ } };
+    const clampPos = () => {
+      if (this.pos.x == null) return;
+      const w = this.el.offsetWidth || 96, hh = this.el.offsetHeight || 150;
+      this.pos.x = Math.min(Math.max(0, this.pos.x), innerWidth - w); this.pos.y = Math.min(Math.max(40, this.pos.y), innerHeight - hh);
+    };
+    this.applyPos = () => {
+      const hidden = !!this.pos.hidden;
+      this.el.classList.toggle('vg-hidden', hidden); this.tab.classList.toggle('hidden', !hidden);
+      if (hidden) { this.tab.style.top = Math.min(innerHeight - 50, Math.max(50, this.pos.ty ?? 120)) + 'px'; this.tab.classList.toggle('left', this.pos.side === 'l'); }
+      if (this.pos.x != null) { clampPos(); Object.assign(this.el.style, { left: this.pos.x + 'px', top: this.pos.y + 'px', right: 'auto' }); }
+      else Object.assign(this.el.style, { left: '', top: '', right: '' });
+    };
+    let d = null;
+    grip.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); grip.setPointerCapture(e.pointerId);
+      const r = this.el.getBoundingClientRect();
+      d = { ox: e.clientX - r.left, oy: e.clientY - r.top, t: performance.now(), x: e.clientX, vx: 0, w: r.width };
+      this.el.classList.add('vg-drag');
+    });
+    grip.addEventListener('pointermove', (e) => {
+      if (!d) return;
+      const now = performance.now(); d.vx = (e.clientX - d.x) / Math.max(1, now - d.t); d.x = e.clientX; d.t = now;
+      this.pos.x = e.clientX - d.ox; this.pos.y = e.clientY - d.oy;
+      Object.assign(this.el.style, { left: this.pos.x + 'px', top: this.pos.y + 'px', right: 'auto' });   // sin límites mientras se arrastra: así se "saca" de la pantalla
+    });
+    const up = () => {
+      if (!d) return;
+      const r = this.el.getBoundingClientRect(), cx = r.left + r.width / 2;
+      const offR = r.right > innerWidth + r.width * 0.25 || (d.vx > 1.2 && innerWidth - cx < 140);   // pasado del borde, o lanzado con fuerza cerca de él
+      const offL = r.left < -r.width * 0.25 || (d.vx < -1.2 && cx < 140);
+      d = null; this.el.classList.remove('vg-drag');
+      if (offR || offL) { this.pos.hidden = true; this.pos.side = offL ? 'l' : 'r'; this.pos.ty = r.top + r.height / 2; this.pos.x = offL ? 0 : innerWidth - r.width; this.app.ui?.toast?.('Orientador escondido: toca 🧭 en el borde para traerlo'); }
+      save(); this.applyPos();
+    };
+    grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+    // pestaña: tocar = mostrar; arrastrar = moverla por el borde
+    let td = null;
+    this.tab.addEventListener('pointerdown', (e) => { td = { y: e.clientY, x: e.clientX, moved: false }; this.tab.setPointerCapture(e.pointerId); });
+    this.tab.addEventListener('pointermove', (e) => { if (!td) return; if (Math.abs(e.clientY - td.y) > 6) td.moved = true; if (td.moved) { this.pos.ty = e.clientY; this.tab.style.top = e.clientY + 'px'; } });
+    this.tab.addEventListener('pointerup', (e) => {
+      if (!td) return; const inward = this.pos.side === 'l' ? e.clientX - td.x > 30 : td.x - e.clientX > 30;
+      if (!td.moved || inward) { this.pos.hidden = false; this.pos.y = (this.pos.ty ?? 120) - 60; }
+      td = null; save(); this.applyPos();
+    });
+    // doble toque en el agarre: vuelve a su lugar de siempre
+    let last = 0;
+    grip.addEventListener('click', () => { const n = performance.now(); if (n - last < 350) { this.pos = {}; save(); this.applyPos(); } last = n; });
+    addEventListener('resize', () => this.applyPos());
+    this.applyPos();
   }
   get cam() { return this.app.engine.camera; }
   get orbit() { return this.app.editor.orbit; }

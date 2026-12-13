@@ -518,7 +518,7 @@ body.world-on #place-hint{display:none}
 .wops .abtn{margin:0;width:100%}
 
 /* ---------- gizmo de vista (3D / 2D) ---------- */
-#vgizmo{position:fixed;z-index:23;top:calc(var(--edtop) + 6px);right:calc(var(--drw) + 6px);display:flex;flex-direction:column;align-items:center;gap:3px;user-select:none;-webkit-user-select:none}
+#vgizmo{position:fixed;z-index:19;top:calc(var(--edtop) + 6px);right:calc(var(--drw) + 6px);display:flex;flex-direction:column;align-items:center;gap:3px;user-select:none;-webkit-user-select:none}
 #vgizmo .vg-c{width:88px;height:88px;touch-action:none;cursor:grab;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.18),rgba(0,0,0,0) 70%)}
 #vgizmo .vg-lab{font:bold 11px var(--chi);padding:2px 7px;border:1px solid #000;border-radius:4px;background:rgba(242,242,242,.92);min-width:74px}
 #vgizmo .vg-tabs{display:flex;border:1px solid #000;border-radius:5px;overflow:hidden;box-shadow:1px 1px 0 #000}
@@ -789,3 +789,21 @@ body.player #editor-ui,body.player #hub,body.player :is(#btn-exit,#pm-editor,#bt
 .hpick b{flex:1 1 100%;font-size:11px}
 .hpick button{padding:3px 6px;background:#fff;border:1px solid #000;font:11px var(--chi, inherit);white-space:nowrap}
 .hpick button[disabled]{opacity:.4}
+
+/* ---------- v2.6: guías con medidas en el Lienzo UI ---------- */
+.ue-guides{position:absolute;inset:0;pointer-events:none;z-index:6}
+.ug{position:absolute}
+.ug-line{background:#e8338f}
+.ug-gap.hz{border-top:1px dashed #e8338f;height:0!important}
+.ug-gap.v{border-left:1px dashed #e8338f;width:0!important}
+.ug-lab,.ug-size{position:absolute;transform:translate(-50%,-50%);background:#e8338f;color:#fff;font:bold 10px/1 var(--chi,sans-serif);padding:2px 4px;border-radius:7px;white-space:nowrap}
+.ug-size{transform:translate(-50%,0);background:#0b3d5c}
+
+/* ---------- v2.6: orientador de vistas arrastrable y escondible ---------- */
+#vgizmo .vg-grip{font-size:11px;letter-spacing:-2px;color:#333;background:rgba(242,242,242,.92);border:1px solid #000;border-radius:9px;padding:2px 12px;touch-action:none;cursor:grab;line-height:1}
+#vgizmo.vg-drag{opacity:.75}
+#vgizmo.vg-drag .vg-grip{cursor:grabbing;background:#dff8ff}
+#vgizmo.vg-hidden{display:none}
+#vg-tab{position:fixed;z-index:19;right:0;transform:translateY(-50%);font-size:18px;padding:8px 6px 8px 9px;border:1px solid #000;border-right:0;border-radius:10px 0 0 10px;background:rgba(242,242,242,.95);box-shadow:-1px 1px 0 #000;touch-action:none}
+#vg-tab.left{right:auto;left:0;border-right:1px solid #000;border-left:0;border-radius:0 10px 10px 0;padding:8px 9px 8px 6px}
+#vg-tab.hidden,body.ui-editing #vg-tab,body:not(.editing) #vg-tab{display:none!important}

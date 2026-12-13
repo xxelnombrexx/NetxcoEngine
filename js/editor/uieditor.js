@@ -27,14 +27,18 @@ export class UIEditor {
     this.stage = h('div', { class: 'ue-stage' });
     this.frame = h('div', { class: 'ue-frame' });
     this.over = h('div', { class: 'ue-over' });
-    this.stage.append(this.frame, this.over);
+    this.guides = h('div', { class: 'ue-guides' });
+    this.guidesOn = localStorage.getItem('nextco_guias') !== '0';
+    this.stage.append(this.frame, this.over, this.guides);
     this.stateSel = select([{ value: 'todo', label: 'Todas las pantallas' }, ...Object.entries(UI_SHOW).filter(([k]) => k !== 'siempre' && k !== 'oculto').map(([k, l]) => ({ value: k, label: 'Ver: ' + l }))], 'todo', (v) => { this.canvas.setState(v); this.drawSel(); });
     this.aspSel = select(Object.keys(PREVIEWS).map(k => ({ value: k, label: k === 'vista' ? 'Libre' : k })), '16:9', (v) => { this.doc.preview = v; this.fitFrame(); this.app.changed(); });
     this.snapBtn = btn('▦ 4', () => { this.snapStep = { 0: 4, 4: 8, 8: 16, 16: 0 }[this.snapOn ? this.snapStep : 0]; this.snapOn = this.snapStep > 0; this.snapBtn.textContent = this.snapOn ? '▦ ' + this.snapStep : '▦ —'; this.snapBtn.classList.toggle('on', this.snapOn); }, 'mini on');
     const addB = btn('＋ Elemento', (e) => { e.stopPropagation(); this.app.ui.openMenu('ue-add', addB, this.createMenuItems()); }, 'mini blue mt');
     this.showHud = true;
     this.hudBtn = btn('🕶 HUD', () => { this.showHud = !this.showHud; this.hudBtn.classList.toggle('on', this.showHud); this.hudPrev.style.display = this.showHud ? '' : 'none'; this.drawSel(); }, 'mini on');
-    this.barEl = h('div', { class: 'ue-bar' }, h('b', { class: 'ue-t' }, '▣ Lienzo UI'), this.aspSel, this.stateSel, this.snapBtn, this.hudBtn, addB,
+    this.guideBtn = btn('📏', () => { this.guidesOn = !this.guidesOn; localStorage.setItem('nextco_guias', this.guidesOn ? '1' : '0'); this.guideBtn.classList.toggle('on', this.guidesOn); this.app.ui.toast(this.guidesOn ? 'Guías y medidas activadas' : 'Guías y medidas desactivadas'); }, 'mini' + (this.guidesOn ? ' on' : ''));
+    this.guideBtn.title = 'Guías con medidas al mover (se alinea solo)';
+    this.barEl = h('div', { class: 'ue-bar' }, h('b', { class: 'ue-t' }, '▣ Lienzo UI'), this.aspSel, this.stateSel, this.snapBtn, this.guideBtn, this.hudBtn, addB,
       btn('▶', () => this.app.startPlay(), 'mini'), btn('✕', () => this.close(), 'mini'));
     this.host.append(this.barEl, this.stage);
     document.getElementById('editor-ui').append(this.host);
@@ -253,13 +257,13 @@ export class UIEditor {
         if (k === 'joy') { if (C.joy.mode !== 'fijo') { C.joy.mode = 'fijo'; this.app.ui.toast('Joystick fijo: ahora queda siempre en esa posición'); } C.joy.at = at; }
         else if (k.startsWith('c:')) { const b = C.custom.find(x => x.id === k.slice(2)); if (b) b.at = at; }
         else C.btn[k].at = at;
-        this.touchHud(false); return;
+        this.touchHud(false); this.guideFor(ctlEl(this.hudPrev, k), 'hud'); return;
       }
       if (drag.hud) {
         const k = this.hudK || 1, dx = (ev.clientX - drag.x) * k, dy = (ev.clientY - drag.y) * k;
         if (!drag.moved && Math.hypot(dx, dy) < 3) return;
         drag.moved = true; this.hud.off[drag.hud] = [Math.round(drag.off[0] + dx), Math.round(drag.off[1] + dy)];
-        this.touchHud(false); return;
+        this.touchHud(false); this.guideFor(this.hudPartEl(drag.hud), 'hud'); return;
       }
       const e = this.selEl; if (!e) return;
       const dx = (ev.clientX - drag.x) * drag.k, dy = -(ev.clientY - drag.y) * drag.k;
@@ -276,9 +280,67 @@ export class UIEditor {
         e.size = [r2(w), r2(hh)]; e.pos = [r2(x), r2(y)];
       }
       this.touch(e.id, false);
+      const snap = this.guideFor(this.canvas.nodes.get(e.id)?.outer, 'el', !hd);   // al mover (no al cambiar tamaño) se alinea solo
+      if (snap && (snap.dx || snap.dy)) { e.pos[0] = r2(e.pos[0] + snap.dx * drag.k); e.pos[1] = r2(e.pos[1] - snap.dy * drag.k); this.touch(e.id, false); this.guideFor(this.canvas.nodes.get(e.id)?.outer, 'el', false); }
     });
-    const end = () => { if (drag?.moved) { this.app.changed(); this.renderSide(); } drag = null; };
+    const end = () => { this.guides.replaceChildren(); if (drag?.moved) { this.app.changed(); this.renderSide(); } drag = null; };
     this.stage.addEventListener('pointerup', end); this.stage.addEventListener('pointercancel', end);
+  }
+  // ---------- guías con medidas (como en las apps de diseño) ----------
+  // Muestra la distancia a los bordes y a los vecinos, y alinea solo con bordes y centros cercanos.
+  guideTargets(node, kind) {
+    const vis = (el) => el && el.offsetParent && el.getBoundingClientRect().width > 0;
+    if (kind === 'hud') {
+      const others = [...this.hudPrev.querySelectorAll('[data-ctl], .hudbtn, .hp-part, [data-part]')].filter(el => el !== node && !el.contains(node) && !node.contains(el) && vis(el)).map(el => el.getBoundingClientRect());
+      for (const k of Object.keys(HUD_PARTS)) { const el = this.hudPartEl(k); if (el && el !== node && !el.contains(node) && !node.contains(el) && vis(el)) others.push(el.getBoundingClientRect()); }
+      return { box: this.frame.getBoundingClientRect(), others, unit: this.hudK || 1 };
+    }
+    const e = this.selEl, par = e?.parent ? this.canvas.nodes.get(e.parent) : null;
+    const box = (par ? par.inner : this.canvas.root).getBoundingClientRect();
+    const skip = new Set([e.id, ...descendants(this.doc, e.id).map(d => d.id)]);
+    const others = this.doc.elements.filter(x => (x.parent || null) === (e.parent || null) && !skip.has(x.id)).map(x => this.canvas.nodes.get(x.id)?.outer).filter(vis).map(el => el.getBoundingClientRect());
+    return { box, others, unit: 1 / (this.canvas.scale || 1) };
+  }
+  guideFor(node, kind, snap = false) {
+    this.guides.replaceChildren();
+    if (!this.guidesOn || !node || !node.offsetParent) return null;
+    const { box, others, unit } = this.guideTargets(node, kind);
+    let r = node.getBoundingClientRect();
+    const T = 6, out = { dx: 0, dy: 0 };
+    if (snap) {   // bordes y centros que casi coinciden se alinean
+      const xs = [box.left, box.left + box.width / 2, box.right, ...others.flatMap(o => [o.left, o.left + o.width / 2, o.right])];
+      const ys = [box.top, box.top + box.height / 2, box.bottom, ...others.flatMap(o => [o.top, o.top + o.height / 2, o.bottom])];
+      const best = (mine, cands) => { let b = null; for (const m of mine) for (const c of cands) { const d = c - m; if (Math.abs(d) <= T && (b === null || Math.abs(d) < Math.abs(b))) b = d; } return b || 0; };
+      out.dx = best([r.left, r.left + r.width / 2, r.right], xs);
+      out.dy = best([r.top, r.top + r.height / 2, r.bottom], ys);
+      if (out.dx || out.dy) return out;   // quien llama aplica el ajuste y vuelve a dibujar
+    }
+    const sr = this.stage.getBoundingClientRect(), X = (v) => v - sr.left, Y = (v) => v - sr.top;
+    const add = (cls, x, y, w, hgt, label) => {
+      this.guides.append(h('div', { class: 'ug ' + cls, style: `left:${X(x)}px;top:${Y(y)}px;width:${Math.max(1, w)}px;height:${Math.max(1, hgt)}px` }));
+      if (label != null) this.guides.append(h('span', { class: 'ug-lab', style: `left:${X(x + w / 2)}px;top:${Y(y + hgt / 2)}px` }, label));
+    };
+    const n = (v) => String(Math.round(v * unit));
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, near = (a, b) => Math.abs(a - b) < 1.5;
+    // líneas de alineación (centros y bordes que coinciden)
+    if (near(cx, box.left + box.width / 2)) add('ug-line v', cx, box.top, 1, box.height);
+    if (near(cy, box.top + box.height / 2)) add('ug-line hz', box.left, cy, box.width, 1);
+    for (const o of others) {
+      for (const [a, b] of [[r.left, o.left], [r.right, o.right], [cx, o.left + o.width / 2], [r.left, o.right], [r.right, o.left]]) if (near(a, b)) add('ug-line v', a, Math.min(r.top, o.top), 1, Math.max(r.bottom, o.bottom) - Math.min(r.top, o.top));
+      for (const [a, b] of [[r.top, o.top], [r.bottom, o.bottom], [cy, o.top + o.height / 2], [r.top, o.bottom], [r.bottom, o.top]]) if (near(a, b)) add('ug-line hz', Math.min(r.left, o.left), a, Math.max(r.right, o.right) - Math.min(r.left, o.left), 1);
+    }
+    // distancias al vecino más cercano en cada dirección (o al borde del contenedor)
+    const ovY = (o) => o.bottom > r.top && o.top < r.bottom, ovX = (o) => o.right > r.left && o.left < r.right;
+    const left = Math.max(box.left, ...others.filter(o => ovY(o) && o.right <= r.left + 1).map(o => o.right));
+    const right = Math.min(box.right, ...others.filter(o => ovY(o) && o.left >= r.right - 1).map(o => o.left));
+    const top = Math.max(box.top, ...others.filter(o => ovX(o) && o.bottom <= r.top + 1).map(o => o.bottom));
+    const bottom = Math.min(box.bottom, ...others.filter(o => ovX(o) && o.top >= r.bottom - 1).map(o => o.top));
+    if (r.left - left > 2) add('ug-gap hz', left, cy, r.left - left, 1, n(r.left - left));
+    if (right - r.right > 2) add('ug-gap hz', r.right, cy, right - r.right, 1, n(right - r.right));
+    if (r.top - top > 2) add('ug-gap v', cx, top, 1, r.top - top, n(r.top - top));
+    if (bottom - r.bottom > 2) add('ug-gap v', cx, r.bottom, 1, bottom - r.bottom, n(bottom - r.bottom));
+    this.guides.append(h('span', { class: 'ug-size', style: `left:${X(cx)}px;top:${Y(r.bottom) + 8}px` }, `${n(r.width)} × ${n(r.height)}`));
+    return out;
   }
   inlineEdit(id) {
     const e = this.doc.elements.find(x => x.id === id); if (!e?.text) return;
