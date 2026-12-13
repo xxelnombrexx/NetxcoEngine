@@ -323,3 +323,142 @@ export function wallPath(points, alto = 2.8, grosor = 0.2, closed = false) {
 
 // cubo de 1 m apoyado en el suelo (malla nueva)
 export const MESH_DEFAULT = (() => { const m = { v: [], f: [] }; addBox(m, -0.5, 0, -0.5, 0.5, 1, 0.5); return m; })();
+
+// ======================================================================
+// v2.7 · herramientas de modelado: bucles, anillos, corte en bucle, suavizar, espejo
+// ======================================================================
+export const edgeKey = (a, b) => ekey(a, b);
+/** caras que contienen la arista a-b */
+function facesOfEdge(m, a, b) {
+  const out = [];
+  m.f.forEach((f, fi) => { for (let i = 0; i < f.length; i++) { const p = f[i], q = f[(i + 1) % f.length]; if ((p === a && q === b) || (p === b && q === a)) { out.push(fi); break; } } });
+  return out;
+}
+/** en un cuadrilátero, la arista opuesta a a-b */
+function opposite(f, a, b) {
+  if (f.length !== 4) return null;
+  const i = f.findIndex((v, k) => (v === a && f[(k + 1) % 4] === b) || (v === b && f[(k + 1) % 4] === a));
+  if (i < 0) return null;
+  return [f[(i + 2) % 4], f[(i + 3) % 4]];
+}
+/**
+ * Anillo de aristas desde a-b (las aristas "paralelas" a través de cuadriláteros).
+ * Devuelve { edges: [[u,v]…], faces: [índices de caras atravesadas], closed }
+ */
+export function edgeRing(m, a, b) {
+  const edges = [[a, b]], faces = [], seen = new Set([ekey(a, b)]), usedF = new Set();
+  let closed = false;
+  for (const dir of [0, 1]) {
+    let [u, v] = [a, b], fromFace = null, first = true;
+    for (let guard = 0; guard < 10000; guard++) {
+      const fs = facesOfEdge(m, u, v).filter(fi => fi !== fromFace && !usedF.has(fi));
+      if (!fs.length) break;
+      const fi = first ? fs[Math.min(dir, fs.length - 1)] : fs[0];
+      if (first && dir === 1 && fs.length < 2) break;
+      first = false;
+      const op = opposite(m.f[fi], u, v); if (!op) break;
+      usedF.add(fi); faces.push(fi);
+      const k = ekey(op[0], op[1]);
+      if (seen.has(k)) { closed = true; break; }
+      seen.add(k); if (dir === 0) edges.push(op); else edges.unshift(op);
+      fromFace = fi; [u, v] = op;
+    }
+    if (closed) break;
+  }
+  return { edges, faces, closed };
+}
+/**
+ * Corte en bucle: agrega `cuts` cortes a lo largo del anillo que pasa por la arista a-b.
+ * Devuelve las aristas nuevas (claves "i_j") para dejarlas seleccionadas.
+ */
+export function loopCut(m, a, b, cuts = 1) {
+  const ring = edgeRing(m, a, b);
+  if (!ring.faces.length) return [];
+  const ringSet = new Set(ring.edges.map(([u, v]) => ekey(u, v)));
+  const pts = new Map();   // clave de arista → índices de los vértices nuevos (de min a max)
+  const pointsOn = (u, v) => {
+    const k = ekey(u, v);
+    if (!pts.has(k)) {
+      const lo = Math.min(u, v), hi = Math.max(u, v), A = V(m, lo), B = V(m, hi), list = [];
+      for (let c = 1; c <= cuts; c++) { const t = c / (cuts + 1); list.push(addV(m, A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t)); }
+      pts.set(k, list);
+    }
+    const list = pts.get(k); return u < v ? list : [...list].reverse();   // ordenados de u a v
+  };
+  const ringFaces = new Set(ring.faces), newFaces = [], newEdges = [];
+  m.f.forEach((f, fi) => {
+    if (ringFaces.has(fi)) {
+      // cuadrilátero p0 p1 p2 p3 con aristas del anillo p0-p1 y p2-p3
+      let i = 0; while (i < 4 && !ringSet.has(ekey(f[i], f[(i + 1) % 4]))) i++;
+      const p0 = f[i], p1 = f[(i + 1) % 4], p2 = f[(i + 2) % 4], p3 = f[(i + 3) % 4];
+      const A = [p0, ...pointsOn(p0, p1), p1], B = [p3, ...pointsOn(p3, p2), p2];
+      for (let k = 0; k <= cuts; k++) newFaces.push([A[k], A[k + 1], B[k + 1], B[k]]);
+      for (let k = 1; k <= cuts; k++) newEdges.push(ekey(A[k], B[k]));
+    } else {
+      // otras caras que tocan el anillo: se les insertan los puntos para no dejar agujeros
+      let touched = false; const out = [];
+      for (let k = 0; k < f.length; k++) { const p = f[k], q = f[(k + 1) % f.length]; out.push(p); if (ringSet.has(ekey(p, q))) { out.push(...pointsOn(p, q)); touched = true; } }
+      newFaces.push(touched ? out : f);
+    }
+  });
+  m.f = newFaces;
+  return newEdges;
+}
+/** bucle de aristas desde a-b (sigue la arista "de enfrente" en vértices con 4 aristas) */
+export function edgeLoop(m, a, b) {
+  const adj = new Map(); for (const [u, v] of edges(m)) { (adj.get(u) || adj.set(u, []).get(u)).push(v); (adj.get(v) || adj.set(v, []).get(v)).push(u); }
+  const shareFace = (p, q, r) => m.f.some(f => f.includes(p) && f.includes(q) && f.includes(r));
+  const out = [[a, b]], seen = new Set([ekey(a, b)]);
+  for (const [s, e] of [[a, b], [b, a]]) {
+    let prev = s, cur = e;
+    for (let guard = 0; guard < 10000; guard++) {
+      const n = adj.get(cur) || []; if (n.length !== 4) break;
+      const next = n.filter(x => x !== prev && !shareFace(prev, cur, x));
+      if (next.length !== 1) break;
+      const k = ekey(cur, next[0]); if (seen.has(k)) break;
+      seen.add(k); out.push([cur, next[0]]); prev = cur; cur = next[0];
+    }
+  }
+  return out;
+}
+/** suaviza: acerca cada vértice al promedio de sus vecinos */
+export function smoothVerts(m, verts, k = 0.5, iterations = 1) {
+  const adj = new Map(); for (const [u, v] of edges(m)) { (adj.get(u) || adj.set(u, []).get(u)).push(v); (adj.get(v) || adj.set(v, []).get(v)).push(u); }
+  for (let it = 0; it < iterations; it++) {
+    const nv = m.v.slice();
+    for (const i of verts) {
+      const n = adj.get(i); if (!n?.length) continue;
+      for (let c = 0; c < 3; c++) { let s = 0; for (const j of n) s += m.v[j * 3 + c]; nv[i * 3 + c] = m.v[i * 3 + c] + (s / n.length - m.v[i * 3 + c]) * k; }
+    }
+    m.v = nv;
+  }
+}
+/** une los vértices que están a menos de `eps` (devuelve cuántos se unieron) */
+export function mergeByDistance(m, eps = 0.001, only = null) {
+  const n = m.v.length / 3, map = new Array(n).fill(-1), cells = new Map(), key = (x, y, z) => `${Math.round(x / eps)},${Math.round(y / eps)},${Math.round(z / eps)}`;
+  const use = only ? new Set(only) : null; let merged = 0;
+  for (let i = 0; i < n; i++) {
+    if (use && !use.has(i)) { map[i] = i; continue; }
+    const [x, y, z] = V(m, i), k = key(x, y, z);
+    if (cells.has(k)) { map[i] = cells.get(k); merged++; } else { cells.set(k, i); map[i] = i; }
+  }
+  if (merged) { m.f = m.f.map(f => f.map(v => map[v])); compact(m); }
+  return merged;
+}
+/** espejo en un eje local (0 = X, 1 = Y, 2 = Z): copia las caras reflejadas y une la costura */
+export function mirror(m, axis = 0) {
+  const n = m.v.length / 3, nf = m.f.length;
+  for (let i = 0; i < n; i++) { const p = V(m, i); p[axis] = -p[axis]; m.v.push(...p); }
+  for (let fi = 0; fi < nf; fi++) m.f.push(m.f[fi].map(v => v + n).reverse());
+  // quita caras que quedaron en el plano del espejo duplicadas y une la costura
+  mergeByDistance(m, 0.0005);
+  const seen = new Set(); m.f = m.f.filter(f => { const k = [...f].sort((p, q) => p - q).join(','); if (seen.has(k)) return false; seen.add(k); return true; });
+  compact(m);
+}
+/** caras conectadas a las dadas (por vértices compartidos) */
+export function linkedFaces(m, faceIdx) {
+  const vf = new Map(); m.f.forEach((f, fi) => f.forEach(v => (vf.get(v) || vf.set(v, []).get(v)).push(fi)));
+  const out = new Set(faceIdx), st = [...faceIdx];
+  while (st.length) for (const v of m.f[st.pop()] || []) for (const g of vf.get(v) || []) if (!out.has(g)) { out.add(g); st.push(g); }
+  return [...out];
+}

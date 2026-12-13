@@ -120,7 +120,7 @@ export class ViewGizmo {
     else { this.orbit.maxPolarAngle = POLAR_3D; this.setOrtho(false); this.view = null; }
     this.applyNav(); this.updateUI();
   }
-  // configuración táctil base (el editor de mundos la usa cuando no está pintando)
+  // configuración táctil base (el editor de malla la usa cuando no está pintando)
   touches() { return { ONE: this.mode2d ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; }
   mouse() { return { LEFT: this.mode2d ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }; }
   applyNav() {

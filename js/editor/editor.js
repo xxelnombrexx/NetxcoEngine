@@ -104,7 +104,7 @@ export class Editor {
     const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
     this.ray.setFromCamera(ndc, this.camera);
     this.ray.camera = this.camera;
-    // editor de mundos: pinceles, puntos de paredes y selección de vértices/aristas/caras
+    // editor de malla: pinceles, puntos de paredes y selección de vértices/aristas/caras
     if (this.app.worldEd?.handleTap(x, y)) return;
     const hits = this.ray.intersectObjects(this.app.engine.root.children, true);
     // modo "editar edificio": el toque elige un edificio del mapa

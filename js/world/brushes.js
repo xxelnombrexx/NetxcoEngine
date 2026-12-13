@@ -1,4 +1,4 @@
-// Pinceles del editor de mundos: curvas de caída, operaciones de esculpido y materiales para pintar.
+// Pinceles del editor de malla: curvas de caída, operaciones de esculpido y materiales para pintar.
 export const SCULPT_TOOLS = {
   subir: { name: 'Subir', icon: '⬆', hold: true },
   bajar: { name: 'Bajar', icon: '⬇', hold: true },

@@ -187,7 +187,7 @@ export class UI {
         { label: 'Recursos (explorador)', fn: () => this.open('assets') },
         { label: 'Mundo y cielo', fn: () => this.open('scene') },
         { label: '🗺 Editor de mapas (OSM)…', fn: () => this.open('mapa') },
-        { label: '🖌 Editor de mundos', check: !!this.app.worldEd?.active, fn: () => this.action('mundo') },
+        { label: '🖌 Editor de malla', check: !!this.app.worldEd?.active, fn: () => this.action('mundo') },
         { label: '▣ Lienzo UI (menús y HUD)', check: !!this.app.uiEd?.active, fn: () => this.action('lienzo') },
         '-',
         { label: 'Animación', disabled: !sel, fn: () => this.open('animation') },
@@ -1031,7 +1031,7 @@ export class UI {
     const g = this.app.gestures;
     body.append(group('✋ Gestos', cell('Gestos activados', chk(g.enabled, (v) => { g.enabled = v; this.toast(v ? 'Gestos activados' : 'Gestos desactivados'); })),
       h('div', { class: 'gx-list' }, ...GESTURES.map(([i, a, b]) => h('div', { class: 'gx-row' }, h('span', { class: 'gx-i' }, i), h('div', {}, h('b', {}, a), h('small', {}, b))))),
-      footer('Los gestos funcionan en el visor 3D y en el Lienzo UI. En el editor de mundos, un dedo pinta o esculpe; los toques con 2 y 3 dedos siguen deshaciendo y rehaciendo.')));
+      footer('Los gestos funcionan en el visor 3D y en el Lienzo UI. En el editor de malla, un dedo pinta o esculpe; los toques con 2 y 3 dedos siguen deshaciendo y rehaciendo.')));
   }
   render_about(body) {
     body.append(h('div', { class: 'about' },

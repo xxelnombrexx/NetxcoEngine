@@ -93,7 +93,7 @@ export class Gestures {
     const dom = this.app.engine.renderer.domElement;
     dom.addEventListener('pointerdown', (e) => {
       if (!this.active() || this.app.uiEd?.active || this.ptrs.size > 1 || e.button > 0) return;
-      if (this.app.worldEd?.active) return;   // en el editor de mundos un dedo pinta/esculpe
+      if (this.app.worldEd?.active) return;   // en el editor de malla un dedo pinta/esculpe
       const x = e.clientX, y = e.clientY;
       this.cancelLong();
       this.long = { x, y, timer: setTimeout(() => { this.long = null; this.longPress(x, y); }, 560) };

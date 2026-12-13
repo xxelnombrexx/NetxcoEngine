@@ -329,10 +329,10 @@ export const DockUI = {
       document.querySelector('#dock-right .dt-t').textContent = '▣ Inspector UI';
       return;
     }
-    if (this.app.worldEd?.active) {   // el editor de mundos usa el panel derecho 
+    if (this.app.worldEd?.active) {   // el editor de malla usa el panel derecho 
       const top = resetScroll ? 0 : this.ins.scrollTop;
       this.ins.replaceChildren(); this.app.worldEd.renderPanel(this.ins); this.ins.scrollTop = top;
-      document.querySelector('#dock-right .dt-t').textContent = '🖌 Editor de mundos';
+      document.querySelector('#dock-right .dt-t').textContent = '🖌 Editor de malla';
       return;
     }
     document.querySelector('#dock-right .dt-t').textContent = 'ⓘ Inspector';

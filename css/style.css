@@ -807,3 +807,25 @@ body.player #editor-ui,body.player #hub,body.player :is(#btn-exit,#pm-editor,#bt
 #vg-tab{position:fixed;z-index:19;right:0;transform:translateY(-50%);font-size:18px;padding:8px 6px 8px 9px;border:1px solid #000;border-right:0;border-radius:10px 0 0 10px;background:rgba(242,242,242,.95);box-shadow:-1px 1px 0 #000;touch-action:none}
 #vg-tab.left{right:auto;left:0;border-right:1px solid #000;border-left:0;border-radius:0 10px 10px 0;padding:8px 9px 8px 6px}
 #vg-tab.hidden,body.ui-editing #vg-tab,body:not(.editing) #vg-tab{display:none!important}
+
+/* ---------- v2.7: editor de malla a pantalla completa ---------- */
+body.mesh-full{--edtop:calc(0px + var(--safe-top))}
+body.mesh-full #menubar,body.mesh-full #toolbar,body.mesh-full #dock-left,body.mesh-full #vg-tab{display:none!important}
+body.mesh-full #wbar{top:calc(var(--safe-top) + 4px)}
+body.mesh-full #vgizmo{top:calc(var(--safe-top) + 46px)}
+#wshelf{position:fixed;z-index:24;left:6px;top:calc(var(--edtop) + 46px);bottom:34px;display:flex;flex-direction:column;gap:3px;overflow-y:auto;padding:4px;background:rgba(242,242,242,.92);border:1px solid #000;border-radius:6px;box-shadow:1px 1px 0 #000;scrollbar-width:none}
+#wshelf.hidden{display:none}
+#wshelf .ws{width:38px;height:36px;flex:0 0 auto;font-size:17px;border:1px solid #000;border-radius:4px;background:linear-gradient(#fff,#d6d6d6);padding:0}
+#wshelf .ws.on{background:#0b3d5c;color:#dff8ff}
+#wshelf .ws.red{color:#b00}
+#wshelf .wsep2{height:1px;background:#999;margin:2px 0;flex:0 0 1px}
+#wstatus{position:fixed;z-index:24;left:0;right:var(--drw);bottom:0;display:flex;flex-wrap:nowrap;gap:12px;align-items:center;overflow-x:auto;white-space:nowrap;padding:3px 8px calc(3px + var(--safe-bot));background:rgba(30,30,32,.88);color:#cfd6dc;font:11px var(--chi,sans-serif);scrollbar-width:none}
+#wstatus.hidden{display:none}
+#wstatus .wk{display:inline-flex;gap:4px;align-items:center}
+#wstatus kbd{font:bold 10px var(--mono,monospace);background:#3a3f45;color:#fff;border:1px solid #5a6068;border-bottom-width:2px;border-radius:3px;padding:0 4px}
+#wstatus .wk-t{color:#ffe14d}
+#wstatus .wk-nav{margin-left:auto;display:inline-flex;gap:12px;padding-left:12px;border-left:1px solid #555}
+#wbox{position:fixed;z-index:30;border:1px dashed #fff;background:rgba(31,166,184,.18);outline:1px dashed #000;pointer-events:none}
+#wbox.hidden{display:none}
+.wsub{display:block;margin:8px 0 3px;font-size:11px;color:#555}
+body.mesh-full.kbm #wshelf{bottom:30px}

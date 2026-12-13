@@ -6,7 +6,7 @@
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 2.6**
+**Versión actual: 2.7**
 
 ---
 
@@ -46,6 +46,11 @@
 - **Deshacer y rehacer** hasta 60 pasos.
 
 ### Modelado y mundo
+- **Editor de malla (🖌 o Tab):** área de trabajo a pantalla completa con cuatro modos (Esculpir, Pintar, Malla y Arquitectura), herramientas a la izquierda y panel de propiedades a la derecha (⚙ o N).
+- **Teclado y ratón:** se detectan solos. Botón central = girar la vista; Mayús + central = desplazar; rueda = zoom; izquierdo = seleccionar o pintar. Abajo aparece una barra con los atajos del modo.
+  - Malla: G/R/S mover, rotar y escalar siguiendo el ratón (X/Y/Z fija el eje y se puede escribir el valor), E extruir y deslizar, I inset, Ctrl+R corte en bucle (la rueda cambia la cantidad), Alt+clic bucle, B o arrastrar = caja, A/Alt+A todo/nada, Ctrl+I invertir, L conectado, X borrar, F rellenar, M unir, Mayús+D duplicar, 1/2/3 vértice/arista/cara.
+  - Esculpir y pintar: F radio, Mayús+F fuerza, [ ] radio, 1-8 pincel, Ctrl invierte (subir/bajar), Mayús suaviza mientras se mantiene.
+- **Selección múltiple en el celular:** botones de caja, bucle y "sumar"; además corte en bucle, suavizar, espejo X/Y/Z y unir por distancia.
 - **Figuras:** cubo, plano, cilindro, esfera, cono, pirámide, prisma, cápsula, toroide, icosaedro, rampa, escalera y arco.
 - **Malla editable:**
   - Selección por vértice, arista o cara.
@@ -147,6 +152,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 
 | Versión | Cambios |
 |---|---|
+| **2.7** | Editor de malla a pantalla completa, soporte de teclado y ratón con barra de atajos, selección con caja y por bucle, corte en bucle, G/R/S con ejes y valores, suavizar, espejo y unir por distancia. |
 | **2.6** | Guías con medidas en el Lienzo UI y el HUD; orientador de vistas arrastrable y escondible deslizándolo. |
 | **2.5** | Jerarquía con padres e hijos, objetos vacíos para agrupar, arrastrar y soltar, selección múltiple y valores locales en el Inspector. Juegos publicados sin el botón de pausa ni la consola del motor. |
 | **2.4** | Compilador de APK dentro del celular: plantilla Android propia, manifiesto, íconos, alineado y firma v2 hechos en el navegador. |
@@ -159,7 +165,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 | **1.2** | HUD del jugador editable y conversión a lienzo. |
 | **1.1** | Hub de proyectos, varias escenas por proyecto y Lienzo UI. En la 1.1.1 se corrigió el texto que se escribía al revés en Android. |
 | **1.0** | Coordenadas reales y exportación GLB. |
-| **0.9** | Editor de mundos (esculpir, pintar, malla editable, arquitectura) y gizmo de vista 3D / 2D. |
+| **0.9** | Editor de malla (esculpir, pintar, malla editable, arquitectura) y gizmo de vista 3D / 2D. |
 | **0.8** | Mapas reales desde OpenStreetMap, carga por chunks, importación de mapas, estilo retro 32 bits, niebla costera y cámaras fijas. |
 | **0.7** | Interfaz con jerarquía, inspector y barra de herramientas. |
 | **0.6** | Guantes en primera persona, inventario de lentes, 48 objetos y fuente pixel propia. |
