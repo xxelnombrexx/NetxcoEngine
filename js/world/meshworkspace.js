@@ -27,6 +27,7 @@ export const MeshWorkspace = {
     this.shelf = h('div', { id: 'wshelf', class: 'hidden' }); ui.append(this.shelf);
     this.status = h('div', { id: 'wstatus', class: 'hidden' }); ui.append(this.status);
     this.boxEl = h('div', { id: 'wbox', class: 'hidden' }); ui.append(this.boxEl);
+    this.knifeEl = h('div', { id: 'wknife', class: 'hidden' }); ui.append(this.knifeEl);
     this.bindMeshPointer();
     this.bindKeys();
   },
@@ -72,18 +73,19 @@ export const MeshWorkspace = {
       items.push(b('➕', 'Sumar a la selección (Mayús)', M.add, () => { M.add = !M.add; this.updateShelf(); this.app.ui.renderInspector(); }));
       items.push(b('⟲', 'Seleccionar bucle (Alt + clic)', T === 'bucle', () => this.setMeshTool('bucle')));
       items.push(b('✂', 'Corte en bucle (Ctrl+R)', T === 'corte', () => this.setMeshTool('corte')));
+      items.push(b('🔪', 'Cuchillo: traza una línea (K)', T === 'cuchillo', () => this.setMeshTool('cuchillo')));
       items.push(sep());
       const gm = this.app.editor.mode;
       items.push(b('✥', 'Mover (G)', gm === 'translate', () => { this.app.editor.setMode('translate'); this.updateShelf(); }));
       items.push(b('⟳', 'Rotar (R)', gm === 'rotate', () => { this.app.editor.setMode('rotate'); this.updateShelf(); }));
       items.push(b('⤢', 'Escalar (S)', gm === 'scale', () => { this.app.editor.setMode('scale'); this.updateShelf(); }));
       items.push(sep());
-      items.push(b('⤒', 'Extruir (E)', false, () => this.meshOp('extruir')), b('▣', 'Inset (I)', false, () => this.meshOp('inset')), b('◌', 'Suavizar', false, () => this.meshOp('suavizar')), b('🗑', 'Borrar (X)', false, () => this.meshOp('borrar'), 'red'));
+      items.push(b('⤒', 'Extruir (E)', false, () => this.meshOp('extruir')), b('◢', 'Biselar (Ctrl+B)', false, () => this.kbm ? this.startBevel() : this.meshOp('biselar')), b('▣', 'Inset (I)', false, () => this.meshOp('inset')), b('◌', 'Suavizar', false, () => this.meshOp('suavizar')), b('🗑', 'Borrar (X)', false, () => this.meshOp('borrar'), 'red'));
     }
     if (!items.length) { el.classList.add('hidden'); return; }
     el.replaceChildren(...items);
   },
-  setMeshTool(t) { this.M.tool = t; this.applyNav(); this.updateShelf(); this.updateStatus(); this.clearPreview(); if (t === 'corte') this.app.ui.toast(this.kbm ? 'Corte en bucle: apunta a una arista y haz clic (rueda = cantidad de cortes)' : 'Corte en bucle: toca una arista'); if (t === 'bucle') this.app.ui.toast('Toca una arista para seleccionar su bucle'); },
+  setMeshTool(t) { this.M.tool = t; this.applyNav(); this.updateShelf(); this.updateStatus(); this.clearPreview(); if (t === 'corte') this.app.ui.toast(this.kbm ? 'Corte en bucle: apunta a una arista y haz clic (rueda = cantidad de cortes)' : 'Corte en bucle: toca una arista'); if (t === 'bucle') this.app.ui.toast('Toca una arista para seleccionar su bucle'); if (t === 'cuchillo') this.app.ui.toast('Cuchillo: traza una línea sobre la malla (corta lo seleccionado, o todo)'); },
 
   // ---------------- barra de atajos (abajo, solo con teclado/ratón) ----------------
   updateStatus() {
@@ -92,12 +94,12 @@ export const MeshWorkspace = {
     const k = (key, what) => h('span', { class: 'wk' }, h('kbd', {}, key), what);
     let list;
     if (this.modal) {
-      const m = this.modal, name = { G: 'Mover', R: 'Rotar', S: 'Escalar' }[m.type];
-      list = [h('b', { class: 'wk-t' }, `${name}${m.axisName ? ' · eje ' + m.axisName.toUpperCase() : ''}${m.typed ? ' · ' + m.typed : ''}`), k('X Y Z', 'eje'), k('0-9', 'valor'), k('Clic / Intro', 'confirmar'), k('Clic der. / Esc', 'cancelar')];
+      const m = this.modal, name = { G: 'Mover', R: 'Rotar', S: 'Escalar', B: 'Biselar' }[m.type];
+      list = [h('b', { class: 'wk-t' }, `${name}${m.axisName ? ' · eje ' + m.axisName.toUpperCase() : ''}${m.typed ? ' · ' + m.typed : ''}`), m.type === 'B' ? k('Mover', 'ancho') : k('X Y Z', 'eje'), k('0-9', 'valor'), k('Clic / Intro', 'confirmar'), k('Clic der. / Esc', 'cancelar')];
     } else if (this.radiusModal) {
       list = [h('b', { class: 'wk-t' }, this.radiusModal.what === 'radio' ? 'Radio del pincel' : 'Fuerza del pincel'), k('Mover', 'ajustar'), k('Clic', 'confirmar'), k('Esc', 'cancelar')];
     } else if (this.tab === 'malla') {
-      list = [k('Clic', 'seleccionar'), k('Mayús', 'sumar'), k('Alt+clic', 'bucle'), k('Arrastrar', 'caja'), k('G R S', 'mover/rotar/escalar'), k('E', 'extruir'), k('I', 'inset'), k('Ctrl+R', 'corte en bucle'), k('A / Alt+A', 'todo/nada'), k('Ctrl+I', 'invertir'), k('L', 'conectado'), k('X', 'borrar'), k('F', 'rellenar'), k('M', 'unir'), k('Mayús+D', 'duplicar'), k('1 2 3', 'vért/arista/cara'), k('Ctrl+Z', 'deshacer')];
+      list = [k('Clic', 'seleccionar'), k('Mayús', 'sumar'), k('Alt+clic', 'bucle'), k('Arrastrar', 'caja'), k('G R S', 'mover/rotar/escalar'), k('E', 'extruir'), k('I', 'inset'), k('Ctrl+R', 'corte en bucle'), k('Ctrl+B', 'biselar'), k('K', 'cuchillo'), k('A / Alt+A', 'todo/nada'), k('Ctrl+I', 'invertir'), k('L', 'conectado'), k('X', 'borrar'), k('F', 'rellenar'), k('M', 'unir'), k('Mayús+D', 'duplicar'), k('1 2 3', 'vért/arista/cara'), k('Ctrl+Z', 'deshacer')];
     } else if (this.tab === 'esculpir') {
       list = [k('Clic', 'esculpir'), k('Ctrl', 'invertir'), k('Mayús', 'suavizar'), k('F', 'radio'), k('Mayús+F', 'fuerza'), k('[ ]', 'radio'), k('1-8', 'pincel'), k('Ctrl+Z', 'deshacer')];
     } else if (this.tab === 'pintar') {
@@ -117,7 +119,7 @@ export const MeshWorkspace = {
       if (gz.axis && gz.object) return;   // sobre el gizmo: que lo maneje él
       const T = this.M.tool || 'tocar';
       const mouseL = e.pointerType === 'mouse' && e.button === 0;
-      if (!(mouseL || T === 'caja' || T === 'corte' || T === 'bucle')) return;
+      if (!(mouseL || T === 'caja' || T === 'corte' || T === 'bucle' || T === 'cuchillo')) return;
       if (e.pointerType !== 'mouse' && T === 'tocar') return;
       e.preventDefault(); e.stopImmediatePropagation();
       try { dom.setPointerCapture(e.pointerId); } catch { /* */ }
@@ -128,6 +130,7 @@ export const MeshWorkspace = {
       if (this.modal) { this.updateModal(e.clientX, e.clientY); return; }
       if (box && e.pointerId === box.id) {
         if (Math.hypot(e.clientX - box.x, e.clientY - box.y) > 6 && (this.M.tool || 'tocar') !== 'corte') box.moved = true;
+        if (box.moved && this.M.tool === 'cuchillo') { this.drawKnife(box.x, box.y, e.clientX, e.clientY); return; }
         if (box.moved) { const x = Math.min(box.x, e.clientX), y = Math.min(box.y, e.clientY); Object.assign(this.boxEl.style, { left: x + 'px', top: y + 'px', width: Math.abs(e.clientX - box.x) + 'px', height: Math.abs(e.clientY - box.y) + 'px' }); this.boxEl.classList.remove('hidden'); }
         return;
       }
@@ -136,8 +139,9 @@ export const MeshWorkspace = {
     }, true);
     const up = (e) => {
       if (!box || e.pointerId !== box.id) return;
-      const b = box; box = null; this.boxEl.classList.add('hidden');
+      const b = box; box = null; this.boxEl.classList.add('hidden'); this.knifeEl.classList.add('hidden');
       e.stopImmediatePropagation();
+      if (this.M.tool === 'cuchillo') { if (b.moved) this.knifeCut(b.x, b.y, e.clientX, e.clientY); return; }
       if (b.moved) return this.boxSelect(Math.min(b.x, e.clientX), Math.min(b.y, e.clientY), Math.max(b.x, e.clientX), Math.max(b.y, e.clientY), b.shift, b.ctrl);
       const T = this.M.tool || 'tocar';
       if (T === 'corte') return this.cutAt(e.clientX, e.clientY);
@@ -236,6 +240,16 @@ export const MeshWorkspace = {
     const md = this.modal, g = this.meshG; if (!md || !g) return;
     this._mouse = [x, y];
     const cam = this.app.engine.camera, m = g.userData.entity.mesh, T = new THREE.Matrix4(), c = md.center, num = md.typed === '' || md.typed === '-' ? null : parseFloat(md.typed);
+    if (md.type === 'B') {   // bisel: el ancho sigue la distancia del ratón al centro
+      const r = this.app.engine.renderer.domElement.getBoundingClientRect(), dist = cam.position.distanceTo(c), k = 2 * dist * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) / (cam.zoom || 1) / r.height;
+      const d0 = Math.hypot(md.start[0] - md.cs[0], md.start[1] - md.cs[1]), d1 = Math.hypot(x - md.cs[0], y - md.cs[1]);
+      let w = num !== null ? num : Math.max(0.005, md.w0 + (d1 - d0) * k); if (this.app.editor.snap && num === null) w = Math.max(0.025, Math.round(w * 40) / 40);
+      const copy = { v: md.origMesh.v.slice(), f: md.origMesh.f.map(f => f.slice()) }, faces = MD.bevelEdges(copy, md.edges, w / md.scale);
+      m.v = copy.v; m.f = copy.f; this.M.mode = 'cara'; this.M.sel = new Set(faces); md.width = w;
+      this.rebuildMeshVisual(g, false);
+      const t = this.status.querySelector('.wk-t'); if (t) t.textContent = `Biselar · ancho ${w.toFixed(3)} m`;
+      return;
+    }
     if (md.type === 'G') {
       const r = this.app.engine.renderer.domElement.getBoundingClientRect();
       const dist = cam.position.distanceTo(c), k = 2 * dist * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) / (cam.zoom || 1) / r.height;
@@ -264,8 +278,48 @@ export const MeshWorkspace = {
     this.rebuildMeshVisual(g, false);
     this.status.querySelector('.wk-t') && (this.status.querySelector('.wk-t').textContent = `${{ G: 'Mover', R: 'Rotar', S: 'Escalar' }[md.type]}${md.axisName ? ' · eje ' + md.axisName.toUpperCase() : ''} · ${md.label}`);
   },
-  confirmModal() { if (!this.modal) return; this.modal = null; this.commitMesh(); this.updateStatus(); },
-  cancelModal() { const md = this.modal, g = this.meshG; if (!md) return; this.modal = null; if (g) { g.userData.entity.mesh.v = md.orig; this.rebuildMeshVisual(g, true); } this.updateStatus(); },
+  confirmModal() { const md = this.modal; if (!md) return; this.modal = null; if (md.type === 'B') this.M.bevel = +md.width.toFixed(3); this.commitMesh(); this.updateStatus(); },
+  cancelModal() {
+    const md = this.modal, g = this.meshG; if (!md) return; this.modal = null;
+    if (g) { const m = g.userData.entity.mesh; if (md.origMesh) { m.v = md.origMesh.v; m.f = md.origMesh.f; this.M.mode = md.mode; this.M.sel = md.sel; } else m.v = md.orig; this.rebuildMeshVisual(g, true); }
+    this.updateStatus();
+  },
+  // ---------- bisel (Ctrl+B): el ancho sigue al ratón ----------
+  bevelEdgesFromSel() {
+    const m = this.meshG.userData.entity.mesh, M = this.M;
+    if (M.mode === 'arista') return [...M.sel];
+    const vs = new Set(MD.vertsFromSel(m, M.mode, M.sel));
+    if (M.mode === 'cara') { const out = new Set(); for (const fi of M.sel) { const f = m.f[fi]; if (f) for (let i = 0; i < f.length; i++) out.add(MD.edgeKey(f[i], f[(i + 1) % f.length])); } return [...out]; }
+    return MD.edges(m).filter(([a, b]) => vs.has(a) && vs.has(b)).map(([a, b]) => a + '_' + b);
+  },
+  startBevel() {
+    const g = this.meshG; if (!g) return;
+    const edges = this.bevelEdgesFromSel(); if (!edges.length) return this.app.ui.toast('Selecciona aristas (o caras) para biselar');
+    this.startModal('B'); const md = this.modal; if (!md) return;
+    const m = g.userData.entity.mesh, s = new THREE.Vector3(); g.getWorldScale(s);
+    Object.assign(md, { edges, origMesh: { v: m.v.slice(), f: m.f.map(f => f.slice()) }, mode: this.M.mode, sel: new Set(this.M.sel), w0: this.M.bevel || 0.1, scale: (Math.abs(s.x) + Math.abs(s.y) + Math.abs(s.z)) / 3 || 1, width: this.M.bevel || 0.1 });
+    this.updateModal(...(this._mouse || md.start)); this.updateStatus();
+  },
+  // ---------- cuchillo: corta con el plano que forman la cámara y la línea trazada ----------
+  drawKnife(x0, y0, x1, y1) {
+    const L = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0);
+    Object.assign(this.knifeEl.style, { left: x0 + 'px', top: y0 + 'px', width: L + 'px', transform: `rotate(${a}rad)` });
+    this.knifeEl.classList.remove('hidden');
+  },
+  knifeCut(x0, y0, x1, y1) {
+    const g = this.meshG; if (!g || Math.hypot(x1 - x0, y1 - y0) < 10) return;
+    const cam = this.app.engine.camera, pt = (x, y) => { this.setRay(x, y); return this.ray.ray.origin.clone().add(this.ray.ray.direction.clone().multiplyScalar(10)); };
+    const C = cam.position.clone(), P1 = pt(x0, y0), P2 = pt(x1, y1);
+    const nW = new THREE.Vector3().subVectors(P1, C).cross(new THREE.Vector3().subVectors(P2, C)).normalize();
+    g.updateWorldMatrix(true, false);
+    const inv = g.matrixWorld.clone().invert(), pL = C.clone().applyMatrix4(inv);
+    const nL = nW.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(g.matrixWorld).transpose()).normalize();
+    const m = g.userData.entity.mesh, faces = MD.facesFromSel(m, this.M.mode, this.M.sel);
+    const ne = MD.bisect(m, pL.toArray(), nL.toArray(), faces.length ? faces : null);
+    if (!ne.length) return this.app.ui.toast('La línea no cruzó ninguna cara');
+    this.M.mode = 'arista'; this.M.sel = new Set(ne); this.commitMesh(); this.updateShelf();
+    this.app.ui.toast(`Cuchillo: ${ne.length} arista(s) nuevas`);
+  },
 
   // ---------------- radio / fuerza del pincel con F ----------------
   startRadiusModal(what) {
@@ -320,6 +374,7 @@ export const MeshWorkspace = {
       const M = this.M;
       if (e.ctrlKey && k === 'r') { stop(); return this.setMeshTool(M.tool === 'corte' ? 'tocar' : 'corte'); }
       if (e.ctrlKey && k === 'i') { stop(); return this.meshOp('invertir'); }
+      if (e.ctrlKey && k === 'b') { stop(); return this.startBevel(); }
       if (e.ctrlKey || e.metaKey) return;   // Ctrl+Z / Ctrl+S… quedan para el editor
       if (e.altKey && k === 'a') { stop(); return this.meshOp('nada'); }
       if (e.key === 'Escape' && M.tool && M.tool !== 'tocar') { stop(); return this.setMeshTool('tocar'); }
@@ -328,6 +383,7 @@ export const MeshWorkspace = {
       if (k === 'e') { stop(); return this.extrudeMove(); }
       if (k === 'd' && e.shiftKey) { stop(); this.meshOp('duplicar'); return this.startModal('G'); }
       if (k === 'b') { stop(); return this.setMeshTool(M.tool === 'caja' ? 'tocar' : 'caja'); }
+      if (k === 'k') { stop(); return this.setMeshTool(M.tool === 'cuchillo' ? 'tocar' : 'cuchillo'); }
       if (k === '1') { stop(); return this.setMeshMode('vertice'); }
       if (k === '2') { stop(); return this.setMeshMode('arista'); }
       if (k === '3') { stop(); return this.setMeshMode('cara'); }

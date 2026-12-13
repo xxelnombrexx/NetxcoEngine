@@ -17,7 +17,7 @@ export class WorldEditor {
     this.app = app; this.active = false; this.tab = 'esculpir'; this.nav = false;
     this.S = { tool: 'subir', radius: 6, strength: 0.5, falloff: 'suave', levelH: 10, terraceH: 3, flatH: 0 };
     this.P = { tool: 'material', mat: 'adoquin', color: '#c94f4f', radius: 3, opacity: 0.7, hardness: 0.4, scale: 1 };
-    this.M = { mode: 'cara', add: false, sel: new Set(), dist: 0.5, tool: 'tocar', cuts: 1 };
+    this.M = { mode: 'cara', add: false, sel: new Set(), dist: 0.5, tool: 'tocar', cuts: 1, bevel: 0.1 };
     this.A = { kind: 'pared', params: {}, drawing: false, pts: [], alto: 2.8, grosor: 0.2, point: null };
     this.undo = []; this.stroke = null; this.pickHeight = false;
     const sc = app.engine.scene;
@@ -65,7 +65,7 @@ export class WorldEditor {
   applyNav() {
     const o = this.app.editor.orbit, brush = this.active && !this.nav && (this.tab === 'esculpir' || this.tab === 'pintar' || (this.tab === 'arq' && this.A.drawing));
     const V = this.app.view, baseT = V ? V.touches() : { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }, baseM = V ? V.mouse() : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
-    const meshTool = this.active && !this.nav && this.tab === 'malla' && ['caja', 'corte', 'bucle'].includes(this.M.tool);
+    const meshTool = this.active && !this.nav && this.tab === 'malla' && ['caja', 'corte', 'bucle', 'cuchillo'].includes(this.M.tool);
     o.touches = brush || meshTool ? { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN } : baseT;
     // con ratón (como en los programas de modelado): central gira, Mayús + central desplaza, izquierdo selecciona o pinta
     if (this.active && this.kbm) o.mouseButtons = { LEFT: null, MIDDLE: V?.mode2d ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE, RIGHT: null };
@@ -308,6 +308,7 @@ export class WorldEditor {
       case 'conectado': { if (!need(faces.length || verts.length, 'algo')) return; const fs = MD.linkedFaces(m, faces.length ? faces : m.f.map((f, i) => f.some(v => verts.includes(v)) ? i : -1).filter(i => i >= 0)); if (M.mode === 'cara') M.sel = new Set(fs); else { const vs = new Set(fs.flatMap(fi => m.f[fi])); M.sel = M.mode === 'vertice' ? vs : new Set(MD.edges(m).filter(([a, b]) => vs.has(a) && vs.has(b)).map(([a, b]) => a + '_' + b)); } break; }
       case 'suavizar': MD.smoothVerts(m, verts.length ? verts : [...Array(m.v.length / 3).keys()], 0.5, 1); break;
       case 'espejoX': case 'espejoY': case 'espejoZ': MD.mirror(m, { espejoX: 0, espejoY: 1, espejoZ: 2 }[op]); M.sel.clear(); break;
+      case 'biselar': { const ek = this.bevelEdgesFromSel(); if (!need(ek.length, 'aristas (o caras)')) return; const s = new THREE.Vector3(); g.getWorldScale(s); M.sel = new Set(MD.bevelEdges(m, ek, (M.bevel || 0.1) / (((Math.abs(s.x) + Math.abs(s.y) + Math.abs(s.z)) / 3) || 1))); M.mode = 'cara'; break; }
       case 'unirDist': { const n = MD.mergeByDistance(m, 0.01, verts.length ? verts : null); this.app.ui.toast(n ? `${n} vértice(s) unidos` : 'No había vértices duplicados'); M.sel.clear(); break; }
     }
     if (m.f.length === 0) { MD.addBox(m, -0.5, 0, -0.5, 0.5, 1, 0.5); this.app.ui.toast('La malla quedó vacía: se puso un cubo'); }
@@ -438,7 +439,8 @@ export class WorldEditor {
             btn('⬚ Caja (B)', () => this.setMeshTool('caja')), btn('⟲ Bucle (Alt+clic)', () => this.setMeshTool('bucle'))),
           h('b', { class: 'wsub' }, 'Modelar'),
           h('div', { class: 'wops' }, ...[['extruir', 'Extruir (E)'], ['inset', 'Inset (I)'], ['subdividir', 'Subdividir'], ['suavizar', 'Suavizar'], ['rellenar', 'Rellenar (F)'], ['unir', 'Unir (M)'], ['unirDist', 'Unir por distancia'], ['duplicar', 'Duplicar (Mayús+D)'], ['voltear', 'Voltear normales'], ['borrar', 'Borrar (X)']].map(([k, nm]) => btn(nm, () => this.meshOp(k), k === 'borrar' ? 'red' : '')),
-            btn('✂ Corte en bucle (Ctrl+R)', () => this.setMeshTool('corte'), 'blue')),
+            btn('✂ Corte en bucle (Ctrl+R)', () => this.setMeshTool('corte'), 'blue'), btn('◢ Biselar (Ctrl+B)', () => this.meshOp('biselar'), 'blue'), btn('🔪 Cuchillo (K)', () => this.setMeshTool('cuchillo'), 'blue')),
+          cell('Ancho del bisel', num(M.bevel || 0.1, (v) => { M.bevel = Math.max(0.005, v); }, 0.025), h('span', { class: 'val' }, 'm')),
           cell('Cortes en bucle', num(M.cuts || 1, (v) => { M.cuts = Math.max(1, Math.min(16, Math.round(v))); }, 1)),
           h('b', { class: 'wsub' }, 'Espejo (une la costura)'),
           h('div', { class: 'wops' }, btn('X', () => this.meshOp('espejoX')), btn('Y', () => this.meshOp('espejoY')), btn('Z', () => this.meshOp('espejoZ'))),

@@ -462,3 +462,122 @@ export function linkedFaces(m, faceIdx) {
   while (st.length) for (const v of m.f[st.pop()] || []) for (const g of vf.get(v) || []) if (!out.has(g)) { out.add(g); st.push(g); }
   return [...out];
 }
+
+// ======================================================================
+// v2.8 · bisel de aristas y cuchillo (corte por plano)
+// ======================================================================
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const len3 = (a) => Math.hypot(a[0], a[1], a[2]);
+/**
+ * Bisel (chaflán) de las aristas dadas, con un segmento: cada arista se reemplaza por una cara
+ * nueva de ancho ~2w y las esquinas donde se juntan varias aristas biseladas se tapan.
+ * Devuelve los índices de las caras nuevas del bisel.
+ */
+export function bevelEdges(m, edgeKeys, w = 0.1) {
+  const sel = new Set(edgeKeys.map(k => { const [a, b] = String(k).split('_').map(Number); return ekey(a, b); }));
+  if (!sel.size) return [];
+  const isB = (a, b) => sel.has(ekey(a, b));
+  const bverts = new Set([...sel].flatMap(k => k.split('_').map(Number)));
+  const slides = new Map(), cps = new Map();
+  const slide = (v, x, create = true) => {   // punto sobre la arista v→x, a distancia w de v (compartido entre caras)
+    const key = v + '>' + x;
+    if (!slides.has(key) && create) { const P = V(m, v), d = sub3(V(m, x), P), L = len3(d) || 1, t = Math.min(w, L * 0.45) / L; slides.set(key, addV(m, P[0] + d[0] * t, P[1] + d[1] * t, P[2] + d[2] * t)); }
+    return slides.get(key);
+  };
+  const corner = (fi, v) => cps.get(fi + ':' + v);
+  // 1ª pasada: esquinas tocadas por una arista biselada
+  const plan = m.f.map(() => null);
+  m.f.forEach((f, fi) => {
+    const out = [];
+    for (let i = 0; i < f.length; i++) {
+      const p = f[(i - 1 + f.length) % f.length], v = f[i], n = f[(i + 1) % f.length];
+      if (!bverts.has(v)) { out.push([v]); continue; }
+      const bp = isB(p, v), bn = isB(v, n);
+      if (bp && bn) {
+        const P = V(m, v), dp = sub3(V(m, p), P), dn = sub3(V(m, n), P), lp = len3(dp) || 1, ln = len3(dn) || 1;
+        const kp = Math.min(w, lp * 0.45) / lp, kn = Math.min(w, ln * 0.45) / ln;
+        const id = addV(m, P[0] + dp[0] * kp + dn[0] * kn, P[1] + dp[1] * kp + dn[1] * kn, P[2] + dp[2] * kp + dn[2] * kn);
+        cps.set(fi + ':' + v, id); out.push([id]);
+      } else if (bn) { const id = slide(v, p); cps.set(fi + ':' + v, id); out.push([id]); }
+      else if (bp) { const id = slide(v, n); cps.set(fi + ':' + v, id); out.push([id]); }
+      else out.push(null);   // se resuelve en la 2ª pasada
+    }
+    plan[fi] = out;
+  });
+  // 2ª pasada: esquinas de vértices biselados sin arista biselada en esta cara
+  m.f.forEach((f, fi) => {
+    plan[fi] = plan[fi].map((pts, i) => {
+      if (pts) return pts;
+      const p = f[(i - 1 + f.length) % f.length], v = f[i], n = f[(i + 1) % f.length];
+      const a = slide(v, p, false), b = slide(v, n, false), r = [a, b].filter(x => x !== undefined);
+      return r.length ? r : [v];
+    });
+  });
+  const oldF = m.f;
+  const newF = plan.map(pl => pl.flat());
+  const bevelFaces = [];
+  // caras del bisel (una por arista)
+  for (const k of sel) {
+    const [a, b] = k.split('_').map(Number);
+    const fs = []; oldF.forEach((f, fi) => { for (let i = 0; i < f.length; i++) { if (f[i] === a && f[(i + 1) % f.length] === b) fs.push([fi, a, b]); else if (f[i] === b && f[(i + 1) % f.length] === a) fs.push([fi, b, a]); } });
+    if (fs.length !== 2) continue;
+    const [[f1, a1, b1], [f2]] = fs;   // f1 recorre a1→b1; f2 recorre b1→a1
+    const q = [corner(f1, b1), corner(f1, a1), corner(f2, a1), corner(f2, b1)];
+    if (q.every(x => x !== undefined) && new Set(q).size >= 3) { bevelFaces.push(newF.length); newF.push([...new Set(q)]); }
+  }
+  // tapas en vértices con 2 o más aristas biseladas
+  for (const v of bverts) {
+    const nb = [...sel].filter(k => k.split('_').map(Number).includes(v)).length;
+    if (nb < 2) continue;
+    const around = oldF.map((f, fi) => [f, fi]).filter(([f]) => f.includes(v));
+    if (!around.length) continue;
+    // ordenar las caras alrededor de v: la siguiente comparte la arista (v, siguiente de v)
+    const order = [around[0]], used = new Set([around[0][1]]);
+    while (order.length < around.length) {
+      const [f] = order[order.length - 1], i = f.indexOf(v), n = f[(i + 1) % f.length];
+      const nx = around.find(([g, gi]) => !used.has(gi) && g[(g.indexOf(v) - 1 + g.length) % g.length] === n);
+      if (!nx) break; order.push(nx); used.add(nx[1]);
+    }
+    const pts = [];
+    for (const [f, fi] of order) { const i = f.indexOf(v); for (const id of plan[fi][i]) if (pts[pts.length - 1] !== id && id !== v) pts.push(id); }
+    if (pts.length > 1 && pts[0] === pts[pts.length - 1]) pts.pop();
+    const uniq = [...new Set(pts)];
+    if (uniq.length >= 3) { bevelFaces.push(newF.length); newF.push(uniq.reverse()); }
+  }
+  m.f = newF;
+  const map = compact(m);
+  return bevelFaces;
+}
+
+/**
+ * Cuchillo: corta las caras (todas o las dadas) con un plano (punto p, normal n), en coordenadas locales.
+ * Devuelve las aristas nuevas ("i_j") que forman el corte.
+ */
+export function bisect(m, p, n, faceIdx = null) {
+  const L = Math.hypot(n[0], n[1], n[2]) || 1, N = [n[0] / L, n[1] / L, n[2] / L], eps = 1e-6;
+  const dist = (i) => (m.v[i * 3] - p[0]) * N[0] + (m.v[i * 3 + 1] - p[1]) * N[1] + (m.v[i * 3 + 2] - p[2]) * N[2];
+  const only = faceIdx ? new Set(faceIdx) : null, cut = new Map(), newEdges = [];
+  const cutPoint = (a, b) => {
+    const k = ekey(a, b); if (cut.has(k)) return cut.get(k);
+    const da = dist(a), db = dist(b), t = da / (da - db), A = V(m, a), B = V(m, b);
+    const id = addV(m, A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t);
+    cut.set(k, id); return id;
+  };
+  const out = [];
+  // primero se cortan las aristas de las caras elegidas; las caras vecinas reciben el punto para no abrir agujeros
+  const crossing = new Set();
+  m.f.forEach((f, fi) => { if (only && !only.has(fi)) return; for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length], da = dist(a), db = dist(b); if ((da > eps && db < -eps) || (da < -eps && db > eps)) crossing.add(ekey(a, b)); } });
+  m.f.forEach((f, fi) => {
+    const ring = [];
+    for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length]; ring.push(a); if (crossing.has(ekey(a, b))) ring.push(cutPoint(a, b)); }
+    if (only && !only.has(fi)) { out.push(ring); return; }
+    // vértices sobre el plano (originales o nuevos) separan la cara en dos
+    const on = ring.map(v => Math.abs(dist(v)) <= 1e-5);
+    const idx = ring.map((_, i) => i).filter(i => on[i]);
+    if (idx.length !== 2 || Math.abs(idx[0] - idx[1]) === 1 || (idx[0] === 0 && idx[1] === ring.length - 1)) { out.push(ring); return; }
+    const [i0, i1] = idx, A = ring.slice(i0, i1 + 1), B = [...ring.slice(i1), ...ring.slice(0, i0 + 1)];
+    out.push(A, B); newEdges.push(ekey(ring[i0], ring[i1]));
+  });
+  m.f = out;
+  return newEdges;
+}
