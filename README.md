@@ -6,7 +6,7 @@
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 2.8**
+**Versión actual: 2.9**
 
 ---
 
@@ -50,6 +50,7 @@
 - **Teclado y ratón:** se detectan solos. Botón central = girar la vista; Mayús + central = desplazar; rueda = zoom; izquierdo = seleccionar o pintar. Abajo aparece una barra con los atajos del modo.
   - Malla: G/R/S mover, rotar y escalar siguiendo el ratón (X/Y/Z fija el eje y se puede escribir el valor), E extruir y deslizar, I inset, Ctrl+R corte en bucle (la rueda cambia la cantidad), Ctrl+B biselar (el ancho sigue al ratón o se escribe), K cuchillo (traza una línea y corta), Alt+clic bucle, B o arrastrar = caja, A/Alt+A todo/nada, Ctrl+I invertir, L conectado, X borrar, F rellenar, M unir, Mayús+D duplicar, 1/2/3 vértice/arista/cara.
   - Esculpir y pintar: F radio, Mayús+F fuerza, [ ] radio, 1-8 pincel, Ctrl invierte (subir/bajar), Mayús suaviza mientras se mantiene.
+- **Modificadores (🔧 en el Inspector de una malla):** Espejo (eje X/Y/Z: modelas una mitad y la otra se actualiza sola), Subdivisión suave (1–3 niveles) y Grosor. Se apilan, se ordenan con ↑↓, se apagan sin borrarlos y "Aplicar" los vuelve permanentes. El juego y las colisiones usan la forma final.
 - **Selección múltiple en el celular:** botones de caja, bucle y "sumar"; además corte en bucle, bisel, cuchillo, suavizar, espejo X/Y/Z y unir por distancia.
 - **Figuras:** cubo, plano, cilindro, esfera, cono, pirámide, prisma, cápsula, toroide, icosaedro, rampa, escalera y arco.
 - **Malla editable:**
@@ -152,6 +153,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 
 | Versión | Cambios |
 |---|---|
+| **2.9** | Modificadores no destructivos en las mallas: espejo, subdivisión suave y grosor. |
 | **2.8** | Bisel de aristas (con tapas en las esquinas) y cuchillo (corte por la línea que trazas), con ratón y con el dedo. |
 | **2.7** | Editor de malla a pantalla completa, soporte de teclado y ratón con barra de atajos, selección con caja y por bucle, corte en bucle, G/R/S con ejes y valores, suavizar, espejo y unir por distancia. |
 | **2.6** | Guías con medidas en el Lienzo UI y el HUD; orientador de vistas arrastrable y escondible deslizándolo. |

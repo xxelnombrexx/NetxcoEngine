@@ -833,3 +833,9 @@ body.mesh-full.kbm #wshelf{bottom:30px}
 /* v2.8: cuchillo */
 #wknife{position:fixed;z-index:30;height:0;border-top:2px dashed #ff3b3b;transform-origin:0 0;pointer-events:none;box-shadow:0 0 0 1px rgba(255,255,255,.5)}
 #wknife.hidden{display:none}
+
+/* v2.9: modificadores */
+.wmod{border:1px solid #999;border-radius:4px;margin:4px 6px;padding:3px 4px;background:#fff}
+.wmod.off{opacity:.55}
+.wmod-h{display:flex;align-items:center;gap:4px;font-size:12px}
+.wmod-b{margin-left:auto;display:flex;gap:2px}

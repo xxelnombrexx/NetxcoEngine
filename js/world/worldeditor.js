@@ -257,7 +257,7 @@ export class WorldEditor {
       }
     } else {
       this.setRay(x, y);
-      const mesh = g.children.find(o => o.userData.editMesh), hit = mesh && this.ray.intersectObject(mesh, false)[0];
+      const mesh = g.children.find(o => o.userData.pickMesh) || g.children.find(o => o.userData.editMesh), hit = mesh && this.ray.intersectObject(mesh, false)[0];
       if (hit) pick = mesh.geometry.userData.triFace?.[hit.faceIndex] ?? null;
     }
     if (pick === null) { if (!M.sel.size) return false; if (!M.add) { M.sel.clear(); this.refreshMesh(); this.app.ui.renderInspector(); } return true; }
@@ -284,7 +284,13 @@ export class WorldEditor {
   endVertDrag() { if (!this._drag) return; this._drag = null; this.commitMesh(); }
   rebuildMeshVisual(g, overlay = true) {
     const d = g.userData.entity, mesh = g.children.find(o => o.userData.editMesh); if (!mesh) return;
-    const old = mesh.geometry; mesh.geometry = MD.meshGeometry(d.mesh, d.tile || 1); old.dispose();
+    const old = mesh.geometry; mesh.geometry = MD.meshGeometry(MD.evaluate(d), d.tile || 1); old.dispose();
+    // malla base invisible para tocar caras cuando hay modificadores
+    let pick = g.children.find(o => o.userData.pickMesh);
+    const mods = d.modifiers?.some(x => x.on !== false);
+    if (mods && !pick) { pick = new THREE.Mesh(MD.meshGeometry(d.mesh, 1), new THREE.MeshBasicMaterial({ visible: false })); pick.userData.pickMesh = true; pick.userData.editorOnly = true; g.add(pick); }
+    else if (pick && !mods) { g.remove(pick); pick.geometry.dispose(); pick.material.dispose(); pick = null; }
+    else if (pick) { pick.geometry.dispose(); pick.geometry = MD.meshGeometry(d.mesh, 1); }
     if (overlay) this.refreshMesh(); else { this.clearOverlay(); const E = MD.edges(d.mesh), ep = []; for (const [a, b] of E) ep.push(...MD.V(d.mesh, a), ...MD.V(d.mesh, b)); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xff9a1a, depthTest: false })); l.renderOrder = 997; this.overlay.add(l); this.syncOverlayMatrix(); }
   }
   commitMesh() { const g = this.meshG; if (!g) return; this.rebuildMeshVisual(g, true); this.app.changed(); this.app.ui.renderInspector(); }
@@ -333,6 +339,32 @@ export class WorldEditor {
     await app.addEntity(nd, { select: true });
     this.setTab('malla');
     app.ui.toast(`Convertido: ${out.v.length / 3} vértices · ${out.f.length} caras`);
+  }
+
+  // ---------------- modificadores ----------------
+  modifiersGroup(g) {
+    const d = g.userData.entity, list = d.modifiers || (d.modifiers = []);
+    const redo = () => { this.rebuildMeshVisual(g, this.active && this.tab === 'malla'); this.app.changed(); this.app.ui.renderInspector(); };
+    const AXES = [{ value: 0, label: 'X' }, { value: 1, label: 'Y' }, { value: 2, label: 'Z' }];
+    const rows = list.map((md, i) => {
+      const def = MD.MODIFIERS[md.type]; if (!def) return null;
+      const params = md.type === 'espejo' ? cell('Eje', select(AXES, md.eje | 0, (v) => { md.eje = +v; redo(); }))
+        : md.type === 'subdividir' ? cell('Niveles', select([1, 2, 3].map(n => ({ value: n, label: String(n) })), md.niveles || 1, (v) => { md.niveles = +v; redo(); }))
+        : cell('Grosor', num(md.grosor ?? 0.1, (v) => { md.grosor = v; redo(); }, 0.02), h('span', { class: 'val' }, 'm'));
+      return h('div', { class: 'wmod' + (md.on === false ? ' off' : '') },
+        h('div', { class: 'wmod-h' }, chk(md.on !== false, (v) => { md.on = v; redo(); }), h('b', {}, `${def.icon} ${def.name}`),
+          h('span', { class: 'wmod-b' },
+            btn('↑', () => { if (i > 0) { [list[i - 1], list[i]] = [list[i], list[i - 1]]; redo(); } }, 'mini'),
+            btn('↓', () => { if (i < list.length - 1) { [list[i + 1], list[i]] = [list[i], list[i + 1]]; redo(); } }, 'mini'),
+            btn('Aplicar', () => { MD.applyModifiers(d, i); this.M.sel.clear(); redo(); this.app.ui.toast(`${def.name} aplicado a la malla`); }, 'mini'),
+            btn('✕', () => { list.splice(i, 1); redo(); }, 'mini red'))),
+        params);
+    });
+    const fin = MD.evaluate(d);
+    return group('🔧 Modificadores',
+      ...rows,
+      cell('Agregar', select([{ value: '', label: '＋ Elegir…' }, ...Object.entries(MD.MODIFIERS).map(([k, m]) => ({ value: k, label: `${m.icon} ${m.name}` }))], '', (v) => { if (!v) return; list.push(MD.newModifier(v)); redo(); })),
+      h('div', { class: 'gf' }, list.length ? `Resultado: ${fin.v.length / 3} vértices · ${fin.f.length} caras. Editas la malla base (las líneas negras); el resultado se actualiza solo. "Aplicar" lo vuelve permanente.` : 'Los modificadores cambian la forma sin tocar la malla base: Espejo copia la mitad al otro lado, Subdivisión suave redondea y Grosor da volumen a superficies planas.'));
   }
 
   // ---------------- arquitectura ----------------
@@ -446,6 +478,7 @@ export class WorldEditor {
           h('div', { class: 'wops' }, btn('X', () => this.meshOp('espejoX')), btn('Y', () => this.meshOp('espejoY')), btn('Z', () => this.meshOp('espejoZ'))),
           cell('Distancia al extruir', num(M.dist, (v) => { M.dist = v; }, 0.1), h('span', { class: 'val' }, 'm')),
           h('div', { class: 'gf' }, this.kbm ? 'Con teclado: G/R/S mueven, rotan y escalan siguiendo el ratón; X/Y/Z fija el eje y puedes escribir el valor. E extruye y desliza. Tab sale.' : 'Con teclado y ratón conectados aparecen los atajos abajo (G, R, S, E, Ctrl+R…).')));
+        body.append(this.modifiersGroup(g));
       }
     }
     if (this.tab === 'arq') {

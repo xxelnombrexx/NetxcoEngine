@@ -16,7 +16,7 @@ import { audio, AUDIO_DEFAULTS } from '../core/audio.js';
 const RADIUS = 0.35, HEIGHT = 1.7, EYE = 1.58, STEP = 0.45;
 const GRAVITY = 22, JUMP_V = 6.8, USE_DIST = 2.6, BASE_FOV = 75;
 import { FixedCams } from './fixedcam.js';
-import { meshColliders } from '../world/meshdata.js';
+import { meshColliders, evaluate as evalMesh } from '../world/meshdata.js';
 import { MultiCollision } from '../world/surface.js';
 import { UICanvas } from '../ui/canvas.js';
 import { CityLife } from './citylife.js';
@@ -104,7 +104,7 @@ export class PlayMode {
       const isBody = d.physics && !NON_COLLIDING.includes(d.type);
       if (isBody) bodies.push(g);
       else if (d.type === 'malla' && d.solid !== false && d.mesh) {   // malla editable: cajas por cara
-        for (const b of meshColliders(g, d.mesh)) { this.colliders.push(b); this.boxOwner.set(b, g); }
+        for (const b of meshColliders(g, evalMesh(d))) { this.colliders.push(b); this.boxOwner.set(b, g); }
       }
       else if (d.solid && !NON_COLLIDING.includes(d.type)) {
         const parts = [];

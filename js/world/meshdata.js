@@ -581,3 +581,82 @@ export function bisect(m, p, n, faceIdx = null) {
   m.f = out;
   return newEdges;
 }
+
+// ======================================================================
+// v2.9 · modificadores (no destructivos): se aplican al dibujar; la malla base no cambia
+// ======================================================================
+export const MODIFIERS = {
+  espejo: { name: 'Espejo', icon: '⇋', params: { eje: 0 } },
+  subdividir: { name: 'Subdivisión suave', icon: '◍', params: { niveles: 1 } },
+  grosor: { name: 'Grosor', icon: '▤', params: { grosor: 0.1 } },
+};
+export function newModifier(type) { return { type, on: true, ...structuredClone(MODIFIERS[type].params) }; }
+/** malla final: la base con los modificadores activos en orden */
+export function evaluate(d) {
+  const base = d.mesh || MESH_DEFAULT, mods = (d.modifiers || []).filter(x => x.on !== false);
+  if (!mods.length) return base;
+  let m = { v: base.v.slice(), f: base.f.map(f => f.slice()) };
+  for (const md of mods) {
+    if (md.type === 'espejo') mirror(m, md.eje | 0);
+    else if (md.type === 'subdividir') for (let i = 0; i < Math.min(3, Math.max(1, md.niveles | 0)); i++) m = catmullClark(m);
+    else if (md.type === 'grosor') solidify(m, md.grosor ?? 0.1);
+  }
+  return m;
+}
+/** aplica (hornea) los modificadores hasta el índice dado en la malla base */
+export function applyModifiers(d, upTo = Infinity) {
+  const keep = (d.modifiers || []).slice(upTo + 1), use = (d.modifiers || []).slice(0, upTo + 1);
+  d.mesh = evaluate({ mesh: d.mesh, modifiers: use }); d.modifiers = keep;
+  if (d.mesh === undefined) d.mesh = structuredClone(MESH_DEFAULT);
+}
+/** subdivisión Catmull-Clark (bordes abiertos con la regla de borde) */
+export function catmullClark(m) {
+  const nv = m.v.length / 3, out = { v: [], f: [] };
+  const fp = m.f.map(f => faceCenter(m, f));
+  const eFaces = new Map();
+  m.f.forEach((f, fi) => { for (let i = 0; i < f.length; i++) { const k = ekey(f[i], f[(i + 1) % f.length]); (eFaces.get(k) || eFaces.set(k, []).get(k)).push(fi); } });
+  // puntos de arista
+  const ep = new Map();
+  for (const [k, fs] of eFaces) {
+    const [a, b] = k.split('_').map(Number), A = V(m, a), B = V(m, b);
+    ep.set(k, fs.length === 2 ? [0, 1, 2].map(c => (A[c] + B[c] + fp[fs[0]][c] + fp[fs[1]][c]) / 4) : [0, 1, 2].map(c => (A[c] + B[c]) / 2));
+  }
+  // vértices nuevos
+  const vFaces = Array.from({ length: nv }, () => []), vEdges = Array.from({ length: nv }, () => []);
+  m.f.forEach((f, fi) => f.forEach(v => vFaces[v].push(fi)));
+  for (const k of eFaces.keys()) { const [a, b] = k.split('_').map(Number); vEdges[a].push(k); vEdges[b].push(k); }
+  const vp = [];
+  for (let i = 0; i < nv; i++) {
+    const P = V(m, i), bnd = vEdges[i].filter(k => eFaces.get(k).length === 1);
+    if (!vFaces[i].length) { vp.push(P); continue; }
+    if (bnd.length >= 2) {   // borde: 3/4 del punto + 1/8 de cada vecino de borde
+      const nb = bnd.slice(0, 2).map(k => { const [a, b] = k.split('_').map(Number); return V(m, a === i ? b : a); });
+      vp.push([0, 1, 2].map(c => P[c] * 0.75 + (nb[0][c] + nb[1][c]) * 0.125)); continue;
+    }
+    const n = vFaces[i].length, F = [0, 1, 2].map(c => vFaces[i].reduce((s, fi) => s + fp[fi][c], 0) / n);
+    const R = [0, 1, 2].map(c => vEdges[i].reduce((s, k) => { const [a, b] = k.split('_').map(Number); return s + (m.v[a * 3 + c] + m.v[b * 3 + c]) / 2; }, 0) / vEdges[i].length);
+    const ne = vEdges[i].length;
+    vp.push([0, 1, 2].map(c => (F[c] + 2 * R[c] + (ne - 3) * P[c]) / ne));
+  }
+  for (const p of vp) out.v.push(...p);
+  const eIdx = new Map(); for (const [k, p] of ep) { eIdx.set(k, out.v.length / 3); out.v.push(...p); }
+  const fIdx = fp.map(p => { const i = out.v.length / 3; out.v.push(...p); return i; });
+  m.f.forEach((f, fi) => {
+    for (let i = 0; i < f.length; i++) {
+      const prev = f[(i - 1 + f.length) % f.length], cur = f[i], next = f[(i + 1) % f.length];
+      out.f.push([cur, eIdx.get(ekey(cur, next)), fIdx[fi], eIdx.get(ekey(prev, cur))]);
+    }
+  });
+  return out;
+}
+/** grosor: cara interior invertida desplazada por la normal y bordes cerrados */
+export function solidify(m, t = 0.1) {
+  const nv = m.v.length / 3, nrm = new Float64Array(nv * 3);
+  for (const f of m.f) { const n = faceNormal(m, f); for (const v of f) { nrm[v * 3] += n[0]; nrm[v * 3 + 1] += n[1]; nrm[v * 3 + 2] += n[2]; } }
+  for (let i = 0; i < nv; i++) { const l = Math.hypot(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1; m.v.push(m.v[i * 3] - nrm[i * 3] / l * t, m.v[i * 3 + 1] - nrm[i * 3 + 1] / l * t, m.v[i * 3 + 2] - nrm[i * 3 + 2] / l * t); }
+  const cnt = new Map(), dir = new Map();
+  for (const f of m.f) for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length], k = ekey(a, b); cnt.set(k, (cnt.get(k) || 0) + 1); dir.set(k, [a, b]); }
+  const nf = m.f.length;
+  for (let fi = 0; fi < nf; fi++) m.f.push(m.f[fi].map(v => v + nv).reverse());
+  for (const [k, c] of cnt) if (c === 1) { const [a, b] = dir.get(k); m.f.push([b, a, a + nv, b + nv]); }
+}

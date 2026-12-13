@@ -13,7 +13,7 @@ import { MapStreamer, STREAM_DEFAULTS } from '../map/stream.js';
 import { QUAD_PRESETS, quadTexture } from './quads.js';
 import { tileGet } from '../map/tilecache.js';
 import { buildTerrain, TERRAIN_DEFAULTS } from '../world/surface.js';
-import { meshGeometry, MESH_DEFAULT } from '../world/meshdata.js';
+import { meshGeometry, MESH_DEFAULT, evaluate } from '../world/meshdata.js';
 import { CITY_CFG } from '../map/city.js';
 
 // paquetes de mapa (JSON en la biblioteca de assets), leídos una sola vez
@@ -387,9 +387,13 @@ export async function buildVisual(g, d) {
     case 'malla': {
       const m = await meshMaterial({ ...d, uvMundo: false, tile: 1 });
       if (m.map) { m.map.repeat.set(1, 1); }
-      const geo = meshGeometry(d.mesh || MESH_DEFAULT, d.tile || 1);
+      const geo = meshGeometry(evaluate(d), d.tile || 1);   // con los modificadores aplicados
       const mesh = new THREE.Mesh(geo, m); mesh.userData.editMesh = true;
       g.add(mesh);
+      if (d.modifiers?.some(x => x.on !== false)) {   // la malla base (invisible) sirve para tocar caras al editar
+        const pick = new THREE.Mesh(meshGeometry(d.mesh || MESH_DEFAULT, 1), new THREE.MeshBasicMaterial({ visible: false }));
+        pick.userData.pickMesh = true; pick.userData.editorOnly = true; g.add(pick);
+      }
       break;
     }
     case 'quad': {

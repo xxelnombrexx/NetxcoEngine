@@ -707,6 +707,7 @@ export class UI {
       h('div', { class: 'gf' }, `${(d.mesh?.v.length || 0) / 3} vértices · ${d.mesh?.f.length || 0} caras. Las texturas se proyectan por cara (1 repetición cada 2 m).`),
       bar(btn('◇ Editar vértices y caras', () => this.app.worldEd.open('malla'), 'blue')));
     if (ap.length) body.append(group(d.type === 'luz' ? '☼ Luz' : d.type === 'malla' ? '◇ Malla editable' : '◧ Renderer', ...ap));
+    if (d.type === 'malla') body.append(this.app.worldEd.modifiersGroup(g));
     if (d.type === 'terreno') {
       const T = d.terrain || (d.terrain = { size: 128, res: 1, mat: 'pasto' }), surf = g.userData.city?.surface;
       body.append(group('⛰ Terreno',
