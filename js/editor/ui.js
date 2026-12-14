@@ -228,9 +228,9 @@ export class UI {
       class: 'mi' + (it.disabled ? ' off' : ''),
       onclick: () => { if (it.disabled) return; this.closeMenu(); it.fn(); },
     }, h('span', { class: 'ck' }, it.check ? '✓' : ''), h('span', { class: 'ml' }, it.label), h('span', { class: 'mk' }, it.key || ''))));
-    const r = anchor.getBoundingClientRect();
-    this.drop.style.left = Math.min(r.left, innerWidth - 240) + 'px';
-    this.drop.style.top = r.bottom + 'px';
+    const r = anchor.getBoundingClientRect(), z = parseFloat(document.documentElement.style.zoom) || 1;
+    this.drop.style.left = Math.min(r.left / z, innerWidth / z - 240) + 'px';
+    this.drop.style.top = r.bottom / z + 'px';
     this.drop.classList.remove('hidden');
   }
   closeMenu() { this.drop.classList.add('hidden'); this._menuAnchor?.classList.remove('on'); this._menuName = null; }

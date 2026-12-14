@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.1",
+ "version": "3.2",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -14,6 +14,8 @@
   "js/editor/browser.js",
   "js/editor/components.js",
   "js/editor/docks.js",
+  "js/editor/workspaces.js",
+  "js/editor/prefs.js",
   "js/editor/dom.js",
   "js/editor/editor.js",
   "js/editor/exporter.js",

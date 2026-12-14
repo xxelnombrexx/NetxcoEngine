@@ -60,7 +60,7 @@ export class Engine {
     const h = this.container.clientHeight || window.innerHeight;
     // Modo retro: resolución interna ~360 px en el lado largo (estilo FPS de los 90)
     const Q = QUALITY[this.quality] || QUALITY.media;
-    const pr = this.retro ? Math.max(0.2, Q.retroPx / Math.max(w, h)) : Math.min(window.devicePixelRatio || 1, Q.maxPr);
+    const pr = this.retro ? Math.max(0.2, Q.retroPx / Math.max(w, h)) : Math.min(window.devicePixelRatio || 1, Q.maxPr) * (document.body.classList.contains('editing') ? (window.nxPrefs?.res ?? 100) / 100 : 1);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, true);
     this.camera.aspect = w / h;

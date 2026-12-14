@@ -2,6 +2,7 @@
 // En pantallas anchas (celular horizontal) empujan el visor 3D; en vertical se abren como cajones.
 import { TYPES, defaultData } from '../core/gameobject.js';
 import { h } from './dom.js';
+import { uiZoom } from './prefs.js';
 
 const LAYOUT_KEY = 'nextco_layout';
 const PRIMS = ['cubo', 'plano', 'cilindro', 'esfera', 'cono', 'piramide', 'prisma', 'capsula', 'toroide', 'icosaedro', 'rampa', 'escalera', 'arco'];
@@ -48,6 +49,7 @@ export const DockUI = {
     };
     this.bindHierarchy();
     this.bindGrips();
+    this.bindDockDrag();
     let rt = 0;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => this.layout(), 120); });
     this.layout();
@@ -64,33 +66,122 @@ export const DockUI = {
   },
   resetLayout() {
     const W = innerWidth;
-    Object.assign(this.L, { l: clamp(Math.round(W * 0.2), 150, 240), r: clamp(Math.round(W * 0.29), 220, 320), lOpen: true, rOpen: true });
+    Object.assign(this.L, { l: clamp(Math.round(W * 0.2), 150, 240), r: clamp(Math.round(W * 0.29), 220, 320), lOpen: true, rOpen: true, pos: { left: 'left', right: 'right' }, tab: {} });
     this.saveLayout(); this.layout(); this.toast('Diseño restablecido');
   },
   layout() {
-    const drawer = this.isDrawer, root = document.documentElement.style;
-    const maxW = Math.max(160, innerWidth * 0.42);
-    this.L.l = clamp(this.L.l, 140, maxW); this.L.r = clamp(this.L.r, 190, maxW);
-    const lo = this.dockOpen('left'), ro = this.dockOpen('right');
+    const drawer = this.isDrawer, root = document.documentElement.style, L = this.L;
+    L.pos = L.pos || { left: 'left', right: 'right' }; L.tab = L.tab || {}; L.float = L.float || {};
+    const maxW = Math.max(160, innerWidth / uiZoom() * 0.42);
+    L.l = clamp(L.l, 140, maxW); L.r = clamp(L.r, 190, maxW);
+    const open = { left: this.dockOpen('left'), right: this.dockOpen('right') };
+    const els = { left: this.dockL, right: this.dockR };
+    // dónde está cada panel (en vertical los flotantes vuelven a su lado: son cajones)
+    const place = (id) => { const p = L.pos[id] || id; return drawer && p === 'float' ? id : p; };
+    const bySide = { left: [], right: [] };
+    for (const id of ['left', 'right']) if (place(id) !== 'float' && open[id]) bySide[place(id)].push(id);
     document.body.classList.toggle('dock-drawer', drawer);
-    this.dockL.classList.toggle('open', lo); this.dockR.classList.toggle('open', ro);
-    root.setProperty('--dl', this.L.l + 'px'); root.setProperty('--dr', this.L.r + 'px');
-    root.setProperty('--dlw', !drawer && lo ? this.L.l + 'px' : '0px');
-    root.setProperty('--drw', !drawer && ro ? this.L.r + 'px' : '0px');
+    for (const id of ['left', 'right']) {
+      const el = els[id], p = place(id), other = id === 'left' ? 'right' : 'left';
+      el.classList.toggle('open', open[id]);
+      for (const c of ['left', 'right', 'float']) el.classList.toggle('at-' + c, p === c);
+      const tabbed = p !== 'float' && bySide[p].length > 1;
+      const active = tabbed ? (bySide[p].includes(L.tab[p]) ? L.tab[p] : bySide[p][0]) : id;
+      el.classList.toggle('tab-hidden', tabbed && active !== id);
+      const ot = el.querySelector('.dt-other');
+      if (ot) { ot.classList.toggle('hidden', !tabbed); ot.textContent = id === 'left' ? 'ⓘ Inspector' : '☰ Jerarquía'; ot.onclick = () => { L.tab[p] = other; this.saveLayout(); this.layout(); if (other === 'right') this.renderInspector(true); else this.renderHierarchy(); }; }
+      const grip = el.querySelector('.dock-grip'); if (grip) grip.dataset.side = p;
+      if (p === 'float') {
+        const f = L.float[id] || (L.float[id] = { x: 80, y: 90, w: 260, h: 340 });
+        const W = innerWidth / uiZoom(), H = innerHeight / uiZoom();
+        const bot = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--wsb')) || 0;
+        f.w = clamp(f.w, 180, W - 20); f.x = clamp(f.x, 0, W - 60); f.y = clamp(f.y, 0, H - bot - 150); f.h = clamp(f.h, 140, H - bot - f.y - 6);
+        Object.assign(el.style, { left: f.x + 'px', top: f.y + 'px', width: f.w + 'px', height: f.h + 'px' });
+      } else el.style.left = el.style.top = el.style.width = el.style.height = '';
+    }
+    root.setProperty('--dl', L.l + 'px'); root.setProperty('--dr', L.r + 'px');
+    root.setProperty('--dlw', !drawer && bySide.left.length ? L.l + 'px' : '0px');
+    root.setProperty('--drw', !drawer && bySide.right.length ? L.r + 'px' : '0px');
     document.getElementById('dock-scrim').classList.toggle('on', drawer && !!this.drawer);
     document.querySelectorAll('#toolbar .tb-dock').forEach(b => b.classList.toggle('on', this.dockOpen(b.dataset.act === 'hierarchy' ? 'left' : 'right')));
-    if (lo && this._hierDirty) this.renderHierarchy();
-    if (ro && this._insDirty) this.renderInspector();
+    if (open.left && this._hierDirty) this.renderHierarchy();
+    if (open.right && this._insDirty) this.renderInspector();
+  },
+  /** mueve un panel ('left' = Jerarquía, 'right' = Inspector) a 'left' | 'right' | 'float' */
+  dockTo(id, where, rect) {
+    this.L.pos = this.L.pos || {}; this.L.pos[id] = where;
+    if (where === 'float' && rect) this.L.float = { ...(this.L.float || {}), [id]: rect };
+    if (where !== 'float') { this.L.tab = this.L.tab || {}; this.L.tab[where] = id; }
+    if (!this.isDrawer) { if (id === 'left') this.L.lOpen = true; else this.L.rOpen = true; }
+    this.saveLayout(); this.layout();
+    if (id === 'right') this.renderInspector(true); else this.renderHierarchy();
+  },
+  // arrastrar el título de un panel: flota, y al soltarlo en un borde se acopla (o como pestaña junto al otro)
+  bindDockDrag() {
+    const zones = h('div', { id: 'dock-zones', class: 'hidden' },
+      h('div', { class: 'dz dz-l' }, 'Acoplar a la izquierda'), h('div', { class: 'dz dz-r' }, 'Acoplar a la derecha'), h('div', { class: 'dz dz-c' }, 'Suelta aquí para dejarlo flotante'));
+    document.getElementById('editor-ui').append(zones);
+    for (const [id, el] of [['left', this.dockL], ['right', this.dockR]]) {
+      const title = el.querySelector('.dt-t'); title.classList.add('dt-drag'); title.title = 'Arrastra para mover el panel (bordes: acoplar; sobre el otro panel: pestañas)';
+      const ot = h('button', { class: 'dt-other hidden' }); title.after(ot);
+      const rz = h('div', { class: 'dock-resize', title: 'Cambiar tamaño' }); el.append(rz);
+      rz.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation(); try { rz.setPointerCapture(e.pointerId); } catch {}
+        const f = this.L.float[id], z = uiZoom(), x0 = e.clientX, y0 = e.clientY, w0 = f.w, h0 = f.h;
+        const mv = (ev) => { f.w = w0 + (ev.clientX - x0) / z; f.h = h0 + (ev.clientY - y0) / z; this.layout(); };
+        const up = () => { rz.removeEventListener('pointermove', mv); rz.removeEventListener('pointerup', up); this.saveLayout(); };
+        rz.addEventListener('pointermove', mv); rz.addEventListener('pointerup', up);
+      });
+      title.addEventListener('pointerdown', (e) => {
+        if (this.isDrawer || e.button > 0) return;
+        const z = uiZoom(), x0 = e.clientX, y0 = e.clientY, r0 = el.getBoundingClientRect();
+        let drag = false;
+        try { title.setPointerCapture(e.pointerId); } catch {}
+        const target = (ev) => {
+          const W = innerWidth, edge = 70;
+          if (ev.clientX < edge) return 'left';
+          if (ev.clientX > W - edge) return 'right';
+          const other = id === 'left' ? this.dockR : this.dockL, oid = id === 'left' ? 'right' : 'left';
+          const orr = other.getBoundingClientRect();
+          if (other.classList.contains('open') && !other.classList.contains('at-float') && ev.clientX >= orr.left && ev.clientX <= orr.right && ev.clientY >= orr.top && ev.clientY <= orr.bottom) return 'tab:' + (this.L.pos?.[oid] || oid);
+          return 'float';
+        };
+        const mv = (ev) => {
+          if (!drag && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
+          if (!drag) { drag = true; el.classList.add('dragging'); zones.classList.remove('hidden'); }
+          const fx = (r0.left + ev.clientX - x0) / z, fy = (r0.top + ev.clientY - y0) / z;
+          this.L.pos[id] = 'float'; this.L.float = this.L.float || {};
+          const prev = this.L.float[id] || {};
+          this.L.float[id] = { x: fx, y: fy, w: prev.w && el.classList.contains('at-float') ? prev.w : Math.min(280, r0.width / z), h: prev.h && el.classList.contains('at-float') ? prev.h : Math.min(380, r0.height / z) };
+          this.layout();
+          const t = target(ev);
+          zones.querySelector('.dz-l').classList.toggle('hot', t === 'left' || t === 'tab:left');
+          zones.querySelector('.dz-r').classList.toggle('hot', t === 'right' || t === 'tab:right');
+          zones.querySelector('.dz-c').classList.toggle('hot', t === 'float');
+        };
+        const up = (ev) => {
+          title.removeEventListener('pointermove', mv); title.removeEventListener('pointerup', up); title.removeEventListener('pointercancel', up);
+          if (!drag) return;
+          el.classList.remove('dragging'); zones.classList.add('hidden');
+          const t = target(ev);
+          if (t === 'float') { this.saveLayout(); this.toast('Panel flotante · arrástralo a un borde para acoplarlo'); }
+          else { const side = t.startsWith('tab:') ? t.slice(4) : t; this.dockTo(id, side); this.toast(t.startsWith('tab:') ? 'Panel acoplado como pestaña' : `Panel acoplado a la ${side === 'left' ? 'izquierda' : 'derecha'}`); }
+          this.app.ui.ws?.rememberLayout();
+        };
+        title.addEventListener('pointermove', mv); title.addEventListener('pointerup', up); title.addEventListener('pointercancel', up);
+      });
+    }
   },
   // arrastrar el borde interior para cambiar el ancho
   bindGrips() {
     document.querySelectorAll('.dock-grip').forEach(grip => {
-      const side = grip.dataset.side;
       grip.addEventListener('pointerdown', (e) => {
+        const side = grip.dataset.side; if (side === 'float') return;
         e.preventDefault(); try { grip.setPointerCapture(e.pointerId); } catch {}
         grip.classList.add('drag');
+        const z = uiZoom();
         const move = (ev) => {
-          if (side === 'left') this.L.l = ev.clientX; else this.L.r = innerWidth - ev.clientX;
+          if (side === 'left') this.L.l = ev.clientX / z; else this.L.r = (innerWidth - ev.clientX) / z;
           this.layout();
         };
         const up = () => { grip.classList.remove('drag'); grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); this.saveLayout(); };

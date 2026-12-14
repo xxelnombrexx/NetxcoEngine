@@ -1,5 +1,7 @@
 // NEXTCO ENGINE — "siguiente río": motor 3D hecho en el celular, para el celular. Punto de entrada.
 import { migrateStorage } from './core/migrate.js';   // primero: pasa los datos antiguos a los nombres de Nextco
+import { Workspaces } from './editor/workspaces.js';
+import { applyPrefs, frameGate } from './editor/prefs.js';
 import * as THREE from 'three';
 import { Engine } from './core/engine.js';
 import { assets } from './core/assets.js';
@@ -36,7 +38,7 @@ import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.1';
+export const VERSION = '3.2';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -92,6 +94,8 @@ class App {
     this.gestures = new Gestures(this);
     setFavicon();
     this.uiEd = new UIEditor(this);
+    frameGate(this.engine);
+    this.ui.ws = new Workspaces(this);
     this.hub = new ProjectHub(this);
     registerFonts().catch(() => {});
     assets.onChange(() => registerFonts().catch(() => {}));
@@ -493,6 +497,8 @@ class App {
     this.editor.orbit.target.copy(this._editorCam.target);
     this.editor.orbit.update();
     this.mode.go('editor');
+    applyPrefs(this);
+    this.ui.ws?.afterPlay();
   }
 }
 

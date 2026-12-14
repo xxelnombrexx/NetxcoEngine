@@ -6,7 +6,7 @@
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 3.1**
+**Versión actual: 3.2**
 
 ---
 
@@ -29,6 +29,9 @@
   - Jerarquía a la izquierda e Inspector por componentes a la derecha.
   - Ventanas flotantes abajo y una barra de herramientas para mover, rotar, escalar y jugar.
   - En horizontal los paneles empujan la vista; en vertical son cajones.
+- **Espacios de trabajo:** barra de páginas abajo (Escena, Malla, UV, Pintura, Lienzo UI, Mapas, Lógica, Jugar; F1–F8). Cada espacio es una capa a pantalla completa con sus herramientas y recuerda su distribución de paneles.
+- **Paneles movibles:** arrastra el título de la Jerarquía o del Inspector para dejarlo flotante, acoplarlo a un borde o juntarlo con el otro como pestañas.
+- **Ajustes de la interfaz (⚙):** tema claro, oscuro o de alto contraste; escala; íconos; letra; color de acento; orden de los espacios; gestos; vista 3D y rendimiento. Se pueden exportar e importar.
 - **Hub de proyectos:** miniaturas, plantillas, duplicar, exportar e importar.
 - **Escenas:** cada proyecto tiene varias escenas (menús y niveles), con una escena inicial y el orden del juego.
 - **Gestos táctiles:**
@@ -158,6 +161,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 |---|---|
 | **3.0** | Editor UV: menú U con desplegar por costuras, proyecciones y costuras; editor UV en 2D; las UV se conservan al modelar. |
 | **3.1** | Editor UV: fijar puntos (el despliegue los respeta), relajar, coser, separar islas y alinear. Pintar texturas directo sobre la malla o en el editor UV (pincel, borrar, difuminar, gotero, rellenar), guardadas como imagen en Recursos. |
+| **3.2** | Espacios de trabajo (Escena, Malla, UV, Pintura, Lienzo UI, Mapas, Lógica, Jugar) con barra de páginas; UV en vista dividida; Lógica como bloques conectados; paneles que flotan, se acoplan y forman pestañas; ventana de Ajustes de la interfaz. |
 | **2.9** | Modificadores no destructivos en las mallas: espejo, subdivisión suave y grosor. |
 | **2.8** | Bisel de aristas (con tapas en las esquinas) y cuchillo (corte por la línea que trazas), con ratón y con el dedo. |
 | **2.7** | Editor de malla a pantalla completa, soporte de teclado y ratón con barra de atajos, selección con caja y por bucle, corte en bucle, G/R/S con ejes y valores, suavizar, espejo y unir por distancia. |

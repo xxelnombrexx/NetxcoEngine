@@ -148,6 +148,7 @@ export class Gestures {
     let s = null;
     window.addEventListener('pointerdown', (e) => {
       if (!this.active() || e.pointerType === 'mouse' || this.ptrs.size > 1) return;
+      if (window.nxPrefs && !window.nxPrefs.edgeSwipe && !e.target.closest?.('#dock-left, #dock-right')) return;
       if (e.target.closest?.('input, select, textarea, .dock-grip, .ue-h, button.h-eye, .range, canvas.ue-noswipe')) return;
       const W = innerWidth, x = e.clientX, dockL = e.target.closest?.('#dock-left'), dockR = e.target.closest?.('#dock-right');
       const edge = x < 20 ? 'left' : x > W - 20 ? 'right' : null;
