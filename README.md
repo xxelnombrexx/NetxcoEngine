@@ -6,7 +6,7 @@
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 3.0**
+**Versión actual: 3.1**
 
 ---
 
@@ -157,6 +157,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 | Versión | Cambios |
 |---|---|
 | **3.0** | Editor UV: menú U con desplegar por costuras, proyecciones y costuras; editor UV en 2D; las UV se conservan al modelar. |
+| **3.1** | Editor UV: fijar puntos (el despliegue los respeta), relajar, coser, separar islas y alinear. Pintar texturas directo sobre la malla o en el editor UV (pincel, borrar, difuminar, gotero, rellenar), guardadas como imagen en Recursos. |
 | **2.9** | Modificadores no destructivos en las mallas: espejo, subdivisión suave y grosor. |
 | **2.8** | Bisel de aristas (con tapas en las esquinas) y cuchillo (corte por la línea que trazas), con ratón y con el dedo. |
 | **2.7** | Editor de malla a pantalla completa, soporte de teclado y ratón con barra de atajos, selección con caja y por bucle, corte en bucle, G/R/S con ejes y valores, suavizar, espejo y unir por distancia. |

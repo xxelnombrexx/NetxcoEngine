@@ -117,6 +117,10 @@ export const MeshWorkspace = {
     if (this.tab === 'esculpir') {
       Object.entries(SCULPT_TOOLS).forEach(([k, t], i) => items.push(b(t.icon, `${t.name}${this.kbm ? ' (' + (i + 1) + ')' : ''}`, this.S.tool === k, () => { this.S.tool = k; this.updateShelf(); this.updateHud(); this.app.ui.renderInspector(); })));
       items.push(sep(), b('✋', 'Navegar con un dedo', this.nav, () => { this.nav = !this.nav; this.applyNav(); this.updateShelf(); }), b('↶', 'Deshacer trazo (Ctrl+Z)', false, () => this.undoLast()));
+    } else if (this.tab === 'pintar' && this.mpActive()) {
+      for (const [k, ic, nm] of [['pincel', '🖌', 'Pincel'], ['borrar', '⌫', 'Borrar'], ['difuminar', '💧', 'Difuminar'], ['gotero', '💉', 'Gotero (toma un color)']]) items.push(b(ic, nm, this.MP.tool === k, () => { this.MP.tool = k; this.updateShelf(); this.app.ui.renderInspector(); }));
+      items.push(sep(), b('🪣', 'Rellenar todo con el color', false, () => this.mpFill()), b('🗺', 'Editor UV (ver y pintar en 2D)', this.uv?.open, () => { this.uv.bg = 'textura'; this.uv.toggle(); }));
+      items.push(sep(), b('✋', 'Navegar con un dedo', this.nav, () => { this.nav = !this.nav; this.applyNav(); this.updateShelf(); }), b('↶', 'Deshacer trazo (Ctrl+Z)', false, () => this.undoLast()));
     } else if (this.tab === 'pintar') {
       for (const [k, ic, nm] of [['material', '▦', 'Material'], ['color', '●', 'Color'], ['borrar', '⌫', 'Borrar pintura']]) items.push(b(ic, nm, this.P.tool === k, () => { this.P.tool = k; this.updateShelf(); this.app.ui.renderInspector(); }));
       items.push(sep(), b('✋', 'Navegar con un dedo', this.nav, () => { this.nav = !this.nav; this.applyNav(); this.updateShelf(); }), b('↶', 'Deshacer trazo (Ctrl+Z)', false, () => this.undoLast()));
@@ -161,7 +165,7 @@ export const MeshWorkspace = {
     } else if (this.tab === 'esculpir') {
       list = [k('Clic', 'esculpir'), k('Ctrl', 'invertir'), k('Mayús', 'suavizar'), k('F', 'radio'), k('Mayús+F', 'fuerza'), k('[ ]', 'radio'), k('1-8', 'pincel'), k('Ctrl+Z', 'deshacer')];
     } else if (this.tab === 'pintar') {
-      list = [k('Clic', 'pintar'), k('F', 'radio'), k('Mayús+F', 'opacidad'), k('[ ]', 'radio'), k('Ctrl+Z', 'deshacer')];
+      list = [k('Clic', 'pintar'), k('F', 'radio'), k('Mayús+F', 'opacidad'), k('[ ]', 'radio'), k('Ctrl+Z', 'deshacer'), ...(this.mpActive() ? [k('Pintar en el editor UV', '2D')] : [])];
     } else list = [k('Clic', 'elegir punto')];
     el.replaceChildren(...list, h('span', { class: 'wk-nav' }, k('Central', 'girar'), k('Mayús+central', 'desplazar'), k('Rueda', 'zoom'), k('Numpad', 'vistas'), k('N', 'panel'), k('Tab', 'salir')));
   },
@@ -383,15 +387,17 @@ export const MeshWorkspace = {
 
   // ---------------- radio / fuerza del pincel con F ----------------
   startRadiusModal(what) {
-    const isP = this.tab === 'pintar', obj = isP ? this.P : this.S, key = what === 'radio' ? 'radius' : (isP ? 'opacity' : 'strength');
+    const isP = this.tab === 'pintar', obj = isP ? (this.mpActive() ? this.MP : this.P) : this.S, key = what === 'radio' ? 'radius' : (isP ? 'opacity' : 'strength');
     this.radiusModal = { what, obj, key, v0: obj[key], x0: this._mouse?.[0] ?? innerWidth / 2 };
     this.updateStatus();
   },
   updateRadiusModal(x) {
     const r = this.radiusModal; if (!r) return;
     const dx = x - r.x0;
-    r.obj[r.key] = r.what === 'radio' ? Math.max(0.3, Math.min(60, +(r.v0 * Math.pow(1.01, dx)).toFixed(2))) : Math.max(0.02, Math.min(1, +(r.v0 + dx / 300).toFixed(2)));
+    const lo = r.obj === this.MP ? 0.01 : 0.3, hi = r.obj === this.MP ? 3 : 60;
+    r.obj[r.key] = r.what === 'radio' ? Math.max(lo, Math.min(hi, +(r.v0 * Math.pow(1.01, dx)).toFixed(3))) : Math.max(0.02, Math.min(1, +(r.v0 + dx / 300).toFixed(2)));
     this.app.ui.toast(`${r.what === 'radio' ? 'Radio' : 'Fuerza'}: ${r.what === 'radio' ? r.obj[r.key].toFixed(1) + ' m' : Math.round(r.obj[r.key] * 100) + '%'}`, 600);
+    if (this.mpActive()) { const hm = this._mouse && this.mpRay(...this._mouse); if (hm) this.mpCursor(hm); return; }
     const hv = this._mouse && this.raySurface(...this._mouse); if (hv) this.showCursorAt(hv.point, this.tab === 'pintar' ? this.P.radius : this.S.radius);
   },
   endRadiusModal(cancel) { const r = this.radiusModal; if (!r) return; if (cancel) r.obj[r.key] = r.v0; this.radiusModal = null; this.updateHud(); this.updateStatus(); this.app.ui.renderInspector(); },
@@ -426,7 +432,7 @@ export const MeshWorkspace = {
       }
       if (this.tab === 'esculpir' || this.tab === 'pintar') {
         if (k === 'f') { stop(); return this.startRadiusModal(e.shiftKey ? 'fuerza' : 'radio'); }
-        if (e.key === '[' || e.key === ']') { stop(); const o = this.tab === 'pintar' ? this.P : this.S; o.radius = Math.max(0.3, Math.min(60, +(o.radius * (e.key === ']' ? 1.15 : 1 / 1.15)).toFixed(2))); this.updateHud(); this.app.ui.toast(`Radio: ${o.radius.toFixed(1)} m`, 700); return; }
+        if (e.key === '[' || e.key === ']') { stop(); const o = this.tab === 'pintar' ? (this.mpActive() ? this.MP : this.P) : this.S; o.radius = Math.max(0.3, Math.min(60, +(o.radius * (e.key === ']' ? 1.15 : 1 / 1.15)).toFixed(2))); this.updateHud(); this.app.ui.toast(`Radio: ${o.radius.toFixed(1)} m`, 700); return; }
         if (this.tab === 'esculpir' && /^[1-9]$/.test(e.key) && !e.ctrlKey) { const t = Object.keys(SCULPT_TOOLS)[+e.key - 1]; if (t) { stop(); this.S.tool = t; this.updateShelf(); this.updateHud(); this.app.ui.renderInspector(); } return; }
         return;
       }

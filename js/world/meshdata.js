@@ -707,6 +707,7 @@ function uvInFace(o, P, tol) {
 /** después: las caras que siguen iguales recuperan sus UV; las costuras se reubican por posición */
 export function uvRestore(m, snap) {
   if (!snap) return;
+  delete m.uvPins;   // los puntos fijados no sobreviven a un cambio de topología
   if (snap.faces.size) {
     let size = 0; for (let i = 0; i < m.v.length; i++) size = Math.max(size, Math.abs(m.v[i])); const tol = Math.max(1e-4, size * 1e-4);
     m.fuv = m.f.map(f => {
@@ -745,7 +746,7 @@ export function uvIslands(m, faceIdx) {
   return out;
 }
 /** despliegue conforme (LSCM) de una isla: devuelve Map(vértice → [u,v]) */
-function lscm(m, island) {
+function lscm(m, island, pinned = null) {
   const verts = [...new Set(island.flatMap(fi => m.f[fi]))], idx = new Map(verts.map((v, i) => [v, i])), n = verts.length;
   if (n < 3) return new Map(verts.map(v => [v, [0, 0]]));
   const rows = [];
@@ -763,13 +764,19 @@ function lscm(m, island) {
       rows.push({ j: ids.map(i => idx.get(i)), a: W.map(w => w[0] * sc), b: W.map(w => w[1] * sc) });
     }
   }
-  // dos vértices fijos: los más alejados (aprox.)
-  let p0 = 0, p1 = 0, best = -1;
-  for (let t = 0; t < 2; t++) { const A = V(m, verts[p0]); for (let i = 0; i < n; i++) { const d = len3(sub3(V(m, verts[i]), A)); if (d > best) { best = d; p1 = i; } } if (t === 0) { p0 = p1; best = -1; } }
-  if (p0 === p1) p1 = (p0 + 1) % n;
   const X = new Float64Array(2 * n);   // [u..., v...]
-  X[p1] = best || 1;
-  const fixed = (i) => i === p0 || i === p1 || i === p0 + n || i === p1 + n;
+  const fixSet = new Set();
+  const pins = pinned ? verts.map((v, i) => [i, pinned.get(v)]).filter(([, uv]) => uv) : [];
+  if (pins.length >= 2) {   // puntos fijados por el usuario: se respetan
+    for (const [i, uv] of pins) { X[i] = uv[0]; X[i + n] = uv[1]; fixSet.add(i); fixSet.add(i + n); }
+  } else {   // dos vértices fijos: los más alejados (aprox.)
+    let p0 = 0, p1 = 0, best = -1;
+    for (let t = 0; t < 2; t++) { const A = V(m, verts[p0]); for (let i = 0; i < n; i++) { const d = len3(sub3(V(m, verts[i]), A)); if (d > best) { best = d; p1 = i; } } if (t === 0) { p0 = p1; best = -1; } }
+    if (p0 === p1) p1 = (p0 + 1) % n;
+    X[p1] = best || 1;
+    for (const i of [p0, p1]) { fixSet.add(i); fixSet.add(i + n); }
+  }
+  const fixed = (i) => fixSet.has(i);
   const Ax = (x, out) => { out.fill(0); const r = new Float64Array(2 * rows.length); rows.forEach((R, t) => { let re = 0, im = 0; for (let c = 0; c < 3; c++) { const u = x[R.j[c]], v = x[R.j[c] + n]; re += R.a[c] * u - R.b[c] * v; im += R.b[c] * u + R.a[c] * v; } r[2 * t] = re; r[2 * t + 1] = im; }); rows.forEach((R, t) => { const re = r[2 * t], im = r[2 * t + 1]; for (let c = 0; c < 3; c++) { out[R.j[c]] += R.a[c] * re + R.b[c] * im; out[R.j[c] + n] += -R.b[c] * re + R.a[c] * im; } }); return out; };
   // gradiente conjugado sobre las incógnitas libres (AᵀA x = 0 con los fijos puestos)
   const tmp = new Float64Array(2 * n), rr = Ax(X, new Float64Array(2 * n)).map((v, i) => fixed(i) ? 0 : -v);
@@ -812,13 +819,19 @@ export function packIslands(m, islands, margin = 0.02) {
 /** Desplegar: corta por las costuras y aplana cada isla */
 export function unwrap(m, faceIdx) {
   const faces = faceIdx?.length ? faceIdx : m.f.map((_, i) => i), fuv = ensureFuv(m), islands = uvIslands(m, faces);
+  const pins = new Set(m.uvPins || []), free = [];
   for (const isl of islands) {
-    const map = lscm(m, isl);
+    // vértices fijados de esta isla (📌 en el editor UV): conservan su lugar y la isla no se reacomoda
+    const pinned = new Map();
+    for (const fi of isl) m.f[fi].forEach((v, k) => { if (pins.has(fi + ':' + k) && fuv[fi]?.[k]) pinned.set(v, [...fuv[fi][k]]); });
+    const usePins = pinned.size >= 2;
+    const map = lscm(m, isl, usePins ? pinned : null);
     for (const fi of isl) fuv[fi] = m.f[fi].map(v => [...map.get(v)]);
-    // si quedó espejada, se voltea
-    if (isl.reduce((s, fi) => s + area2(fuv[fi]), 0) < 0) for (const fi of isl) for (const p of fuv[fi]) p[0] = -p[0];
+    if (usePins) continue;
+    if (isl.reduce((s, fi) => s + area2(fuv[fi]), 0) < 0) for (const fi of isl) for (const p of fuv[fi]) p[0] = -p[0];   // si quedó espejada, se voltea
+    free.push(isl);
   }
-  packIslands(m, islands);
+  if (free.length) packIslands(m, free);
   return islands.length;
 }
 /** proyección plana de un grupo de caras sobre el plano de su normal media */

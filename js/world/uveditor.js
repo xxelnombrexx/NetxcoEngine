@@ -45,6 +45,16 @@ export class UVEditor {
       b('＋', 'Agrandar', () => this.transform('scale', 1.1)),
       b('－', 'Achicar', () => this.transform('scale', 1 / 1.1)),
       b('▦', 'Empaquetar islas en 0..1', () => this.pack()),
+      h('span', { class: 'uv-sep' }),
+      b('📌', 'Fijar puntos (P): el despliegue los respeta', () => this.pin(true)),
+      b('📍', 'Soltar puntos (Alt+P)', () => this.pin(false)),
+      b('🗺', 'Desplegar de nuevo respetando los fijados', () => this.we.uvOp('desplegar')),
+      b('〰', 'Relajar: reparte los puntos elegidos sin estirar', () => this.relax()),
+      b('🧵', 'Coser (V): junta los puntos del mismo vértice', () => this.stitch()),
+      b('✂', 'Separar (Y): despega las caras elegidas', () => this.split()),
+      b('⇹', 'Alinear en horizontal', () => this.align(1)),
+      b('⇳', 'Alinear en vertical', () => this.align(0)),
+      h('span', { class: 'uv-sep' }),
       b(this.bg === 'cuadros' ? '▩' : '🖼', 'Fondo: cuadros / textura', () => { this.bg = this.bg === 'cuadros' ? 'textura' : 'cuadros'; this.loadBg(); this.renderBar(); }),
       b('⤢', 'Encuadrar', () => { this.fit(); this.draw(); }),
       b('✕', 'Cerrar el editor UV', () => this.toggle(false)));
@@ -64,7 +74,7 @@ export class UVEditor {
     this.bgImg = null;
     const d = this.g?.userData.entity, t = d?.texture || '';
     if (this.bg === 'textura') {
-      const mesh = this.g?.children.find(o => o.userData.editMesh), img = mesh?.material?.map?.image;
+      const mesh = this.g?.children.find(o => o.userData.editMesh), img = (this.we.mp?.g === this.g && this.we.mp.cv) || mesh?.material?.map?.image;
       if (img) this.bgImg = img;
       else if (t.startsWith('img:')) { try { const { assets } = await import('../core/assets.js'); const url = await assets.url(t.slice(4)); if (url) { const im = new Image(); im.src = url; await im.decode(); this.bgImg = im; } } catch { /* sin imagen */ } }
     }
@@ -97,8 +107,10 @@ export class UVEditor {
         g.strokeStyle = seam ? '#ff3b3b' : '#111'; g.lineWidth = seam ? 2 : 1; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
       }
     }
+    const pins = new Set(m.uvPins || []);
     for (const fi of faces) m.fuv[fi].forEach((p, k) => {
       const on = this.sel.has(fi + ':' + k), [x, y] = this.toScr(p[0], p[1]);
+      if (pins.has(fi + ':' + k)) { g.fillStyle = '#e8192c'; g.beginPath(); g.arc(x, y, 5.5, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }
       g.fillStyle = on ? '#ff9a1a' : '#e8e8e8'; g.fillRect(x - (on ? 3.5 : 2.5), y - (on ? 3.5 : 2.5), on ? 7 : 5, on ? 7 : 5);
     });
     if (this.boxR) { const b = this.boxR; g.strokeStyle = '#fff'; g.setLineDash([4, 3]); g.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]); g.setLineDash([]); }
@@ -139,6 +151,72 @@ export class UVEditor {
     }
     this.commit();
   }
+  // ---------- fijar, relajar, coser, separar, alinear ----------
+  pin(on) {
+    const m = this.m; if (!this.sel.size) return this.we.app.ui.toast('Elige puntos UV primero');
+    const pins = new Set(m.uvPins || []); for (const s of this.sel) on ? pins.add(s) : pins.delete(s);
+    m.uvPins = [...pins]; if (!m.uvPins.length) delete m.uvPins;
+    this.we.app.changed(); this.draw();
+    this.we.app.ui.toast(on ? `${this.sel.size} punto(s) fijados: "Desplegar" los dejará donde están` : 'Puntos soltados');
+  }
+  /** puntos UV de las caras visibles agrupados (mismo vértice + misma posición = un punto) */
+  uvGraph() {
+    const m = this.m, faces = this.faces(), key = (fi, k) => { const p = m.fuv[fi][k]; return m.f[fi][k] + '@' + p[0].toFixed(5) + ',' + p[1].toFixed(5); };
+    const nodes = new Map(), edgesL = [];
+    for (const fi of faces) { const f = m.f[fi]; f.forEach((v, k) => { const kk = key(fi, k); if (!nodes.has(kk)) nodes.set(kk, { v, corners: [] }); nodes.get(kk).corners.push([fi, k]); }); for (let k = 0; k < f.length; k++) edgesL.push([key(fi, k), key(fi, (k + 1) % f.length), f[k], f[(k + 1) % f.length]]); }
+    return { nodes, edges: edgesL };
+  }
+  relax(iters = 40) {
+    const m = this.m; if (!this.sel.size) return this.we.app.ui.toast('Elige los puntos a relajar (A = todos)');
+    const { nodes, edges } = this.uvGraph(), pins = new Set(m.uvPins || []);
+    const nb = new Map(); for (const [a, b, va, vb] of edges) { const L = Math.hypot(...[0, 1, 2].map(c => m.v[va * 3 + c] - m.v[vb * 3 + c])); (nb.get(a) || nb.set(a, []).get(a)).push([b, L]); (nb.get(b) || nb.set(b, []).get(b)).push([a, L]); }
+    const pos = new Map([...nodes].map(([k, n]) => [k, [...m.fuv[n.corners[0][0]][n.corners[0][1]]]]));
+    // escala uv/3D media para que los resortes tengan el largo correcto
+    let su = 0, s3 = 0; for (const [a, b, va, vb] of edges) { const A = pos.get(a), B = pos.get(b); su += Math.hypot(A[0] - B[0], A[1] - B[1]); s3 += Math.hypot(...[0, 1, 2].map(c => m.v[va * 3 + c] - m.v[vb * 3 + c])); }
+    const k = s3 > 0 ? su / s3 : 1;
+    const movable = [...nodes].filter(([, n]) => n.corners.some(([fi, c]) => this.sel.has(fi + ':' + c)) && !n.corners.some(([fi, c]) => pins.has(fi + ':' + c))).map(([kk]) => kk);
+    for (let it = 0; it < iters; it++) for (const kk of movable) {
+      const P = pos.get(kk), list = nb.get(kk) || []; if (!list.length) continue;
+      let x = 0, y = 0; for (const [o, L] of list) { const Q = pos.get(o), dx = P[0] - Q[0], dy = P[1] - Q[1], d = Math.hypot(dx, dy) || 1e-9; x += Q[0] + dx / d * L * k; y += Q[1] + dy / d * L * k; }
+      P[0] = P[0] * 0.5 + x / list.length * 0.5; P[1] = P[1] * 0.5 + y / list.length * 0.5;
+    }
+    for (const kk of movable) for (const [fi, c] of nodes.get(kk).corners) { m.fuv[fi][c][0] = pos.get(kk)[0]; m.fuv[fi][c][1] = pos.get(kk)[1]; }
+    this.commit(); this.we.app.ui.toast(`Relajados ${movable.length} punto(s)`);
+  }
+  stitch() {
+    const m = this.m; if (!this.sel.size) return this.we.app.ui.toast('Elige puntos del borde de una isla para coserla');
+    const faces = this.faces(), verts = new Set([...this.sel].map(s => { const [fi, k] = s.split(':').map(Number); return m.f[fi][k]; }));
+    let joined = 0;
+    for (const v of verts) {
+      const cs = []; for (const fi of faces) m.f[fi].forEach((w, k) => { if (w === v) cs.push(m.fuv[fi][k]); });
+      const distinct = new Set(cs.map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5))); if (distinct.size < 2) continue;
+      const u = cs.reduce((a, p) => a + p[0], 0) / cs.length, w2 = cs.reduce((a, p) => a + p[1], 0) / cs.length;
+      for (const p of cs) { p[0] = u; p[1] = w2; } joined++;
+    }
+    // las costuras que ya no separan nada se quitan
+    if (m.seams?.length) {
+      const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-5 && Math.abs(a[1] - b[1]) < 1e-5;
+      m.seams = m.seams.filter(k => {
+        const [a, b] = k.split('_').map(Number), fs = faces.filter(fi => m.f[fi].includes(a) && m.f[fi].includes(b)); if (fs.length < 2) return true;
+        const uv = (fi, v) => m.fuv[fi][m.f[fi].indexOf(v)];
+        return !(same(uv(fs[0], a), uv(fs[1], a)) && same(uv(fs[0], b), uv(fs[1], b)));
+      });
+    }
+    this.commit(); this.we.refreshMesh(); this.we.app.ui.toast(joined ? `Cosidos ${joined} vértice(s)` : 'Esos puntos ya estaban juntos');
+  }
+  split() {
+    const m = this.m, faces = this.faces().filter(fi => m.fuv[fi].every((_, k) => this.sel.has(fi + ':' + k)));
+    if (!faces.length) return this.we.app.ui.toast('Elige caras completas (todos sus puntos) para separarlas');
+    const set = new Set(faces), seams = [];
+    for (const fi of faces) { const f = m.f[fi]; for (let k = 0; k < f.length; k++) { const a = f[k], b = f[(k + 1) % f.length]; if (m.f.some((g, gi) => !set.has(gi) && g.includes(a) && g.includes(b))) seams.push(a + '_' + b); } }
+    MD.setSeams(m, seams, true);
+    for (const fi of faces) for (const p of m.fuv[fi]) { p[0] += 0.03; p[1] -= 0.03; }
+    this.commit(); this.we.refreshMesh(); this.we.app.ui.toast(`Separadas ${faces.length} cara(s) (con costura en su borde)`);
+  }
+  align(axis) {
+    const pts = this.selPoints(); if (pts.length < 2) return this.we.app.ui.toast('Elige 2 o más puntos');
+    const c = this.center(pts)[axis]; for (const p of pts) p[axis] = c; this.commit();
+  }
   pack() {
     const m = this.m, faces = this.faces(); if (!faces.length) return;
     MD.packIslands(m, MD.uvIslands(m, faces)); this.commit(); this.fit(); this.draw();
@@ -172,6 +250,10 @@ export class UVEditor {
       const r = this.rect(), x = e.clientX - r.left, y = e.clientY - r.top;
       if (e.button === 1 || (e.button === 0 && e.altKey)) { act = { pan: true, x: e.clientX, y: e.clientY, v: { ...this.view } }; return; }
       if (!this.m) return;
+      if (this.we.mpActive() && this.we.mp && e.button === 0 && !e.shiftKey) {   // en modo Pintar: el editor UV es un lienzo
+        const [u, v] = this.toUV(x, y); act = { paint: true, last: [u, v] }; this.we.mpBegin();
+        this.we.mpDabUV(u, v, this.we.MP.radius * this.we.mp.pxPerM); this.draw(); return;
+      }
       const hit = this.pickAt(x, y);
       if (hit && this.sel.has(hit[0] + ':' + hit[1]) && !e.shiftKey) { act = { move: true, x: e.clientX, y: e.clientY }; return; }
       act = { x, y, cx: e.clientX, cy: e.clientY, hit, shift: e.shiftKey || this.we.M.add, moved: false };
@@ -188,6 +270,12 @@ export class UVEditor {
       }
       if (!act) return;
       if (act.pan) { this.view.x = act.v.x + e.clientX - act.x; this.view.y = act.v.y + e.clientY - act.y; this.draw(); return; }
+      if (act.paint) {
+        const r = this.rect(), [u, v] = this.toUV(e.clientX - r.left, e.clientY - r.top), rp = this.we.MP.radius * this.we.mp.pxPerM, step = Math.max(1, rp / 3) / this.we.mp.res;
+        const du = u - act.last[0], dv = v - act.last[1], n = Math.min(40, Math.max(1, Math.ceil(Math.hypot(du, dv) / step)));
+        for (let i = 1; i <= n; i++) this.we.mpDabUV(act.last[0] + du * i / n, act.last[1] + dv * i / n, rp);
+        act.last = [u, v]; this.draw(); return;
+      }
       if (act.move) { if (!this.modal) this.startModal('G', act.x, act.y); this.updateModal(e.clientX, e.clientY); return; }
       if (Math.hypot(e.clientX - act.cx, e.clientY - act.cy) > 6) act.moved = true;
       if (act.moved) { const r = this.rect(), x = e.clientX - r.left, y = e.clientY - r.top; this.boxR = [Math.min(act.x, x), Math.min(act.y, y), Math.max(act.x, x), Math.max(act.y, y)]; this.draw(); }
@@ -196,6 +284,7 @@ export class UVEditor {
       ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
       const a = act; act = null; if (!a) return;
       if (a.move) { this.endModal(false); return; }
+      if (a.paint) { this.we.mpEnd(); return; }
       if (a.pan) return;
       if (a.moved && this.boxR) {   // caja
         const [x0, y0, x1, y1] = this.boxR; this.boxR = null;
@@ -222,6 +311,10 @@ export class UVEditor {
       if (e.ctrlKey || e.metaKey) return;
       if ('grs'.includes(k) && k) { stop(); this.startModal(k.toUpperCase(), mx, my); return; }
       if (k === 'a') { stop(); this.selectAll(); }
+      if (k === 'p') { stop(); this.pin(!e.altKey); }
+      if (k === 'v') { stop(); this.stitch(); }
+      if (k === 'y') { stop(); this.split(); }
+      if (k === 'u') { stop(); this.we.uvMenu(); }
       if (k === 'l') { stop(); this.selectIsland(); }
     }, true);
   }

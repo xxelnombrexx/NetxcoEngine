@@ -7,6 +7,7 @@ import { SCULPT_TOOLS, FALLOFFS, PAINT_MATERIALS, materialURL, sculptDab, paintD
 import * as MD from './meshdata.js';
 import { defaultData } from '../core/gameobject.js';
 import { MeshWorkspace } from './meshworkspace.js';
+import { MeshPaint } from './meshpaint.js';
 
 const TABS = { esculpir: '⛰ Esculpir', pintar: '🎨 Pintar', malla: '◇ Malla', arq: '🏛 Arquitectura' };
 const ARCH_TEX = { pared: 'ladrillo', losa: 'piso', escalera: 'piedra', columna: 'piedra', arco: 'piedra', techo: 'techo', baranda: '', marco: '', habitacion: 'ladrillo' };
@@ -16,6 +17,7 @@ export class WorldEditor {
   constructor(app) {
     this.app = app; this.active = false; this.tab = 'esculpir'; this.nav = false;
     this.S = { tool: 'subir', radius: 6, strength: 0.5, falloff: 'suave', levelH: 10, terraceH: 3, flatH: 0 };
+    this.MP = { tool: 'pincel', color: '#c94f4f', radius: 0.15, opacity: 0.8, hardness: 0.3, res: 1024 };
     this.P = { tool: 'material', mat: 'adoquin', color: '#c94f4f', radius: 3, opacity: 0.7, hardness: 0.4, scale: 1 };
     this.M = { mode: 'cara', add: false, sel: new Set(), dist: 0.5, tool: 'tocar', cuts: 1, bevel: 0.1 };
     this.A = { kind: 'pared', params: {}, drawing: false, pts: [], alto: 2.8, grosor: 0.2, point: null };
@@ -111,8 +113,15 @@ export class WorldEditor {
   bindInput() {
     const dom = this.app.engine.renderer.domElement;
     let id = null, last = null, holdT = null;
+    let mpLast = null;
     const down = (e) => {
       if (!this.brushMode) return;
+      if (this.mpActive()) {   // pintar sobre una malla (usa sus UV)
+        if (e.button > 0 || this._skipBrush) return;
+        if (!this.mp || this.mp.g !== this.mpGroup()) { this.mpEnsure().then(() => this.updateShelf()); return; }
+        const hit = this.mpRay(e.clientX, e.clientY); if (!hit) return;
+        id = e.pointerId; mpLast = [e.clientX, e.clientY]; this.mpBegin(); this.mpDabHit(hit); this.mpCursor(hit); this.uv?.draw(); return;
+      }
       if (id !== null) { this.endStroke(); id = null; return; }   // segundo dedo: navegar
       const hit = this.raySurface(e.clientX, e.clientY);
       if (!hit) return;
@@ -124,6 +133,13 @@ export class WorldEditor {
     };
     const move = (e) => {
       if (!this.active) return;
+      if (this.brushMode && this.mpActive()) {
+        const hv = this.mpRay(e.clientX, e.clientY); if (hv) this.mpCursor(hv); else this.cursor.visible = false;
+        if (e.pointerId !== id || !mpLast) return;
+        const dx = e.clientX - mpLast[0], dy = e.clientY - mpLast[1], n = Math.min(24, Math.max(1, Math.floor(Math.hypot(dx, dy) / 4)));
+        for (let i = 1; i <= n; i++) this.mpDabHit(this.mpRay(mpLast[0] + dx * i / n, mpLast[1] + dy * i / n));
+        mpLast = [e.clientX, e.clientY]; this.uv?.draw(); return;
+      }
       if (this.brushMode && e.pointerType === 'mouse' && id === null) { const hv = this.raySurface(e.clientX, e.clientY); if (hv) this.showCursorAt(hv.point, this.tab === 'pintar' ? this.P.radius : this.S.radius); }
       if (e.pointerId !== id) return;
       const hit = this.raySurface(e.clientX, e.clientY); if (!hit) return;
@@ -133,7 +149,7 @@ export class WorldEditor {
       for (let i = 1; i <= n; i++) this.dabAt(last.clone().lerp(hit.point, i / n));
       last = hit.point.clone();
     };
-    const up = (e) => { if (e.pointerId !== id) return; id = null; clearInterval(holdT); this.endStroke(); };
+    const up = (e) => { if (e.pointerId !== id) return; id = null; clearInterval(holdT); if (mpLast) { mpLast = null; this.mpEnd(); this.uv?.draw(); return; } this.endStroke(); };
     dom.addEventListener('pointerdown', down, true);
     dom.addEventListener('pointermove', move, true);
     dom.addEventListener('pointerup', up, true);
@@ -175,6 +191,7 @@ export class WorldEditor {
     if (st.touched.size) { this.undo.push(st); if (this.undo.length > 25) this.undo.shift(); this.updateHud(); }
   }
   undoLast() {
+    if (this.mpActive() && this.mp) { if (!this.mpUndo()) this.app.ui.toast('Nada que deshacer en la pintura'); return; }
     const st = this.undo.pop(); if (!st) return this.app.ui.toast('Nada que deshacer en el terreno');
     for (const [s, data] of st.surfs) {
       if (st.type === 'esculpir') {
@@ -435,7 +452,7 @@ export class WorldEditor {
     body.append(tabs);
     const surfs = this.surfaces();
     if (this.tab === 'esculpir' || this.tab === 'pintar') {
-      if (!surfs.length) body.append(group('Sin terreno', h('p', { class: 'dim' }, 'Esta escena no tiene nada que esculpir. Crea un Terreno o genera un mapa en el Editor de mapas.'), bar(btn('＋ Crear terreno (128 m)', async () => { await this.app.addEntity(defaultData('terreno'), { select: false }); this.app.ui.renderInspector(); }, 'blue'))));
+      if (!surfs.length && !this.mpActive()) body.append(group('Sin terreno', h('p', { class: 'dim' }, 'Esta escena no tiene nada que esculpir. Crea un Terreno o genera un mapa en el Editor de mapas.'), bar(btn('＋ Crear terreno (128 m)', async () => { await this.app.addEntity(defaultData('terreno'), { select: false }); this.app.ui.renderInspector(); }, 'blue'))));
     }
     if (this.tab === 'esculpir') {
       const S = this.S;
@@ -447,6 +464,21 @@ export class WorldEditor {
         S.tool === 'nivelar' ? cell('Altura', num(S.levelH, (v) => { S.levelH = v; }, 0.5), btn('Tomar', () => { this.pickHeight = true; this.app.ui.toast('Toca el terreno para copiar su altura'); }, 'mini')) : null,
         S.tool === 'terrazas' ? cell('Alto de escalón', num(S.terraceH, (v) => { S.terraceH = Math.max(0.25, v); }, 0.25), h('span', { class: 'val' }, 'm')) : null,
         h('div', { class: 'gf' }, 'Un dedo esculpe; dos dedos mueven la cámara (o activa ✋). Subir, Bajar y Ruido siguen actuando si mantienes el dedo quieto. Los cambios se guardan solos.')));
+    }
+    if (this.tab === 'pintar' && this.mpActive()) {
+      const MP = this.MP, mp = this.mp, g = this.mpGroup();
+      if (!mp || mp.g !== g) this.mpEnsure().then(() => { this.updateShelf(); this.app.ui.renderInspector(); });
+      const tools = [['pincel', '🖌', 'Pincel'], ['borrar', '⌫', 'Borrar'], ['difuminar', '💧', 'Difuminar'], ['gotero', '💉', 'Gotero']];
+      body.append(group('🎨 Pintar sobre la malla',
+        h('div', { class: 'wtools' }, ...tools.map(([k, ic, nm]) => h('button', { class: 'wtool' + (MP.tool === k ? ' on' : ''), onclick: () => { MP.tool = k; this.updateShelf(); this.app.ui.renderInspector(); } }, h('b', {}, ic), h('small', {}, nm)))),
+        cell('Color', color(MP.color, (v) => { MP.color = v; })),
+        cell('Radio', ...range(MP.radius, 0.01, 3, 0.01, (v) => { MP.radius = v; }, (v) => v < 1 ? Math.round(v * 100) + ' cm' : v.toFixed(2) + ' m')),
+        cell('Opacidad', ...range(MP.opacity, 0.02, 1, 0.02, (v) => { MP.opacity = v; }, (v) => Math.round(v * 100) + '%')),
+        cell('Dureza del borde', ...range(MP.hardness, 0, 0.95, 0.05, (v) => { MP.hardness = v; }, (v) => Math.round(v * 100) + '%')),
+        cell('Resolución', select([512, 1024, 2048].map(r => ({ value: r, label: `${r} × ${r}` })), mp?.res || MP.res, (v) => { MP.res = +v; this.mpResize(+v); })),
+        h('div', { class: 'wops' }, btn('🪣 Rellenar todo', () => this.mpFill()), btn('🧽 Limpiar', () => { if (confirm('¿Borrar toda la pintura de esta malla?')) this.mpClear(); }), btn('↶ Deshacer', () => this.undoLast()), btn('🖼 Ver en el editor UV', () => { this.uv.bg = 'textura'; if (!this.uv.open) this.uv.toggle(true); else this.uv.loadBg(); }), btn('⬇ Exportar PNG', () => this.mpExport())),
+        h('div', { class: 'gf' }, mp ? `Lienzo ${mp.res}×${mp.res}, guardado en Recursos › Texturas pintadas. Pinta sobre la malla o directo en el editor UV. Un dedo pinta; dos dedos mueven la cámara.` : 'Preparando el lienzo…')));
+      return;
     }
     if (this.tab === 'pintar') {
       const P = this.P;
@@ -524,4 +556,4 @@ export class WorldEditor {
     }
   }
 }
-Object.assign(WorldEditor.prototype, MeshWorkspace);
+Object.assign(WorldEditor.prototype, MeshWorkspace, MeshPaint);
