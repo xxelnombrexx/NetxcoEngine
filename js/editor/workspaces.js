@@ -5,6 +5,7 @@ import { prefs, applyPrefs, PrefsWindow, WS_INFO, icon, uiZoom } from './prefs.j
 import { defaultData, TYPES } from '../core/gameobject.js';
 import { EVENT_TRIGGERS, EVENT_ACTIONS, EVENT_PRESETS, emptyEvent } from '../core/events.js';
 import { FSM_TEMPLATES, emptyFsm } from '../core/fsm.js';
+import { StatusBar } from './statusbar.js';
 
 const LKEY = 'nextco_wslayouts';
 const MESH_WS = ['malla', 'uv', 'pintura'];
@@ -22,6 +23,7 @@ export class Workspaces {
     const menus = document.getElementById('mb-menus'); menus.insertBefore(this.badge, menus.children[1] || null);
     document.querySelector('#menubar .mb-right').prepend(h('button', { class: 'mb-gear', title: 'Ajustes de la interfaz', 'aria-label': 'Ajustes de la interfaz', onclick: () => this.prefsWin.open() }, '⚙'));
     this.logic = new LogicView(app, this);
+    this.status = app.ui.status = window.nxStatus = new StatusBar(app);
     this.bindSplit();
     // F1…F8 cambian de espacio
     addEventListener('keydown', (e) => {

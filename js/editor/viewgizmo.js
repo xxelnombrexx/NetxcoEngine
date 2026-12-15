@@ -3,6 +3,7 @@
 // Pestaña 3D / 2D: en 2D la vista es ortográfica, no se rota y un dedo desplaza el plano.
 // La vista ortográfica se simula con un teleobjetivo (cámara muy lejos + zoom): no cambia la cámara
 // del motor, así que selección, gizmos, niveles de detalle y pinceles siguen funcionando igual.
+import { uiZoom } from './prefs.js';
 import * as THREE from 'three';
 
 const AXES = [
@@ -49,8 +50,10 @@ export class ViewGizmo {
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(this.pos)); } catch { /* sin espacio */ } };
     const clampPos = () => {
       if (this.pos.x == null) return;
-      const w = this.el.offsetWidth || 96, hh = this.el.offsetHeight || 150;
-      this.pos.x = Math.min(Math.max(0, this.pos.x), innerWidth - w); this.pos.y = Math.min(Math.max(40, this.pos.y), innerHeight - hh);
+      // dentro de la vista 3D (así no queda encima de la Jerarquía, el Inspector o la barra de espacios)
+      const w = this.el.offsetWidth || 96, hh = this.el.offsetHeight || 150, z = uiZoom();
+      const vr = document.getElementById('viewport')?.getBoundingClientRect() || { left: 0, top: 40, right: innerWidth, bottom: innerHeight };
+      this.pos.x = Math.min(Math.max(vr.left / z, this.pos.x), vr.right / z - w); this.pos.y = Math.min(Math.max(vr.top / z, this.pos.y), vr.bottom / z - hh);
     };
     this.applyPos = () => {
       const hidden = !!this.pos.hidden;
@@ -69,7 +72,7 @@ export class ViewGizmo {
     grip.addEventListener('pointermove', (e) => {
       if (!d) return;
       const now = performance.now(); d.vx = (e.clientX - d.x) / Math.max(1, now - d.t); d.x = e.clientX; d.t = now;
-      this.pos.x = e.clientX - d.ox; this.pos.y = e.clientY - d.oy;
+      const z = uiZoom(); this.pos.x = (e.clientX - d.ox) / z; this.pos.y = (e.clientY - d.oy) / z;
       Object.assign(this.el.style, { left: this.pos.x + 'px', top: this.pos.y + 'px', right: 'auto' });   // sin límites mientras se arrastra: así se "saca" de la pantalla
     });
     const up = () => {
@@ -78,7 +81,7 @@ export class ViewGizmo {
       const offR = r.right > innerWidth + r.width * 0.25 || (d.vx > 1.2 && innerWidth - cx < 140);   // pasado del borde, o lanzado con fuerza cerca de él
       const offL = r.left < -r.width * 0.25 || (d.vx < -1.2 && cx < 140);
       d = null; this.el.classList.remove('vg-drag');
-      if (offR || offL) { this.pos.hidden = true; this.pos.side = offL ? 'l' : 'r'; this.pos.ty = r.top + r.height / 2; this.pos.x = offL ? 0 : innerWidth - r.width; this.app.ui?.toast?.('Orientador escondido: toca 🧭 en el borde para traerlo'); }
+      if (offR || offL) { this.pos.hidden = true; this.pos.side = offL ? 'l' : 'r'; this.pos.ty = (r.top + r.height / 2) / uiZoom(); this.pos.x = offL ? 0 : (innerWidth - r.width) / uiZoom(); this.app.ui?.toast?.('Orientador escondido: toca 🧭 en el borde para traerlo'); }
       save(); this.applyPos();
     };
     grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
@@ -153,6 +156,7 @@ export class ViewGizmo {
   }
   frame(dt) {
     const c = this.cam, t = this.orbit.target;
+    if (this.app.world) this.app.world.orthoView = this.ortho && !this.app.playing;   // la niebla depende de la distancia: con el teleobjetivo de la vista ortográfica lo cubriría todo
     if (this.app.playing) {   // el juego usa la cámara normal
       if (c.zoom !== 1) { c.zoom = 1; c.near = 0.05; c.far = Math.max(200, this.app.settings.drawDistance || 600); c.updateProjectionMatrix(); }
       this.app.world?.skybox?.mesh?.scale.setScalar(1);

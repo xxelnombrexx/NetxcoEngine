@@ -145,7 +145,7 @@ export class World {
       u.pix.value = +cfg.pixel || 48;
     } else if (!b.skyImage) { if (!(sc.background?.isColor)) sc.background = new THREE.Color(); sc.background.copy(this._sky); }
     // niebla
-    const dens = this.editorView ? 0 : Math.max(b.fogDensity, m.fog * (this.fogScale ?? 1));
+    const dens = this.editorView || this.orthoView ? 0 : Math.max(b.fogDensity, m.fog * (this.fogScale ?? 1));
     if (dens > 0) {
       if (!sc.fog) sc.fog = new THREE.FogExp2(0, dens);
       sc.fog.density = dens;

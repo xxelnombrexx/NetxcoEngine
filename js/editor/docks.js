@@ -106,6 +106,7 @@ export const DockUI = {
     document.querySelectorAll('#toolbar .tb-dock').forEach(b => b.classList.toggle('on', this.dockOpen(b.dataset.act === 'hierarchy' ? 'left' : 'right')));
     if (open.left && this._hierDirty) this.renderHierarchy();
     if (open.right && this._insDirty) this.renderInspector();
+    requestAnimationFrame(() => this.app.view?.applyPos?.());   // el orientador de vistas no queda bajo un panel
   },
   /** mueve un panel ('left' = Jerarquía, 'right' = Inspector) a 'left' | 'right' | 'float' */
   dockTo(id, where, rect) {

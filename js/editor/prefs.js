@@ -6,7 +6,7 @@ const KEY = 'nextco_prefs';
 export const WS_ALL = ['escena', 'malla', 'uv', 'pintura', 'lienzo', 'mapas', 'logica', 'jugar'];
 export const PREF_DEFAULTS = {
   theme: 'claro', scale: 100, icons: 'grande', font: 'clasica', accent: '#000000', floatOpacity: 95, labels: true, anim: true,
-  wsPos: 'abajo', panelW: 100, portraitBottom: true,
+  wsPos: 'abajo', panelW: 100, portraitBottom: true, statusBar: true, statusStats: true,
   wsOrder: [...WS_ALL], wsHidden: [],
   pinch: 1, rotate: 1, pan: 1, invert: false, kbm: 'auto', edgeSwipe: true,
   fov: 60, grid: true, gridOpacity: 55, gizmo: true,
@@ -34,8 +34,11 @@ export function applyPrefs(app) {
   r.style.zoom = prefs.scale === 100 ? '' : String(prefs.scale / 100);
   r.style.setProperty('--acc2', prefs.accent);
   r.style.setProperty('--floatop', String(prefs.floatOpacity / 100));
-  r.style.setProperty('--wsb', prefs.wsPos === 'arriba' ? '0px' : (prefs.icons === 'chico' ? '40px' : prefs.icons === 'medio' ? '48px' : '56px'));
-  r.style.setProperty('--wst', prefs.wsPos === 'arriba' ? (prefs.icons === 'chico' ? '40px' : prefs.icons === 'medio' ? '48px' : '56px') : '0px');
+  const barH = prefs.icons === 'chico' ? 40 : prefs.icons === 'medio' ? 48 : 56, sbH = prefs.statusBar ? 22 : 0;
+  b.classList.toggle('sb-off', !prefs.statusBar);
+  r.style.setProperty('--wsbh', barH + 'px'); r.style.setProperty('--sbh', sbH + 'px');
+  r.style.setProperty('--wsb', (prefs.wsPos === 'arriba' ? sbH : barH + sbH) + 'px');
+  r.style.setProperty('--wst', prefs.wsPos === 'arriba' ? barH + 'px' : '0px');
   if (!app) return;
   // entrada y vista 3D
   const o = app.editor?.orbit;
@@ -112,6 +115,8 @@ export class PrefsWindow {
       ]; break;
       case 'paneles': rows = [
         row('Barra de espacios', seg('wsPos', [['abajo', 'Abajo'], ['arriba', 'Arriba']])),
+        row('Barra de estado', check('statusBar', 'Mostrar abajo del todo las teclas, botones y gestos de la herramienta actual')),
+        row('Datos en la barra de estado', check('statusStats', 'Cuadros por segundo y versión de Nextco')),
         row('Paneles', h('span', { class: 'pf-btns' },
           h('button', { onclick: () => { this.app.ui.dockTo('left', 'left'); this.app.ui.dockTo('right', 'right'); } }, 'Jerarquía izq. · Inspector der.'),
           h('button', { onclick: () => { this.app.ui.dockTo('left', 'right'); this.app.ui.dockTo('right', 'left'); } }, 'Invertir lados'),

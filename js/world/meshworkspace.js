@@ -151,8 +151,8 @@ export const MeshWorkspace = {
 
   // ---------------- barra de atajos (abajo, solo con teclado/ratón) ----------------
   updateStatus() {
-    const el = this.status, show = this.active && this.kbm;
-    el.classList.toggle('hidden', !show); if (!show) return;
+    // v3.3: los atajos se muestran en la barra de estado general (statusbar.js); esta barra antigua queda oculta
+    const el = this.status; el.classList.add('hidden'); if (el) return;
     const k = (key, what) => h('span', { class: 'wk' }, h('kbd', {}, key), what);
     let list;
     if (this.modal) {

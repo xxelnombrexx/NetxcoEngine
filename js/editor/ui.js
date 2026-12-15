@@ -33,6 +33,7 @@ import { COMPONENTS, physicsGroup, spriteGroup, audioGroup, playerGroup, compone
 export function toast(msg, ms = 2200) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
+  window.nxStatus?.message(msg);
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
