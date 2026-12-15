@@ -12,6 +12,8 @@ import { audio, SOUND_LABELS, AUDIO_DEFAULTS } from '../core/audio.js';
 import { h, cell, group, footer, btn, bar, select, num, chk, txt, color, range, fmtSize, fmtDate, stripExt } from './dom.js';
 import { ResourceBrowser, prefabs } from './browser.js';
 import { DockUI } from './docks.js';
+import { materialGroup } from './matpanel.js';
+import { ensureMats } from '../core/materials.js';
 import { MapEditorUI } from './mapeditor.js';
 import { ScenesUI } from './scenesui.js';
 import { BRAND, logoEl } from '../core/brand.js';
@@ -488,6 +490,12 @@ export class UI {
         cell('Niebla base', ...range(s.fogDensity, 0, 0.12, 0.002, (v, fin) => { s.fogDensity = v; app.applySettings(); if (fin) app.changed(); }, (v) => v.toFixed(3))),
         cell('Luz ambiente', ...range(s.ambient, 0, 2, 0.05, (v, fin) => { s.ambient = v; app.applySettings(); if (fin) app.changed(); })),
         cell('Vista real en editor', chk(s.fogInEditor, (v) => set('fogInEditor', v)))),
+      group('💡 Render e iluminación',
+        cell('Reflejos del entorno', select([{ value: 'cielo', label: 'Del cielo (cambia con el día)' }, { value: 'estudio', label: 'Estudio (neutro, para ver materiales)' }, { value: 'ninguno', label: 'Ninguno (más rápido)' }], s.render.env, (v) => { s.render.env = v; app.applySettings(); app.changed(); })),
+        cell('Intensidad del entorno', ...range(s.render.envIntensity, 0, 3, 0.05, (v, fin) => { s.render.envIntensity = v; app.env.configure(s.render); if (fin) app.changed(); })),
+        cell('Mapeo de tonos', select([{ value: 'ninguno', label: 'Ninguno (colores directos)' }, { value: 'neutral', label: 'Neutro' }, { value: 'agx', label: 'AgX (cinematográfico suave)' }, { value: 'aces', label: 'ACES (contraste de cine)' }, { value: 'reinhard', label: 'Reinhard' }], s.render.tone, (v) => { s.render.tone = v; app.applySettings(); app.changed(); })),
+        cell('Exposición', ...range(s.render.exposure, 0.2, 3, 0.05, (v, fin) => { s.render.exposure = v; app.env.configure(s.render); if (fin) app.changed(); })),
+        h('div', { class: 'gf' }, 'Los materiales toman reflejos y luz del entorno: el metal y lo pulido se ven reales. El mapeo de tonos evita que las luces fuertes se quemen.')),
       group('Rendimiento',
         cell('Calidad', select(Object.entries(QUALITY).map(([k, q]) => ({ value: k, label: q.label })), s.quality, (v) => set('quality', v))),
         cell('Modo retro al jugar', chk(s.retro, (v) => set('retro', v))),
@@ -692,8 +700,13 @@ export class UI {
     if (ref) body.append(this.geoGroup(g, d, ref, upd));
 
     const ap = [];
-    if (MESH_TYPES.includes(d.type) || ['salida', 'enemigo', 'sprite', 'pickup', 'luz', 'trigger'].includes(d.type)) ap.push(cell('Color', color(d.color, (v) => { d.color = v; upd(true); })));
-    if (MESH_TYPES.includes(d.type)) {
+    const usesMat = MESH_TYPES.includes(d.type) && Array.isArray(d.mats) && d.mats.length;
+    if ((MESH_TYPES.includes(d.type) && !usesMat) || ['salida', 'enemigo', 'sprite', 'pickup', 'luz', 'trigger'].includes(d.type)) ap.push(cell('Color', color(d.color, (v) => { d.color = v; upd(true); })));
+    if (usesMat) {
+      if (d.type === 'cubo' || d.type === 'plano') ap.push(cell('UV en mundo', chk(d.uvMundo, (v) => { d.uvMundo = v; upd(true); })));
+      if (d.type === 'escalera') ap.push(cell('Peldaños', num(d.steps || 5, (v) => { d.steps = Math.max(2, Math.round(v)); upd(true); }, 1)));
+    } else if (MESH_TYPES.includes(d.type)) {
+      ap.push(bar(btn('● Usar un material (metal, rugosidad, brillo…)', () => { ensureMats(d); upd(true); this.renderInspector(true); }, 'blue')));
       ap.push(
         cell('Textura', select([{ value: '', label: 'Ninguna' }, { group: 'Procedurales', items: PROC_TEXTURES.map(t => ({ value: t, label: t })) }, { group: 'Mis imágenes', items: assets.list('image').map(a => ({ value: 'img:' + a.id, label: a.name })) }], d.texture, (v) => { d.texture = v; upd(true); })),
         cell('Repetición', h('div', { class: 'vec' }, h('span', { class: 'axis' }, 'U'), num(d.tile[0], (v) => { d.tile[0] = v; upd(true); }), h('span', { class: 'axis' }, 'V'), num(d.tile[1], (v) => { d.tile[1] = v; upd(true); }))));
@@ -702,12 +715,11 @@ export class UI {
     }
     if (d.type === 'luz') ap.push(cell('Intensidad', num(d.light.intensity, (v) => { d.light.intensity = v; upd(true); }, 0.5)), cell('Alcance', num(d.light.distance, (v) => { d.light.distance = v; upd(true); }, 1)));
     if (d.type === 'malla') ap.push(
-      cell('Color', color(d.color, (v) => { d.color = v; upd(true); })),
-      cell('Textura', select([{ value: '', label: 'Ninguna' }, { group: 'Procedurales', items: PROC_TEXTURES.map(t => ({ value: t, label: t })) }, { group: 'Mis imágenes', items: assets.list('image').map(a => ({ value: 'img:' + a.id, label: a.name })) }], d.texture || '', (v) => { d.texture = v; upd(true); })),
-      cell('Escala de textura', num(typeof d.tile === 'number' ? d.tile : 1, (v) => { d.tile = Math.max(0.05, v); upd(true); }, 0.1)),
-      h('div', { class: 'gf' }, `${(d.mesh?.v.length || 0) / 3} vértices · ${d.mesh?.f.length || 0} caras. Las texturas se proyectan por cara (1 repetición cada 2 m).`),
+      cell('Sombreado', select([{ value: 'plano', label: 'Plano (caras)' }, { value: 'suave', label: 'Suave' }, { value: 'auto', label: 'Suave automático (30°)' }], !d.mesh.smooth ? 'plano' : (d.mesh.smoothAngle ?? 180) < 180 ? 'auto' : 'suave', (v) => { if (v === 'plano') { delete d.mesh.smooth; delete d.mesh.smoothAngle; } else { d.mesh.smooth = true; d.mesh.smoothAngle = v === 'auto' ? 30 : 180; } this.app.worldEd.meshG === g ? this.app.worldEd.rebuildMeshVisual(g, true) : upd(true); this.app.changed(); })),
+      h('div', { class: 'gf' }, `${(d.mesh?.v.length || 0) / 3} vértices · ${d.mesh?.f.length || 0} caras · ${d.mats?.length || 1} material(es). Sin UV propias, las texturas se proyectan por cara (1 repetición cada 2 m).`),
       bar(btn('◇ Editar vértices y caras', () => this.app.worldEd.open('malla'), 'blue')));
     if (ap.length) body.append(group(d.type === 'luz' ? '☼ Luz' : d.type === 'malla' ? '◇ Malla editable' : '◧ Renderer', ...ap));
+    if (d.type === 'malla' || usesMat) body.append(...materialGroup(this, g, d));
     if (d.type === 'malla') body.append(this.app.worldEd.modifiersGroup(g));
     if (d.type === 'terreno') {
       const T = d.terrain || (d.terrain = { size: 128, res: 1, mat: 'pasto' }), surf = g.userData.city?.surface;

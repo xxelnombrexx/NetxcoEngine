@@ -26,7 +26,7 @@ export class StatusBar {
     addEventListener('pointerdown', (e) => { const t = e.pointerType === 'mouse' ? 'mouse' : 'touch'; if (t !== this.input) { this.input = t; this._key = ''; } }, true);
     addEventListener('keydown', () => { if (this.input !== 'mouse') { this.input = 'mouse'; this._key = ''; } }, true);
     // qué hay bajo el ratón (editor UV, Lógica, vista 3D…)
-    addEventListener('pointerover', (e) => { const z = e.target.closest?.('#uved') ? 'uv' : e.target.closest?.('#logic') ? 'logica' : e.target.closest?.('.dock,#sheet') ? 'panel' : 'vista'; if (z !== this.zone) { this.zone = z; this._key = ''; } }, true);
+    addEventListener('pointerover', (e) => { const z = e.target.closest?.('#tpaint') ? 'tpaint' : e.target.closest?.('#uved') ? 'uv' : e.target.closest?.('#logic') ? 'logica' : e.target.closest?.('.dock,#sheet') ? 'panel' : 'vista'; if (z !== this.zone) { this.zone = z; this._key = ''; } }, true);
     let acc = 0;
     app.engine.updaters.add((dt) => { acc += dt; if (acc < 0.2) return; acc = 0; this.update(); });
   }
@@ -77,6 +77,12 @@ export class StatusBar {
     }
     if (w?.active && w.radiusModal) return { title: w.radiusModal.what === 'radio' ? 'Radio del pincel' : 'Fuerza del pincel', hints: [['m:mover', 'Ajustar'], ['m:izq', 'Confirmar'], ['Esc', 'Cancelar']] };
     if (app.editor?.gizmo?.dragging) return { title: 'Transformando', hints: M ? [['m:izq', 'Soltar para confirmar'], ['Ctrl+Z', 'Deshacer']] : [['t:1', 'Suelta para confirmar'], ['t:2', 'Tocar con 2 dedos: deshacer']] };
+    // editor de texturas (espacio Pintura)
+    if (w?.tp?.isOpen && (this.zone === 'tpaint' || (!M && ws === 'pintura'))) {
+      const T = { pincel: 'Pincel', borrar: 'Borrador', difuminar: 'Difuminar', rellenar: 'Rellenar', gotero: 'Gotero', mano: 'Mover la vista' }[w.tp.tool];
+      return { title: `Textura · ${T}`, hints: M ? [['m:izq', w.tp.tool === 'rellenar' ? 'Rellenar' : w.tp.tool === 'gotero' ? 'Tomar color' : 'Pintar'], [['Ctrl', 'm:izq'], 'Gotero'], ['m:central', 'Mover la vista'], ['Espacio', 'Mover la vista'], ['m:rueda', 'Zoom'], ['B E S G I', 'Herramientas'], ['[ ]', 'Tamaño'], ['1-0', 'Opacidad'], ['X', 'Cambiar color'], ['F', 'Encuadrar'], ['Ctrl+Z', 'Deshacer']]
+        : [['t:1', w.tp.tool === 'rellenar' ? 'Tocar: rellenar' : 'Pintar'], ['t:2', 'Zoom y mover'], ['✎', 'Lápiz: la presión cambia el tamaño'], ['↶', 'Deshacer']] };
+    }
     // editor UV bajo el ratón (o en pantalla dividida con el dedo)
     if (w?.active && w.uv?.open && (this.zone === 'uv' || (!M && ws === 'uv'))) {
       if (w.mpActive?.()) return { title: 'Editor UV · pintar', hints: M ? [['m:izq', 'Pintar'], ['m:rueda', 'Zoom'], [['Alt', 'm:izq'], 'Desplazar']] : [['t:1', 'Pintar'], ['t:2', 'Zoom y desplazar']] };

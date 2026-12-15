@@ -61,7 +61,8 @@ export class Workspaces {
   leave(k, next) {
     const app = this.app, w = app.worldEd;
     const keepMesh = MESH_WS.includes(k) && MESH_WS.includes(next);
-    if (k === 'uv') this.setSplit(false);
+    if (k === 'uv' || k === 'pintura') this.setSplit(false);
+    if (k === 'pintura') w.tp?.close();
     if (MESH_WS.includes(k) && !keepMesh && w.active) w.close();
     if (k === 'lienzo' && app.uiEd?.active) app.uiEd.close();
     if (k === 'mapas' && this.ui.current === 'mapa') this.ui.close();
@@ -77,11 +78,11 @@ export class Workspaces {
       else if (w.uv?.open) w.uv.toggle(false);
       return;
     }
-    if (k === 'pintura') {
-      const mesh = this.findMesh();
-      if (mesh && app.objects.get(app.selected)?.userData.entity?.type !== 'malla') app.select(mesh);
+    if (k === 'pintura') {   // editor de texturas 2D a la izquierda, vista 3D a la derecha
+      if (!await this.ensureMesh()) return;
       if (w.uv?.open) w.uv.toggle(false);
       if (w.active) w.setTab('pintar'); else w.open('pintar');
+      this.setSplit(true, 'tp'); await w.tp.open(); w.applyNav();
       return;
     }
     if (k === 'lienzo') { if (w.active) w.close(); this.ui.close(); if (!app.uiEd.active) app.uiEd.open(); return; }
@@ -115,7 +116,12 @@ export class Workspaces {
     else if (this.cur === 'logica' && this.logic.isOpen) k = 'logica';
     else if (this.ui.current === 'mapa' && this.cur === 'mapas') k = 'mapas';
     else k = 'escena';
-    if (k !== this.cur) { if (this.cur === 'uv') this.setSplit(false); this.cur = k; this.renderBar(); }
+    if (k !== this.cur) {
+      if (this.cur === 'uv' || this.cur === 'pintura') this.setSplit(false);
+      if (this.cur === 'pintura') w.tp?.close();
+      if (k === 'pintura' && w.mpActive?.()) { this.setSplit(true, 'tp'); w.tp.open(); }
+      this.cur = k; this.renderBar();
+    }
     if (this.cur === 'logica') this.logic.tick();
   }
 
@@ -154,10 +160,13 @@ export class Workspaces {
     addEventListener('resize', () => { if (this.split) this.applySplit(); });
     this._r = r;
   }
-  setSplit(on) {
-    this.split = on; document.body.classList.toggle('ws-uvsplit', on);
+  setSplit(on, kind = 'uv') {
+    this.split = on;
+    document.body.classList.toggle('ws-split', on);
+    document.body.classList.toggle('ws-uvsplit', on && kind === 'uv');
+    document.body.classList.toggle('ws-tpsplit', on && kind === 'tp');
     if (on) this.applySplit(); else { this._r.setProperty('--uvw', '0px'); this._r.setProperty('--uvh', '0px'); }
-    requestAnimationFrame(() => { this.app.engine.resize(); this.app.worldEd.uv?.draw(); });
+    requestAnimationFrame(() => { this.app.engine.resize(); this.app.worldEd.uv?.draw(); this.app.worldEd.tp?.requestDraw(); });
   }
   applySplit() {
     const z = uiZoom(), W = innerWidth / z, H = innerHeight / z, port = H > W;
@@ -166,7 +175,7 @@ export class Workspaces {
     const hh = Math.max(140, Math.min(H - 220, this.uvw?.h || Math.round(H * 0.42)));
     this._r.setProperty('--uvw', port ? '0px' : w + 'px');
     this._r.setProperty('--uvh', port ? hh + 'px' : '0px');
-    this.app.worldEd.uv?.draw();
+    this.app.worldEd.uv?.draw(); this.app.worldEd.tp?.requestDraw();
   }
 }
 

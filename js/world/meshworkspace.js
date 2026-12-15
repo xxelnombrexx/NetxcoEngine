@@ -5,6 +5,7 @@
 //   la rueda acerca, el izquierdo selecciona / pinta y aparece abajo una barra con los atajos.
 // - Malla: selección con caja, sumar con Mayús, bucles con Alt, corte en bucle (Ctrl+R),
 //   mover / rotar / escalar con G / R / S (con X Y Z para el eje y números para el valor).
+import { TexPaint } from './texpaint.js';
 import * as THREE from 'three';
 import { h } from '../editor/dom.js';
 import * as MD from './meshdata.js';
@@ -31,6 +32,7 @@ export const MeshWorkspace = {
     this.knifeEl = h('div', { id: 'wknife', class: 'hidden' }); ui.append(this.knifeEl);
     this.uvAnchor = h('div', { id: 'uv-anchor' }); ui.append(this.uvAnchor);
     this.uv = new UVEditor(this);
+    this.tp = new TexPaint(this);   // pintura de texturas 2D (espacio Pintura)
     this.bindMeshPointer();
     this.bindKeys();
   },
@@ -117,10 +119,9 @@ export const MeshWorkspace = {
     if (this.tab === 'esculpir') {
       Object.entries(SCULPT_TOOLS).forEach(([k, t], i) => items.push(b(t.icon, `${t.name}${this.kbm ? ' (' + (i + 1) + ')' : ''}`, this.S.tool === k, () => { this.S.tool = k; this.updateShelf(); this.updateHud(); this.app.ui.renderInspector(); })));
       items.push(sep(), b('✋', 'Navegar con un dedo', this.nav, () => { this.nav = !this.nav; this.applyNav(); this.updateShelf(); }), b('↶', 'Deshacer trazo (Ctrl+Z)', false, () => this.undoLast()));
-    } else if (this.tab === 'pintar' && this.mpActive()) {
-      for (const [k, ic, nm] of [['pincel', '🖌', 'Pincel'], ['borrar', '⌫', 'Borrar'], ['difuminar', '💧', 'Difuminar'], ['gotero', '💉', 'Gotero (toma un color)']]) items.push(b(ic, nm, this.MP.tool === k, () => { this.MP.tool = k; this.updateShelf(); this.app.ui.renderInspector(); }));
-      items.push(sep(), b('🪣', 'Rellenar todo con el color', false, () => this.mpFill()), b('🗺', 'Editor UV (ver y pintar en 2D)', this.uv?.open, () => { this.uv.bg = 'textura'; this.uv.toggle(); }));
-      items.push(sep(), b('✋', 'Navegar con un dedo', this.nav, () => { this.nav = !this.nav; this.applyNav(); this.updateShelf(); }), b('↶', 'Deshacer trazo (Ctrl+Z)', false, () => this.undoLast()));
+    } else if (this.tab === 'pintar' && this.mpActive()) {   // las herramientas están en el editor de texturas 2D
+      for (const [k, ic, nm] of [['pincel', '🖌', 'Pincel'], ['borrar', '⌫', 'Borrador'], ['difuminar', '💧', 'Difuminar'], ['rellenar', '🪣', 'Rellenar'], ['gotero', '💉', 'Gotero']]) items.push(b(ic, nm, this.tp?.tool === k, () => this.tp.setTool(k)));
+      items.push(sep(), b('🖐', 'Pintar también en la vista 3D', this.MP.paint3d, () => { this.MP.paint3d = !this.MP.paint3d; this.applyNav(); this.updateShelf(); }), b('↶', 'Deshacer (Ctrl+Z)', false, () => this.tp.undoStep()));
     } else if (this.tab === 'pintar') {
       for (const [k, ic, nm] of [['material', '▦', 'Material'], ['color', '●', 'Color'], ['borrar', '⌫', 'Borrar pintura']]) items.push(b(ic, nm, this.P.tool === k, () => { this.P.tool = k; this.updateShelf(); this.app.ui.renderInspector(); }));
       items.push(sep(), b('✋', 'Navegar con un dedo', this.nav, () => { this.nav = !this.nav; this.applyNav(); this.updateShelf(); }), b('↶', 'Deshacer trazo (Ctrl+Z)', false, () => this.undoLast()));
@@ -243,7 +244,7 @@ export const MeshWorkspace = {
     const hits = [];
     if (M.mode === 'vertice') for (let i = 0; i < m.v.length / 3; i++) { if (inside(MD.V(m, i))) hits.push(i); }
     else if (M.mode === 'arista') for (const [a, b] of MD.edges(m)) { if (inside(MD.V(m, a)) && inside(MD.V(m, b))) hits.push(a + '_' + b); }
-    else m.f.forEach((f, fi) => { if (inside(MD.faceCenter(m, f))) hits.push(fi); });
+    else m.f.forEach((f, fi) => { if (inside(MD.faceCenter(m, f)) || f.filter(v => inside(MD.V(m, v))).length * 2 >= f.length) hits.push(fi); });   // el centro, o la mitad de sus esquinas, dentro de la caja
     if (!add && !sub) M.sel.clear();
     for (const k of hits) sub ? M.sel.delete(k) : M.sel.add(k);
     this.refreshMesh(); this.app.ui.renderInspector();

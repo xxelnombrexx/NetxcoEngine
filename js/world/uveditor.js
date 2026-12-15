@@ -250,7 +250,7 @@ export class UVEditor {
       const r = this.rect(), x = e.clientX - r.left, y = e.clientY - r.top;
       if (e.button === 1 || (e.button === 0 && e.altKey)) { act = { pan: true, x: e.clientX, y: e.clientY, v: { ...this.view } }; return; }
       if (!this.m) return;
-      if (this.we.mpActive() && this.we.mp && e.button === 0 && !e.shiftKey) {   // en modo Pintar: el editor UV es un lienzo
+      if (false && this.we.mpActive() && this.we.mp && e.button === 0 && !e.shiftKey) {   // v3.4: la pintura se hace en el editor de texturas   // en modo Pintar: el editor UV es un lienzo
         const [u, v] = this.toUV(x, y); act = { paint: true, last: [u, v] }; this.we.mpBegin();
         this.we.mpDabUV(u, v, this.we.MP.radius * this.we.mp.pxPerM); this.draw(); return;
       }

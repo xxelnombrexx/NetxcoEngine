@@ -1,4 +1,5 @@
 // GameObjects: datos serializables (JSON) -> objetos 3D
+import { threeMaterial, ensureMats, objectMaterials } from './materials.js';
 import { buildVehicleMesh, VEHICLE_DEFAULTS } from '../game/vehicles.js';
 import { LIFE_DEFAULTS, MISSION_DEFAULTS } from '../play/citylife.js';
 import * as THREE from 'three';
@@ -184,6 +185,7 @@ function ownClone(tex, tile) {
 function editorOnly(o) { o.userData.editorOnly = true; return o; }
 
 async function meshMaterial(d) {
+  if (Array.isArray(d.mats) && d.mats.length) return threeMaterial(ensureMats(d)[0]);   // material del proyecto (compartido)
   const m = r32Material(new THREE.MeshLambertMaterial({ color: d.color }));
   const tex = await resolveTexture(d.texture);
   if (tex) { m.map = ownClone(tex, d.tile); }
@@ -221,13 +223,13 @@ export async function buildVisual(g, d) {
       else if (d.type === 'cilindro') geo = SHARED.cyl;
       else geo = SHARED.sph;
       const mat = await meshMaterial(d);
-      if (d.type === 'plano') mat.side = THREE.DoubleSide;
+      if (d.type === 'plano' && !mat.userData.sharedMat) mat.side = THREE.DoubleSide;
       g.add(new THREE.Mesh(geo, mat));
       break;
     }
     case 'cono': case 'piramide': case 'prisma': case 'capsula': case 'toroide': case 'icosaedro': case 'rampa': {
       const mat = await meshMaterial(d);
-      if (d.type === 'icosaedro' || d.type === 'piramide') mat.flatShading = true;
+      if ((d.type === 'icosaedro' || d.type === 'piramide') && !mat.userData.sharedMat) mat.flatShading = true;
       g.add(new THREE.Mesh(SHARED[d.type], mat));
       break;
     }
@@ -385,10 +387,10 @@ export async function buildVisual(g, d) {
       break;
     }
     case 'malla': {
-      const m = await meshMaterial({ ...d, uvMundo: false, tile: 1 });
-      if (m.map) { m.map.repeat.set(1, 1); }
-      const geo = meshGeometry(evaluate(d), d.tile || 1);   // con los modificadores aplicados
-      const mesh = new THREE.Mesh(geo, m); mesh.userData.editMesh = true;
+      // materiales del proyecto: uno por ranura; cada cara usa el de su ranura (mesh.fmat)
+      const mats = objectMaterials(d);
+      const geo = meshGeometry(evaluate(d), 1);   // con los modificadores aplicados; la repetición la da el material
+      const mesh = new THREE.Mesh(geo, geo.groups.length ? mats : mats[0]); mesh.userData.editMesh = true;
       g.add(mesh);
       if (d.modifiers?.some(x => x.on !== false)) {   // la malla base (invisible) sirve para tocar caras al editar
         const pick = new THREE.Mesh(meshGeometry(d.mesh || MESH_DEFAULT, 1), new THREE.MeshBasicMaterial({ visible: false }));
@@ -453,6 +455,7 @@ export function disposeObject(o) {
     if (c.geometry && !c.isSprite && !c.geometry.userData?.shared) c.geometry.dispose();
     const mats = Array.isArray(c.material) ? c.material : (c.material ? [c.material] : []);
     for (const m of mats) {
+      if (m.userData?.sharedMat) continue;   // material del proyecto: lo usan otros objetos
       if (m.map && m.map.userData?.owned) m.map.dispose();
       m.dispose();
     }

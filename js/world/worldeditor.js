@@ -1,6 +1,8 @@
 // Editor de malla: esculpir terreno, pintar texturas, editar mallas (vértices/aristas/caras) y arquitectura.
 // La pantalla completa, el teclado/ratón y la selección avanzada están en meshworkspace.js.
 // Un dedo = pincel; dos dedos = mover la cámara; ✋ = navegar con un dedo.
+import { objectMaterials } from '../core/materials.js';
+import { materialGroup } from '../editor/matpanel.js';
 import * as THREE from 'three';
 import { h, cell, group, btn, bar, select, num, chk, color, range } from '../editor/dom.js';
 import { SCULPT_TOOLS, FALLOFFS, PAINT_MATERIALS, materialURL, sculptDab, paintDab } from './brushes.js';
@@ -17,7 +19,7 @@ export class WorldEditor {
   constructor(app) {
     this.app = app; this.active = false; this.tab = 'esculpir'; this.nav = false;
     this.S = { tool: 'subir', radius: 6, strength: 0.5, falloff: 'suave', levelH: 10, terraceH: 3, flatH: 0 };
-    this.MP = { tool: 'pincel', color: '#c94f4f', radius: 0.15, opacity: 0.8, hardness: 0.3, res: 1024 };
+    this.MP = { tool: 'pincel', color: '#c94f4f', radius: 0.15, opacity: 0.8, hardness: 0.3, res: 1024, paint3d: false };
     this.P = { tool: 'material', mat: 'adoquin', color: '#c94f4f', radius: 3, opacity: 0.7, hardness: 0.4, scale: 1 };
     this.M = { mode: 'cara', add: false, sel: new Set(), dist: 0.5, tool: 'tocar', cuts: 1, bevel: 0.1 };
     this.A = { kind: 'pared', params: {}, drawing: false, pts: [], alto: 2.8, grosor: 0.2, point: null };
@@ -63,9 +65,9 @@ export class WorldEditor {
     this.updateHud(); this.app.ui.renderInspector(true);
   }
   setTab(t) { if (this.modal) this.cancelModal(); this.tab = t; this.cancelWall(); this.cursor.visible = false; if (t !== 'malla') { this.clearOverlay(); this.app.editor.attach(null); } this.applyNav(); this.refreshMesh(); this.updateHud(); this.updateShelf(); this.updateStatus(); this.app.ui.renderInspector(true); }
-  get brushMode() { return this.active && !this.nav && (this.tab === 'esculpir' || this.tab === 'pintar'); }
+  get brushMode() { return this.active && !this.nav && (this.tab === 'esculpir' || (this.tab === 'pintar' && !(this.mpActive() && !this.MP.paint3d))); }
   applyNav() {
-    const o = this.app.editor.orbit, brush = this.active && !this.nav && (this.tab === 'esculpir' || this.tab === 'pintar' || (this.tab === 'arq' && this.A.drawing));
+    const o = this.app.editor.orbit, brush = this.active && !this.nav && (this.tab === 'esculpir' || (this.tab === 'pintar' && !(this.mpActive() && !this.MP.paint3d)) || (this.tab === 'arq' && this.A.drawing));
     const V = this.app.view, baseT = V ? V.touches() : { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }, baseM = V ? V.mouse() : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
     const meshTool = this.active && !this.nav && this.tab === 'malla' && ['caja', 'corte', 'bucle', 'cuchillo'].includes(this.M.tool);
     o.touches = brush || meshTool ? { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN } : baseT;
@@ -303,7 +305,8 @@ export class WorldEditor {
   endVertDrag() { if (!this._drag) return; this._drag = null; this.commitMesh(); }
   rebuildMeshVisual(g, overlay = true) {
     const d = g.userData.entity, mesh = g.children.find(o => o.userData.editMesh); if (!mesh) return;
-    const old = mesh.geometry; mesh.geometry = MD.meshGeometry(MD.evaluate(d), d.tile || 1); old.dispose();
+    const old = mesh.geometry; mesh.geometry = MD.meshGeometry(MD.evaluate(d), 1); old.dispose();
+    const mats = objectMaterials(d); mesh.material = mesh.geometry.groups.length ? mats : mats[0];   // ranuras de material por cara
     // malla base invisible para tocar caras cuando hay modificadores
     let pick = g.children.find(o => o.userData.pickMesh);
     const mods = d.modifiers?.some(x => x.on !== false);
@@ -465,19 +468,9 @@ export class WorldEditor {
         S.tool === 'terrazas' ? cell('Alto de escalón', num(S.terraceH, (v) => { S.terraceH = Math.max(0.25, v); }, 0.25), h('span', { class: 'val' }, 'm')) : null,
         h('div', { class: 'gf' }, 'Un dedo esculpe; dos dedos mueven la cámara (o activa ✋). Subir, Bajar y Ruido siguen actuando si mantienes el dedo quieto. Los cambios se guardan solos.')));
     }
-    if (this.tab === 'pintar' && this.mpActive()) {
-      const MP = this.MP, mp = this.mp, g = this.mpGroup();
-      if (!mp || mp.g !== g) this.mpEnsure().then(() => { this.updateShelf(); this.app.ui.renderInspector(); });
-      const tools = [['pincel', '🖌', 'Pincel'], ['borrar', '⌫', 'Borrar'], ['difuminar', '💧', 'Difuminar'], ['gotero', '💉', 'Gotero']];
-      body.append(group('🎨 Pintar sobre la malla',
-        h('div', { class: 'wtools' }, ...tools.map(([k, ic, nm]) => h('button', { class: 'wtool' + (MP.tool === k ? ' on' : ''), onclick: () => { MP.tool = k; this.updateShelf(); this.app.ui.renderInspector(); } }, h('b', {}, ic), h('small', {}, nm)))),
-        cell('Color', color(MP.color, (v) => { MP.color = v; })),
-        cell('Radio', ...range(MP.radius, 0.01, 3, 0.01, (v) => { MP.radius = v; }, (v) => v < 1 ? Math.round(v * 100) + ' cm' : v.toFixed(2) + ' m')),
-        cell('Opacidad', ...range(MP.opacity, 0.02, 1, 0.02, (v) => { MP.opacity = v; }, (v) => Math.round(v * 100) + '%')),
-        cell('Dureza del borde', ...range(MP.hardness, 0, 0.95, 0.05, (v) => { MP.hardness = v; }, (v) => Math.round(v * 100) + '%')),
-        cell('Resolución', select([512, 1024, 2048].map(r => ({ value: r, label: `${r} × ${r}` })), mp?.res || MP.res, (v) => { MP.res = +v; this.mpResize(+v); })),
-        h('div', { class: 'wops' }, btn('🪣 Rellenar todo', () => this.mpFill()), btn('🧽 Limpiar', () => { if (confirm('¿Borrar toda la pintura de esta malla?')) this.mpClear(); }), btn('↶ Deshacer', () => this.undoLast()), btn('🖼 Ver en el editor UV', () => { this.uv.bg = 'textura'; if (!this.uv.open) this.uv.toggle(true); else this.uv.loadBg(); }), btn('⬇ Exportar PNG', () => this.mpExport())),
-        h('div', { class: 'gf' }, mp ? `Lienzo ${mp.res}×${mp.res}, guardado en Recursos › Texturas pintadas. Pinta sobre la malla o directo en el editor UV. Un dedo pinta; dos dedos mueven la cámara.` : 'Preparando el lienzo…')));
+    if (this.tab === 'pintar' && this.mpActive()) {   // pintura de texturas: pincel, color, capas (texpaint.js)
+      if (!this.tp.isOpen || this.tp.g !== this.mpGroup()) this.mpEnsure();
+      body.append(...this.tp.panel());
       return;
     }
     if (this.tab === 'pintar') {
@@ -522,6 +515,7 @@ export class WorldEditor {
           bar(btn(this.uv?.open ? 'Cerrar el editor UV' : '🖼 Abrir el editor UV', () => { this.uv.toggle(); this.app.ui.renderInspector(); })),
           h('div', { class: 'gf' }, `${m.fuv ? m.fuv.filter(Boolean).length + ' cara(s) con UV propias' : 'Sin UV propias (proyección automática)'} · ${(m.seams || []).length} costura(s). Marca costuras en las aristas (rojo) donde quieres "cortar" la piel, y luego Desplegar. Se aplica a las caras elegidas, o a toda la malla.`)));
         body.append(this.modifiersGroup(g));
+        body.append(...materialGroup(this.app.ui, g, g.userData.entity));   // materiales y ranuras: asignar a las caras elegidas
       }
     }
     if (this.tab === 'arq') {
@@ -556,4 +550,4 @@ export class WorldEditor {
     }
   }
 }
-Object.assign(WorldEditor.prototype, MeshWorkspace, MeshPaint);
+for (const src of [MeshWorkspace, MeshPaint]) Object.defineProperties(WorldEditor.prototype, Object.getOwnPropertyDescriptors(src));   // con sus getters

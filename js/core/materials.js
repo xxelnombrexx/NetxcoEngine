@@ -1,0 +1,208 @@
+// Materiales (v3.4): biblioteca del proyecto, igual que en los programas de modelado.
+// Cada material es un "BSDF principal": color base, metálico, rugosidad, especular, normal, emisión, alfa,
+// capa transparente, brillo de tela y transmisión, cada uno con su mapa opcional.
+// Los objetos guardan ranuras (d.mats = [id, …]); en una malla editable cada cara elige su ranura (mesh.fmat).
+// Un mismo material se comparte entre todos los objetos que lo usan: cambiarlo los cambia a todos.
+import * as THREE from 'three';
+import { assets } from './assets.js';
+import { getProcTexture } from './textures.js';
+import { r32Material } from '../map/retro32.js';
+
+export const MAT_DEFAULT = {
+  name: 'Material', color: '#cccccc', map: '',
+  metal: 0, rough: 0.5, metalMap: '', roughMap: '',
+  spec: 0.5, specColor: '#ffffff', ior: 1.5,
+  normalMap: '', normalScale: 1, aoMap: '', aoStrength: 1,
+  emissive: '#000000', emissiveStrength: 1, emissiveMap: '',
+  opacity: 1, blend: 'opaco', alphaCut: 0.5,
+  clearcoat: 0, clearcoatRough: 0.03, sheen: 0, sheenColor: '#ffffff', sheenRough: 0.5,
+  transmission: 0, thickness: 0.2,
+  tile: [1, 1], offset: [0, 0], side: 'frente', flat: false, unlit: false,
+};
+// mapas que se pueden pintar y el valor que toman en el material cuando se pintan
+export const CHANNELS = {
+  color: { label: 'Color base', key: 'map', color: true },
+  rough: { label: 'Rugosidad', key: 'roughMap' },
+  metal: { label: 'Metálico', key: 'metalMap' },
+  emissive: { label: 'Emisión', key: 'emissiveMap', color: true },
+  ao: { label: 'Oclusión', key: 'aoMap' },
+};
+
+let lib = {};            // proj.materials
+let defId = null;
+const cache = new Map(); // id → { mat: THREE.Material, unlit, sig }
+const listeners = new Set();
+export const onMaterials = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+const emit = (id) => { for (const fn of listeners) try { fn(id); } catch { /* */ } };
+
+export function bindLibrary(proj) {
+  proj.materials = proj.materials && typeof proj.materials === 'object' ? proj.materials : {};
+  lib = proj.materials; defId = null;
+  for (const c of cache.values()) c.mat.dispose();
+  cache.clear();
+  for (const [id, m] of Object.entries(lib)) lib[id] = normalize({ ...m, id });
+}
+function normalize(m) {
+  const o = { ...structuredClone(MAT_DEFAULT), ...m };
+  if (!Array.isArray(o.tile)) o.tile = [+o.tile || 1, +o.tile || 1];
+  if (!Array.isArray(o.offset)) o.offset = [0, 0];
+  return o;
+}
+const mid = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+export const getMat = (id) => lib[id] || null;
+export const matList = () => Object.values(lib).sort((a, b) => a.name.localeCompare(b.name));
+function uniqueName(base) { const names = new Set(Object.values(lib).map(m => m.name)); if (!names.has(base)) return base; let i = 1; while (names.has(`${base}.${String(i).padStart(3, '0')}`)) i++; return `${base}.${String(i).padStart(3, '0')}`; }
+export function newMat(props = {}) {
+  const id = mid(), m = normalize({ ...props, id });
+  m.name = uniqueName(props.name || 'Material');
+  lib[id] = m; emit(id); return m;
+}
+export function dupMat(id) { const s = lib[id]; if (!s) return null; const c = structuredClone(s); delete c.paint; return newMat({ ...c, name: s.name }); }
+export function deleteMat(id) { delete lib[id]; const c = cache.get(id); if (c) { c.mat.dispose(); cache.delete(id); } emit(id); }
+/** el material de siempre (como el que trae un cubo nuevo): gris, rugosidad media */
+export function defaultMat() {
+  if (defId && lib[defId]) return defId;
+  const f = Object.values(lib).find(m => m.isDefault); if (f) return (defId = f.id);
+  const m = newMat({ name: 'Material', isDefault: true }); return (defId = m.id);
+}
+/** objetos que usan cada material (para la etiqueta "3 usuarios" y para no borrar uno en uso) */
+export function usersOf(id, entities) { return entities.filter(d => d.mats?.includes(id)).length; }
+
+/** malla o figura sin material: le da el de siempre, o uno con sus colores y texturas antiguas */
+export function ensureMats(d) {
+  if (Array.isArray(d.mats) && d.mats.length && d.mats.every(id => lib[id])) return d.mats;
+  const legacy = (d.color && d.color.toLowerCase() !== '#cccccc' && d.color.toLowerCase() !== '#ffffff') || d.texture || d.paintTex;
+  if (!legacy) { d.mats = [defaultMat()]; return d.mats; }
+  const t = d.type === 'malla' ? (typeof d.tile === 'number' ? d.tile : 1) : 1;
+  const m = newMat({ name: d.name || 'Material', color: d.texture ? '#ffffff' : (d.color || '#cccccc'), map: d.texture || '', rough: 0.8, tile: [t, t], blend: d.texture?.startsWith('img:') && d.cutout !== 0 ? 'recorte' : 'opaco', alphaCut: d.cutout ?? 0.4, side: d.texture?.startsWith('img:') && d.cutout !== 0 ? 'ambas' : 'frente' });
+  if (d.texture && d.color && d.color.toLowerCase() !== '#ffffff') m.color = d.color;
+  d.mats = [m.id];
+  return d.mats;
+}
+
+// ---------------- texturas ----------------
+const texCache = new Map();   // clave+uso → Promise<Texture>
+async function resolveTex(key) {
+  if (!key) return null;
+  if (key.startsWith('img:')) { try { return await assets.texture(key.slice(4)); } catch { return null; } }
+  return getProcTexture(key);
+}
+/** textura lista para un mapa: color (sRGB) o datos (lineal), con la repetición del material */
+async function mapTex(key, m, isColor) {
+  if (!key) return null;
+  const k = key + (isColor ? '|c' : '|d') + '|' + m.tile + '|' + m.offset;
+  if (!texCache.has(k)) texCache.set(k, (async () => {
+    const src = await resolveTex(key); if (!src) return null;
+    const t = src.clone(); t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(m.tile[0], m.tile[1]); t.offset.set(m.offset[0], m.offset[1]);
+    t.needsUpdate = true; t.userData.shared = true; return t;
+  })());
+  return texCache.get(k);
+}
+export function forgetTexture(key) { for (const k of [...texCache.keys()]) if (k.startsWith(key + '|')) texCache.delete(k); }
+
+// ---------------- material de three ----------------
+const live = new Map();   // id → { canal: CanvasTexture } (pintura en curso: el editor pone su lienzo)
+export function setLiveMap(id, channel, tex) {
+  const L = live.get(id) || {}; if (tex) L[channel] = tex; else delete L[channel]; live.set(id, L);
+  const c = cache.get(id); if (c) applyMaps(c.mat, lib[id]);
+}
+/** el material compartido de three para un id (se crea una vez y se actualiza en el lugar) */
+export function threeMaterial(id, opts = {}) {
+  const m = lib[id] || lib[defaultMat()];
+  id = m.id;
+  let c = cache.get(id);
+  if (!c || c.unlit !== !!m.unlit) {
+    if (c) c.mat.dispose();
+    const base = m.unlit ? new THREE.MeshBasicMaterial() : new THREE.MeshPhysicalMaterial();
+    const mat = opts.retro === false ? base : r32Material(base);
+    mat.userData.sharedMat = id;
+    c = { mat, unlit: !!m.unlit };
+    cache.set(id, c);
+    applyProps(mat, m);
+  }
+  return c.mat;
+}
+/** copia las propiedades del material del proyecto al de three (rápido: se usa al mover un deslizador) */
+export function applyProps(mat, m) {
+  mat.name = m.name;
+  mat.color.set(m.color);
+  mat.side = m.side === 'ambas' ? THREE.DoubleSide : THREE.FrontSide;
+  mat.transparent = m.blend === 'mezcla'; mat.depthWrite = m.blend !== 'mezcla';
+  mat.opacity = m.opacity; mat.alphaTest = m.blend === 'recorte' ? m.alphaCut : 0;
+  if (!m.unlit) {
+    mat.metalness = m.metal; mat.roughness = m.rough; mat.flatShading = !!m.flat;
+    mat.emissive.set(m.emissive); mat.emissiveIntensity = m.emissiveStrength;
+    mat.normalScale.set(m.normalScale, m.normalScale); mat.aoMapIntensity = m.aoStrength;
+    if (mat.isMeshPhysicalMaterial) {
+      mat.specularIntensity = m.spec * 2; mat.specularColor.set(m.specColor); mat.ior = m.ior;
+      mat.clearcoat = m.clearcoat; mat.clearcoatRoughness = m.clearcoatRough;
+      mat.sheen = m.sheen; mat.sheenColor.set(m.sheenColor); mat.sheenRoughness = m.sheenRough;
+      mat.transmission = m.transmission; mat.thickness = m.thickness;
+    }
+  }
+  mat.needsUpdate = true;
+  applyMaps(mat, m);
+}
+let mapToken = 0;
+async function applyMaps(mat, m) {
+  const tok = (mat.userData.mapTok = ++mapToken), L = live.get(m.id) || {};
+  const want = { map: [m.map, true, 'color'], roughnessMap: [m.roughMap, false, 'rough'], metalnessMap: [m.metalMap, false, 'metal'], normalMap: [m.normalMap, false, null], emissiveMap: [m.emissiveMap, true, 'emissive'], aoMap: [m.aoMap, false, 'ao'] };
+  const got = {};
+  for (const [slot, [key, isColor, ch]] of Object.entries(want)) {
+    if (m.unlit && slot !== 'map') continue;
+    got[slot] = ch && L[ch] ? L[ch] : await mapTex(key, m, isColor);
+  }
+  if (mat.userData.mapTok !== tok) return;   // llegó otro cambio mientras cargaban las imágenes
+  let changed = false;
+  for (const [slot, t] of Object.entries(got)) {
+    if (t && t.isCanvasTexture) { t.repeat.set(m.tile[0], m.tile[1]); t.offset.set(m.offset[0], m.offset[1]); }
+    if ((mat[slot] || null) !== (t || null)) { mat[slot] = t || null; changed = true; }
+  }
+  if (changed) mat.needsUpdate = true;
+}
+/** actualiza un material en vivo (deslizadores del panel); estructural = sin luz, que cambia el tipo */
+export function updateMat(id, patch, app) {
+  const m = lib[id]; if (!m) return;
+  const unlitChanged = 'unlit' in patch && !!patch.unlit !== !!m.unlit;
+  Object.assign(m, patch);
+  if (Object.keys(patch).some(k => /Map$|^map$|^tile$|^offset$/.test(k))) { /* las texturas se resuelven solas */ }
+  const c = cache.get(id);
+  if (unlitChanged) { threeMaterial(id); app?.rebuildUsers?.(id); }
+  else if (c) applyProps(c.mat, m);
+  emit(id);
+}
+/** materiales de three para un objeto: uno por ranura (o uno solo) */
+export function objectMaterials(d) {
+  const ids = ensureMats(d);
+  return ids.map(id => threeMaterial(id));
+}
+
+// ---------------- vista previa (esfera) ----------------
+let prev = null;
+export function previewMaterial(renderer, id, size = 96) {
+  if (!prev) {
+    const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 10); cam.position.set(0, 0, 3.4);
+    const sph = new THREE.Mesh(new THREE.SphereGeometry(0.75, 48, 32), new THREE.MeshBasicMaterial());
+    const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(2, 2.5, 3);
+    const f = new THREE.DirectionalLight(0xbfd4ff, 0.7); f.position.set(-3, 0.5, 1);
+    sc.add(sph, k, f, new THREE.AmbientLight(0xffffff, 0.35));
+    // fondo a cuadros para ver la transparencia
+    const cv = document.createElement('canvas'); cv.width = cv.height = 16; const x = cv.getContext('2d');
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? '#6b6b6b' : '#8a8a8a'; x.fillRect(i * 4, j * 4, 4, 4); }
+    const bg = new THREE.CanvasTexture(cv); bg.colorSpace = THREE.SRGBColorSpace; bg.magFilter = THREE.NearestFilter; sc.background = bg;
+    const rt = new THREE.WebGLRenderTarget(size, size, { colorSpace: THREE.SRGBColorSpace });
+    prev = { sc, cam, sph, rt, size, out: document.createElement('canvas') };
+    prev.out.width = prev.out.height = size;
+  }
+  const m = lib[id]; if (!m) return null;
+  prev.sph.material = threeMaterial(id);
+  if (!prev.sc.environment) prev.sc.environment = renderer.__nxStudioEnv || null;
+  const old = renderer.getRenderTarget();
+  renderer.setRenderTarget(prev.rt); renderer.render(prev.sc, prev.cam); renderer.setRenderTarget(old);
+  const px = new Uint8Array(prev.size * prev.size * 4); renderer.readRenderTargetPixels(prev.rt, 0, 0, prev.size, prev.size, px);
+  const x = prev.out.getContext('2d'), img = x.createImageData(prev.size, prev.size);
+  for (let y = 0; y < prev.size; y++) img.data.set(px.subarray((prev.size - 1 - y) * prev.size * 4, (prev.size - y) * prev.size * 4), y * prev.size * 4);
+  x.putImageData(img, 0, 0);
+  return prev.out.toDataURL();
+}

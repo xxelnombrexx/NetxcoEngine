@@ -1,5 +1,7 @@
 // NEXTCO ENGINE — "siguiente río": motor 3D hecho en el celular, para el celular. Punto de entrada.
 import { migrateStorage } from './core/migrate.js';   // primero: pasa los datos antiguos a los nombres de Nextco
+import { bindLibrary } from './core/materials.js';
+import { EnvLight, RENDER_DEFAULTS } from './core/envlight.js';
 import { Workspaces } from './editor/workspaces.js';
 import { applyPrefs, frameGate } from './editor/prefs.js';
 import * as THREE from 'three';
@@ -38,13 +40,14 @@ import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.3';
+export const VERSION = '3.4';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
   constructor() {
     this.engine = new Engine(document.getElementById('viewport'));
     this.world = new World(this.engine);
+    this.env = new EnvLight(this);   // reflejos del cielo o de estudio, mapeo de tonos
     this.particles = new ParticleManager(this.engine);
     this.history = new History(this);
     this.tree = new SceneTree(this);
@@ -74,6 +77,7 @@ class App {
     out.r32 = { on: false, snap: 120, affine: 0.35, dither: true, ...(s?.r32 || {}) };
     out.camanchaca = { on: false, top: 40, thick: 45, dens: 0.012, color: '#c9d3dc', ...(s?.camanchaca || {}) };
     out.drawDistance = +(s?.drawDistance) || 600;
+    out.render = { ...RENDER_DEFAULTS, ...(s?.render || {}) };
     return out;
   }
 
@@ -173,6 +177,7 @@ class App {
     if (!data) { toast('No se pudo abrir el proyecto'); return false; }
     this.projectId = id; projects.currentId = id;
     this.proj = normalizeProject(data);
+    bindLibrary(this.proj);   // materiales del proyecto
     this.sceneId = null;
     await this.openScene(this.proj.current, false);
     if (notify) toast(`Proyecto: ${this.projectName}`);
@@ -407,6 +412,11 @@ class App {
     if (!this.playing) this.world.configure(s, s.game);
     else this.world.skybox.configure(sky);
     this.engine.setRetro(!!s.retro && this.playing);
+    this.env?.configure(s.render);
+  }
+  /** vuelve a armar los objetos que usan un material (cuando cambia de tipo) */
+  async rebuildUsers(matId) {
+    for (const g of this.objects.values()) { const d = g.userData.entity; if (d.mats?.includes(matId)) await buildVisual(g, d); }
   }
 
   // ---------------- guardado ----------------

@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.3",
+ "version": "3.4",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -16,6 +16,7 @@
   "js/editor/docks.js",
   "js/editor/workspaces.js",
   "js/editor/statusbar.js",
+  "js/editor/matpanel.js",
   "js/editor/prefs.js",
   "js/editor/dom.js",
   "js/editor/editor.js",
@@ -38,6 +39,7 @@
   "js/world/surface.js",
   "js/world/uveditor.js",
   "js/world/meshpaint.js",
+  "js/world/texpaint.js",
   "js/world/worldeditor.js",
   "js/game/inventory.js",
   "js/game/items.js",
@@ -72,6 +74,8 @@
   "js/core/events.js",
   "js/core/fsm.js",
   "js/core/gameobject.js",
+  "js/core/materials.js",
+  "js/core/envlight.js",
   "js/core/history.js",
   "js/core/migrate.js",
   "js/core/p2p.js",

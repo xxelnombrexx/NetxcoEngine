@@ -23,10 +23,11 @@ function orientOutward(m, faces, center) {
 }
 // quita vértices sin uso y caras degeneradas
 export function compact(m) {
-  if (Array.isArray(m.fuv) && m.fuv.length === m.f.length) {   // las UV acompañan a sus caras
-    const keep = []; const nf = [], nu = [];
-    m.f.forEach((f, fi) => { const u = m.fuv[fi], kk = f.map((v, i) => v !== f[(i + 1) % f.length]); const ff = f.filter((_, i) => kk[i]), uu = Array.isArray(u) && u.length === f.length ? u.filter((_, i) => kk[i]) : null; if (ff.length >= 3 && new Set(ff).size === ff.length) { nf.push(ff); nu.push(uu); } });
-    m.f = nf; m.fuv = nu;
+  const UV = Array.isArray(m.fuv) && m.fuv.length === m.f.length, FM = Array.isArray(m.fmat) && m.fmat.length === m.f.length;
+  if (UV || FM) {   // las UV y el material de cada cara acompañan a sus caras
+    const nf = [], nu = [], nm = [];
+    m.f.forEach((f, fi) => { const u = UV ? m.fuv[fi] : null, kk = f.map((v, i) => v !== f[(i + 1) % f.length]); const ff = f.filter((_, i) => kk[i]), uu = Array.isArray(u) && u.length === f.length ? u.filter((_, i) => kk[i]) : null; if (ff.length >= 3 && new Set(ff).size === ff.length) { nf.push(ff); nu.push(uu); nm.push(FM ? m.fmat[fi] | 0 : 0); } });
+    m.f = nf; if (UV) m.fuv = nu; if (FM) m.fmat = nm;
   }
   m.f = m.f.map(f => f.filter((v, i) => v !== f[(i + 1) % f.length])).filter(f => f.length >= 3 && new Set(f).size === f.length);
   const used = new Map(), nv = [];
@@ -36,9 +37,19 @@ export function compact(m) {
 
 // ---------- geometría para dibujar (caras planas, UV proyectadas en caja: 1 repetición cada 2 m) ----------
 export function meshGeometry(m, tile = 1) {
-  const pos = [], nor = [], uv = [], triFace = [], s = 0.5 * tile;
-  m.f.forEach((f, fi) => {
-    if (f.length < 3) return;
+  const pos = [], nor = [], uv = [], triFace = [], s = 0.5 * tile, groups = [];
+  // ranuras de material por cara (m.fmat): las caras se ordenan por ranura y cada ranura es un grupo
+  const FM = Array.isArray(m.fmat) && m.fmat.length === m.f.length && m.fmat.some(x => x);
+  const order = m.f.map((_, i) => i); if (FM) order.sort((a, b) => (m.fmat[a] | 0) - (m.fmat[b] | 0) || a - b);
+  // sombreado suave: normal por vértice promediando las caras que forman menos de m.smoothAngle grados
+  let vn = null; const smoothCos = m.smooth ? Math.cos((m.smoothAngle ?? 180) * Math.PI / 180) - 1e-6 : 2;
+  if (m.smooth) { vn = new Map(); m.f.forEach((f) => { const n = faceNormal(m, f), a = area3(m, f); for (const v of f) { let L = vn.get(v); if (!L) vn.set(v, L = []); L.push([n[0] * a, n[1] * a, n[2] * a, n]); } }); }
+  const smoothN = (v, n) => { let x = 0, y = 0, z = 0; for (const q of vn.get(v) || []) { const fn = q[3]; if (fn[0] * n[0] + fn[1] * n[1] + fn[2] * n[2] >= smoothCos) { x += q[0]; y += q[1]; z += q[2]; } } const L = Math.hypot(x, y, z); return L > 1e-12 ? [x / L, y / L, z / L] : n; };
+  let curSlot = -1, start = 0;
+  for (const fi of order) {
+    const f = m.f[fi];
+    if (f.length < 3) continue;
+    if (FM) { const sl = m.fmat[fi] | 0; if (sl !== curSlot) { if (curSlot >= 0) groups.push([start, pos.length / 3 - start, curSlot]); curSlot = sl; start = pos.length / 3; } }
     const n = faceNormal(m, f), ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
     const proj = (p) => ay >= ax && ay >= az ? [p[0] * s, p[2] * s] : ax >= az ? [p[2] * s, p[1] * s] : [p[0] * s, p[1] * s];
     // triangulación: en abanico si es convexa; si no, con earcut sobre el plano de la cara
@@ -55,11 +66,13 @@ export function meshGeometry(m, tile = 1) {
       let [a, b, c] = [ka, kb, kc].map(k => V(m, f[k]));
       const cx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), cy = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), cz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
       if (cx * n[0] + cy * n[1] + cz * n[2] < 0) { [b, c] = [c, b]; [kb, kc] = [kc, kb]; }
-      [[a, ka], [b, kb], [c, kc]].forEach(([p, k]) => { pos.push(...p); nor.push(...n); uv.push(...(hasUV ? [fuv[k][0] * tile, fuv[k][1] * tile] : proj(p))); });
+      [[a, ka], [b, kb], [c, kc]].forEach(([p, k]) => { pos.push(...p); nor.push(...(vn ? smoothN(f[k], n) : n)); uv.push(...(hasUV ? [fuv[k][0] * tile, fuv[k][1] * tile] : proj(p))); });
       triFace.push(fi);
     }
-  });
+  }
+  if (FM && curSlot >= 0) groups.push([start, pos.length / 3 - start, curSlot]);
   const g = new THREE.BufferGeometry();
+  for (const [st, cnt, sl] of groups) g.addGroup(st, cnt, sl);
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -456,12 +469,13 @@ export function mergeByDistance(m, eps = 0.001, only = null) {
 export function mirror(m, axis = 0) {
   const n = m.v.length / 3, nf = m.f.length;
   for (let i = 0; i < n; i++) { const p = V(m, i); p[axis] = -p[axis]; m.v.push(...p); }
-  const hasUV = Array.isArray(m.fuv) && m.fuv.length === nf;
-  for (let fi = 0; fi < nf; fi++) { m.f.push(m.f[fi].map(v => v + n).reverse()); if (hasUV) m.fuv.push(m.fuv[fi] ? m.fuv[fi].map(p => [...p]).reverse() : null); }
+  const hasUV = Array.isArray(m.fuv) && m.fuv.length === nf, hasM = Array.isArray(m.fmat) && m.fmat.length === nf;
+  for (let fi = 0; fi < nf; fi++) { m.f.push(m.f[fi].map(v => v + n).reverse()); if (hasUV) m.fuv.push(m.fuv[fi] ? m.fuv[fi].map(p => [...p]).reverse() : null); if (hasM) m.fmat.push(m.fmat[fi] | 0); }
   // quita caras que quedaron en el plano del espejo duplicadas y une la costura
   mergeByDistance(m, 0.0005);
   const seen = new Set(), keep = m.f.map(f => { const k = [...f].sort((p, q) => p - q).join(','); if (seen.has(k)) return false; seen.add(k); return true; });
   if (Array.isArray(m.fuv) && m.fuv.length === m.f.length) m.fuv = m.fuv.filter((_, i) => keep[i]);
+  if (Array.isArray(m.fmat) && m.fmat.length === m.f.length) m.fmat = m.fmat.filter((_, i) => keep[i]);
   m.f = m.f.filter((_, i) => keep[i]);
   compact(m);
 }
@@ -607,6 +621,8 @@ export function evaluate(d) {
   if (!mods.length) return base;
   let m = { v: base.v.slice(), f: base.f.map(f => f.slice()) };
   if (Array.isArray(base.fuv) && base.fuv.length === base.f.length) m.fuv = base.fuv.map(u => u ? u.map(p => [...p]) : null);
+  if (Array.isArray(base.fmat) && base.fmat.length === base.f.length) m.fmat = base.fmat.slice();
+  if (base.smooth) { m.smooth = true; m.smoothAngle = base.smoothAngle; }
   for (const md of mods) {
     if (md.type === 'espejo') mirror(m, md.eje | 0);
     else if (md.type === 'subdividir') for (let i = 0; i < Math.min(3, Math.max(1, md.niveles | 0)); i++) m = catmullClark(m);
@@ -653,12 +669,15 @@ export function catmullClark(m) {
   const eIdx = new Map(); for (const [k, p] of ep) { eIdx.set(k, out.v.length / 3); out.v.push(...p); }
   const fIdx = fp.map(p => { const i = out.v.length / 3; out.v.push(...p); return i; });
   const UV = Array.isArray(m.fuv) && m.fuv.length === m.f.length; if (UV) out.fuv = [];
+  const FM = Array.isArray(m.fmat) && m.fmat.length === m.f.length; if (FM) out.fmat = [];
+  if (m.smooth) { out.smooth = true; out.smoothAngle = m.smoothAngle; }
   m.f.forEach((f, fi) => {
     const u = UV && Array.isArray(m.fuv[fi]) && m.fuv[fi].length === f.length ? m.fuv[fi] : null;
     const fc = u ? [u.reduce((s, p) => s + p[0], 0) / f.length, u.reduce((s, p) => s + p[1], 0) / f.length] : null;
     for (let i = 0; i < f.length; i++) {
       const pi = (i - 1 + f.length) % f.length, ni = (i + 1) % f.length, prev = f[pi], cur = f[i], next = f[ni];
       out.f.push([cur, eIdx.get(ekey(cur, next)), fIdx[fi], eIdx.get(ekey(prev, cur))]);
+      if (FM) out.fmat.push(m.fmat[fi] | 0);
       if (UV) out.fuv.push(u ? [[...u[i]], [(u[i][0] + u[ni][0]) / 2, (u[i][1] + u[ni][1]) / 2], fc, [(u[pi][0] + u[i][0]) / 2, (u[pi][1] + u[i][1]) / 2]] : null);
     }
   });
@@ -672,9 +691,9 @@ export function solidify(m, t = 0.1) {
   const cnt = new Map(), dir = new Map();
   for (const f of m.f) for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length], k = ekey(a, b); cnt.set(k, (cnt.get(k) || 0) + 1); dir.set(k, [a, b]); }
   const nf = m.f.length;
-  const UV = Array.isArray(m.fuv) && m.fuv.length === nf;
-  for (let fi = 0; fi < nf; fi++) { m.f.push(m.f[fi].map(v => v + nv).reverse()); if (UV) m.fuv.push(m.fuv[fi] ? m.fuv[fi].map(p => [...p]).reverse() : null); }
-  for (const [k, c] of cnt) if (c === 1) { const [a, b] = dir.get(k); m.f.push([b, a, a + nv, b + nv]); if (UV) m.fuv.push(null); }
+  const UV = Array.isArray(m.fuv) && m.fuv.length === nf, FM = Array.isArray(m.fmat) && m.fmat.length === nf;
+  for (let fi = 0; fi < nf; fi++) { m.f.push(m.f[fi].map(v => v + nv).reverse()); if (UV) m.fuv.push(m.fuv[fi] ? m.fuv[fi].map(p => [...p]).reverse() : null); if (FM) m.fmat.push(m.fmat[fi] | 0); }
+  for (const [k, c] of cnt) if (c === 1) { const [a, b] = dir.get(k); m.f.push([b, a, a + nv, b + nv]); if (UV) m.fuv.push(null); if (FM) m.fmat.push(0); }
 }
 
 // ======================================================================
@@ -685,11 +704,13 @@ const posKey = (m, i) => `${m.v[i * 3].toFixed(4)},${m.v[i * 3 + 1].toFixed(4)},
 const faceSig = (m, f) => f.map(i => posKey(m, i)).sort().join('|');
 /** antes de una operación que cambia la topología: guarda UV y costuras por posición */
 export function uvSnapshot(m) {
-  if (!m.fuv && !m.seams?.length) return null;
-  const faces = new Map(), geo = [];
+  const FM = Array.isArray(m.fmat) && m.fmat.length === m.f.length && m.fmat.some(x => x);
+  if (!m.fuv && !m.seams?.length && !FM) return null;
+  const faces = new Map(), geo = [], mats = FM ? { sig: new Map(), geo: m.f.map((f, fi) => ({ p: f.map(v => V(m, v)), n: faceNormal(m, f), fm: m.fmat[fi] | 0, uv: f.map(() => [0, 0]) })) } : null;
+  if (FM) m.f.forEach((f, fi) => mats.sig.set(faceSig(m, f), m.fmat[fi] | 0));
   m.f.forEach((f, fi) => { const u = m.fuv?.[fi]; if (Array.isArray(u) && u.length === f.length && u.every(Boolean)) { const c = new Map(); f.forEach((v, k) => c.set(posKey(m, v), u[k])); faces.set(faceSig(m, f), c); geo.push({ p: f.map(v => V(m, v)), uv: u.map(q => [...q]), n: faceNormal(m, f) }); } });
   const seams = (m.seams || []).map(k => k.split('_').map(Number)).filter(([a, b]) => a * 3 < m.v.length && b * 3 < m.v.length).map(([a, b]) => [posKey(m, a), posKey(m, b)]);
-  return { faces, seams, geo };
+  return { faces, seams, geo, mats };
 }
 // UV de un punto que cae dentro de una cara vieja (baricéntricas en su abanico de triángulos)
 function uvInFace(o, P, tol) {
@@ -708,6 +729,10 @@ function uvInFace(o, P, tol) {
 export function uvRestore(m, snap) {
   if (!snap) return;
   delete m.uvPins;   // los puntos fijados no sobreviven a un cambio de topología
+  if (snap.mats) {   // el material de cada cara: la misma cara, o la cara vieja que contiene su centro
+    let size = 0; for (let i = 0; i < m.v.length; i++) size = Math.max(size, Math.abs(m.v[i])); const tol = Math.max(1e-4, size * 1e-4);
+    m.fmat = m.f.map(f => { const k = snap.mats.sig.get(faceSig(m, f)); if (k !== undefined) return k; if (snap.mats.geo.length > 4000) return 0; const cen = faceCenter(m, f); const o = snap.mats.geo.find(o => uvInFace(o, cen, tol)); return o ? o.fm : 0; });
+  }
   if (snap.faces.size) {
     let size = 0; for (let i = 0; i < m.v.length; i++) size = Math.max(size, Math.abs(m.v[i])); const tol = Math.max(1e-4, size * 1e-4);
     m.fuv = m.f.map(f => {
@@ -826,7 +851,14 @@ export function unwrap(m, faceIdx) {
     for (const fi of isl) m.f[fi].forEach((v, k) => { if (pins.has(fi + ':' + k) && fuv[fi]?.[k]) pinned.set(v, [...fuv[fi][k]]); });
     const usePins = pinned.size >= 2;
     const map = lscm(m, isl, usePins ? pinned : null);
-    for (const fi of isl) fuv[fi] = m.f[fi].map(v => [...map.get(v)]);
+    for (const fi of isl) fuv[fi] = m.f[fi].map(v => [...(map.get(v) || [NaN, NaN])]);
+    // seguro: si el despliegue salió aplastado o inválido (caras repetidas, vértices sueltos…), proyección plana de la isla
+    if (!usePins) {
+      let a2 = 0, a3 = 0, bad = false;
+      for (const fi of isl) { const u = fuv[fi]; if (u.some(p => !isFinite(p[0]) || !isFinite(p[1]))) { bad = true; break; } a2 += Math.abs(area2(u)); a3 += area3(m, m.f[fi]); }
+      const L2 = (() => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const fi of isl) for (const p of fuv[fi]) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } return Math.max(x1 - x0, y1 - y0) ** 2; })();
+      if (bad || a3 > 1e-9 && (a2 < 1e-9 || a2 / Math.max(L2, 1e-12) < 0.002)) planar(m, isl);
+    }
     if (usePins) continue;
     if (isl.reduce((s, fi) => s + area2(fuv[fi]), 0) < 0) for (const fi of isl) for (const p of fuv[fi]) p[0] = -p[0];   // si quedó espejada, se voltea
     free.push(isl);
