@@ -30,6 +30,7 @@ import { CITY_CFG, tickCities } from './map/city.js';
 import { tickStreamers } from './map/stream.js';
 import { WorldEditor } from './world/worldeditor.js';
 import { ViewGizmo } from './editor/viewgizmo.js';
+import { CtxBar } from './editor/ctxbar.js';
 import { BRAND, setFavicon } from './core/brand.js';
 import { Gestures } from './editor/gestures.js';
 import { loadBundledGame } from './core/package.js';
@@ -41,7 +42,7 @@ import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.5';
+export const VERSION = '3.6';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -97,6 +98,7 @@ class App {
     this.ui = new UI(this);
     this.worldEd = new WorldEditor(this);
     this.view = new ViewGizmo(this);
+    this.ctxbar = new CtxBar(this);
     this.gestures = new Gestures(this);
     setFavicon();
     this.uiEd = new UIEditor(this);

@@ -6,7 +6,7 @@ const KEY = 'nextco_prefs';
 export const WS_ALL = ['escena', 'malla', 'uv', 'pintura', 'material', 'lienzo', 'mapas', 'logica', 'jugar'];
 export const PREF_DEFAULTS = {
   theme: 'claro', scale: 100, icons: 'grande', font: 'clasica', accent: '#000000', floatOpacity: 95, labels: true, anim: true,
-  wsPos: 'abajo', panelW: 100, portraitBottom: true, statusBar: true, statusStats: true,
+  wsPos: 'abajo', panelW: 100, portraitBottom: true, statusBar: true, statusStats: true, ctxBar: true,
   wsOrder: [...WS_ALL], wsHidden: [],
   pinch: 1, rotate: 1, pan: 1, invert: false, kbm: 'auto', edgeSwipe: true,
   fov: 60, grid: true, gridOpacity: 55, gizmo: true,
@@ -85,6 +85,7 @@ const SHORTCUTS = [
   ['Malla', [['1 / 2 / 3', 'Vértices, aristas, caras'], ['G / R / S', 'Mover, rotar, escalar (X Y Z para el eje)'], ['E', 'Extruir'], ['Ctrl+R', 'Corte en bucle'], ['Ctrl+B', 'Bisel'], ['K', 'Cuchillo'], ['U', 'Menú UV'], ['Ctrl+E', 'Marcar costura']]],
   ['Editor UV', [['A', 'Elegir todo'], ['L', 'Isla bajo el ratón'], ['G / R / S', 'Mover, rotar, escalar'], ['P / Alt+P', 'Fijar / soltar'], ['V', 'Coser'], ['Y', 'Separar'], ['U', 'Menú UV']]],
   ['Pintura y esculpido', [['F', 'Radio del pincel'], ['Mayús+F', 'Fuerza u opacidad'], ['[ ]', 'Radio'], ['Ctrl+Z', 'Deshacer trazo']]],
+  ['Editor de texturas', [['B', 'Pincel'], ['E', 'Borrador'], ['S', 'Difuminar'], ['C', 'Estampar (clonar)'], ['Ctrl/Alt+clic', 'Origen del estampado'], ['G', 'Rellenar'], ['I', 'Gotero'], ['H o Espacio', 'Mover la vista'], ['X', 'Cambiar color'], ['1-0', 'Opacidad'], ['F', 'Encuadrar']]],
 ];
 
 export class PrefsWindow {
@@ -120,6 +121,7 @@ export class PrefsWindow {
       case 'paneles': rows = [
         row('Barra de espacios', seg('wsPos', [['abajo', 'Abajo'], ['arriba', 'Arriba']])),
         row('Barra de estado', check('statusBar', 'Mostrar abajo del todo las teclas, botones y gestos de la herramienta actual')),
+        row('Barra contextual', check('ctxBar', 'Íconos flotantes bajo la vista 3D que cambian según el objeto elegido')),
         row('Datos en la barra de estado', check('statusStats', 'Cuadros por segundo y versión de Nextco')),
         row('Paneles', h('span', { class: 'pf-btns' },
           h('button', { onclick: () => { this.app.ui.dockTo('left', 'left'); this.app.ui.dockTo('right', 'right'); } }, 'Jerarquía izq. · Inspector der.'),
@@ -128,6 +130,12 @@ export class PrefsWindow {
         row('Ancho de paneles', h('span', { class: 'pf-btns' }, h('button', { onclick: () => this.app.ui.resetLayout() }, 'Restablecer anchos'))),
         row('Celular en vertical', check('portraitBottom', 'Los paneles salen como cajones para no tapar la vista')),
         row('Distribuciones', h('span', { class: 'pf-btns' }, h('button', { onclick: () => { this.app.ui.ws?.resetLayouts(); } }, 'Olvidar la distribución de cada espacio')), 'Cada espacio recuerda qué paneles abriste y dónde'),
+        row('Mis distribuciones', h('div', { class: 'pf-list' },
+          ...(this.app.ui.ws?.named || []).map(n => h('div', { class: 'pf-li' }, h('span', {}, n.name),
+            h('button', { onclick: () => this.app.ui.ws.applyNamed(n.name) }, 'Usar'),
+            h('button', { 'aria-label': 'Borrar ' + n.name, onclick: () => { if (confirm(`¿Borrar la distribución "${n.name}"?`)) { this.app.ui.ws.deleteNamed(n.name); this.render(); } } }, '🗑'))),
+          h('span', { class: 'pf-btns' }, h('button', { onclick: () => { const n = prompt('Nombre de la distribución (por ejemplo "Mi escena")', 'Mi escena'); if (n?.trim()) { this.app.ui.ws?.saveNamed(n.trim()); this.render(); } } }, '＋ Guardar la actual'))),
+          'Guarda dónde están los paneles, su ancho y cuáles están abiertos; también desde Ventana › Distribuciones'),
       ]; break;
       case 'espacios': rows = [
         row('Orden y visibilidad', h('div', { class: 'pf-list' }, ...P.wsOrder.map((k, i) => h('div', { class: 'pf-li' },

@@ -150,6 +150,21 @@ export class Workspaces {
     if (!MESH_WS.includes(k)) { L.lOpen = s.lOpen; L.rOpen = s.rOpen; }
     this.ui.saveLayout(); this.ui.layout();
   }
+  // ---------------- distribuciones con nombre ("Mi escena", "Pintar en tableta"…) ----------------
+  get named() { return readJ('nextco_named_layouts', []); }
+  saveNamed(name) {
+    const L = this.ui.L; if (!L || !name) return;
+    const list = this.named.filter(n => n.name !== name);
+    list.push({ name, l: L.l, r: L.r, pos: { ...(L.pos || {}) }, tab: { ...(L.tab || {}) }, float: structuredClone(L.float || {}), lOpen: L.lOpen, rOpen: L.rOpen });
+    try { localStorage.setItem('nextco_named_layouts', JSON.stringify(list)); } catch {}
+    this.ui.toast(`Distribución "${name}" guardada`);
+  }
+  applyNamed(name) {
+    const s = this.named.find(n => n.name === name), L = this.ui.L; if (!s || !L) return;
+    Object.assign(L, { l: s.l ?? L.l, r: s.r ?? L.r, pos: { ...s.pos }, tab: { ...s.tab }, float: structuredClone(s.float || {}), lOpen: s.lOpen, rOpen: s.rOpen });
+    this.ui.saveLayout(); this.ui.layout(); this.rememberLayout(); this.ui.toast(`Distribución "${name}"`);
+  }
+  deleteNamed(name) { try { localStorage.setItem('nextco_named_layouts', JSON.stringify(this.named.filter(n => n.name !== name))); } catch {} }
   resetLayouts() { this.layouts = {}; try { localStorage.removeItem(LKEY); } catch {} this.ui.toast('Cada espacio vuelve a la distribución normal'); }
 
   // ---------------- vista dividida del espacio UV ----------------

@@ -83,8 +83,10 @@ export class StatusBar {
       : [['t:1', 'Arrastra de un punto a otro: unir'], ['t:1', 'Título: mover'], ['t:2', 'Zoom y mover'], ['＋ Nodo', 'Agregar']] };
     // editor de texturas (espacio Pintura)
     if (w?.tp?.isOpen && (this.zone === 'tpaint' || (!M && ws === 'pintura'))) {
-      const T = { pincel: 'Pincel', borrar: 'Borrador', difuminar: 'Difuminar', rellenar: 'Rellenar', gotero: 'Gotero', mano: 'Mover la vista' }[w.tp.tool];
-      return { title: `Textura · ${T}`, hints: M ? [['m:izq', w.tp.tool === 'rellenar' ? 'Rellenar' : w.tp.tool === 'gotero' ? 'Tomar color' : 'Pintar'], [['Ctrl', 'm:izq'], 'Gotero'], ['m:central', 'Mover la vista'], ['Espacio', 'Mover la vista'], ['m:rueda', 'Zoom'], ['B E S G I', 'Herramientas'], ['[ ]', 'Tamaño'], ['1-0', 'Opacidad'], ['X', 'Cambiar color'], ['F', 'Encuadrar'], ['Ctrl+Z', 'Deshacer']]
+      const T = { pincel: 'Pincel', borrar: 'Borrador', difuminar: 'Difuminar', clonar: 'Estampar', rellenar: 'Rellenar', gotero: 'Gotero', mano: 'Mover la vista' }[w.tp.tool];
+      if (w.tp.tool === 'clonar') return { title: 'Textura · Estampar', hints: M ? [[['Ctrl', 'm:izq'], 'Fijar el origen'], [['Alt', 'm:izq'], 'Fijar el origen'], ['m:izq', 'Pintar la copia'], ['m:rueda', 'Zoom'], ['[ ]', 'Tamaño'], ['1-0', 'Opacidad'], ['Ctrl+Z', 'Deshacer']]
+        : [['◎', 'Origen: tócalo y luego el punto a copiar'], ['t:1', 'Pintar la copia'], ['t:2', 'Zoom y mover'], ['↶', 'Deshacer']] };
+      return { title: `Textura · ${T}`, hints: M ? [['m:izq', w.tp.tool === 'rellenar' ? 'Rellenar' : w.tp.tool === 'gotero' ? 'Tomar color' : 'Pintar'], [['Ctrl', 'm:izq'], 'Gotero'], ['m:central', 'Mover la vista'], ['Espacio', 'Mover la vista'], ['m:rueda', 'Zoom'], ['B E S C G I', 'Herramientas'], ['[ ]', 'Tamaño'], ['1-0', 'Opacidad'], ['X', 'Cambiar color'], ['F', 'Encuadrar'], ['Ctrl+Z', 'Deshacer']]
         : [['t:1', w.tp.tool === 'rellenar' ? 'Tocar: rellenar' : 'Pintar'], ['t:2', 'Zoom y mover'], ['✎', 'Lápiz: la presión cambia el tamaño'], ['↶', 'Deshacer']] };
     }
     // editor UV bajo el ratón (o en pantalla dividida con el dedo)

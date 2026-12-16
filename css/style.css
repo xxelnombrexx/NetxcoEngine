@@ -1015,6 +1015,9 @@ body.tp-on #wshelf{display:none!important}
 .tp-bar{display:flex;align-items:center;gap:6px;padding:4px 6px;background:#e9e9e9;color:#000;border-bottom:1px solid #000;overflow-x:auto;scrollbar-width:none;flex:0 0 auto;white-space:nowrap}
 .tp-bar select{max-width:120px}
 .tp-bar button{border:1px solid #000;border-radius:4px;background:linear-gradient(#fff,#d6d6d6);min-width:28px;height:26px}
+.tp-bar button.on{background:linear-gradient(#ffe9a6,#f0c94a);box-shadow:inset 0 0 0 1px #000}
+.tp-bar .tp-src{padding:0 8px;font-weight:600}
+.abtn:disabled{opacity:.45;pointer-events:none}
 .tp-swatch{width:30px;height:24px;border:2px solid #000!important;border-radius:4px;background:#a33}
 .tp-sl{display:inline-flex;align-items:center;gap:3px}
 .tp-sl input{width:80px}
@@ -1105,3 +1108,22 @@ body.ws-split-v .tp-tabs{display:flex}
 #tp-sheet.hidden{display:none}
 #tp-sheet .sheet-h{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:#e2e2e2;border-bottom:1px solid #000;font-weight:bold;z-index:1}
 #tp-sheet .sheet-h button{border:1px solid #000;border-radius:4px;background:#fff;padding:2px 10px}
+
+/* barra contextual (v3.6): flota abajo de la vista 3D */
+#ctxbar{position:fixed;z-index:24;display:flex;align-items:center;gap:2px;padding:3px 5px;max-width:calc(100vw - var(--dlw) - var(--drw) - 16px);overflow-x:auto;scrollbar-width:none;
+  left:calc(var(--dlw) + (100vw - var(--dlw) - var(--drw)) / 2);bottom:calc(var(--wsb) + 10px);transform:translateX(-50%);
+  background:#f4f4f4;border:1px solid #000;border-radius:10px;box-shadow:2px 2px 0 #000;font:11px var(--chi)}
+#ctxbar .cx-name{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px 0 2px;font-size:11px}
+#ctxbar .cx{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:44px;height:40px;padding:0 4px;border:0;border-radius:7px;background:none;color:#000;flex:0 0 auto}
+#ctxbar .cx i{font-style:normal;font-size:16px;line-height:1}
+#ctxbar .cx small{font-size:9.5px;white-space:nowrap}
+#ctxbar .cx:hover{background:#e2e2e2}
+#ctxbar .cx.on i{color:var(--acc2,#2a6fd6)}
+#ctxbar .cx.red{color:#b0281c}
+#ctxbar .cx-x{min-width:28px}
+#ctxbar .cx-sep{width:1px;align-self:stretch;margin:4px 3px;background:#0003}
+body.theme-oscuro #ctxbar{filter:invert(.9) hue-rotate(180deg)}
+body.ws-split-v #ctxbar{display:none}
+body.ws-nolabels #ctxbar .cx small{display:none}
+body.ws-nolabels #ctxbar .cx{height:32px;min-width:34px}
+@media (max-width:520px){#ctxbar .cx-name{display:none}}

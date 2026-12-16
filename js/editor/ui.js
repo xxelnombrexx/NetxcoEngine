@@ -34,7 +34,10 @@ import { COMPONENTS, physicsGroup, spriteGroup, audioGroup, playerGroup, compone
 
 export function toast(msg, ms = 2200) {
   const t = document.getElementById('toast');
-  t.textContent = msg; t.classList.add('show');
+  t.textContent = msg; t.style.marginLeft = ''; t.classList.add('show');
+  // que el aviso no se salga por un borde (pantalla angosta o paneles a un solo lado)
+  const r = t.getBoundingClientRect(), z = parseFloat(document.documentElement.style.zoom) || 1, W = innerWidth;
+  if (r.left < 6) t.style.marginLeft = (6 - r.left) / z + 'px'; else if (r.right > W - 6) t.style.marginLeft = (W - 6 - r.right) / z + 'px';
   window.nxStatus?.message(msg);
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
@@ -200,6 +203,8 @@ export class UI {
         '-',
         { label: 'Consola', key: '`', fn: () => app.console.toggle() },
         '-',
+        ...(this.ws?.named || []).map(n => ({ label: '▦ ' + n.name, disabled: this.isDrawer, fn: () => this.ws.applyNamed(n.name) })),
+        { label: '＋ Guardar esta distribución…', disabled: this.isDrawer, fn: () => { const n = prompt('Nombre de la distribución', 'Mi escena'); if (n?.trim()) this.ws?.saveNamed(n.trim()); } },
         { label: 'Restablecer diseño', disabled: this.isDrawer, fn: () => this.resetLayout() },
       ],
       Escena: this.sceneMenuItems(),

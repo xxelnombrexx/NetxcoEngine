@@ -67,10 +67,16 @@ export class EnvLight {
   shadowFrame(dt) {
     const r = this.e.renderer, sun = this.app.world?.sun; if (!r.shadowMap.enabled || !sun) return;
     const play = this.app.playing, cam = this.e.camera;
+    // en el editor las sombras solo se calculan en la vista Render: en Material y Sólido la luz pareja las tapa
+    // y dibujar el mapa de sombra costaba cuadros por segundo en el celular
+    const live = play || (this.app.shading?.active ?? 'render') === 'render';
+    if (sun.castShadow !== live) sun.castShadow = live;
+    if (!live) return;
     const c = play ? cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(this.cfg.shadowDist * 0.4)) : this.app.editor?.orbit?.target?.clone() || new THREE.Vector3();
     const D = this.cfg.shadowDist, sc = sun.shadow.camera, size = sun.shadow.mapSize.x;
     // fijar el centro a la grilla de píxeles de la sombra: evita que los bordes "tiemblen" al moverse
     const texel = (2 * D) / size; c.x = Math.round(c.x / texel) * texel; c.z = Math.round(c.z / texel) * texel;
+    sun.shadow.normalBias = texel * 1.1;   // sin esto aparecen rayas ("acné") en techos inclinados y caras finas
     const dir = this._sunDir || (this._sunDir = new THREE.Vector3());
     dir.copy(sun.userData.dir || sun.position).normalize();
     const w = this.app.world; w.sunCenter = c; w.sunDist = D * 2.5;   // world.update lo aplica (corre después)

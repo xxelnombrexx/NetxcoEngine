@@ -69,7 +69,13 @@ export const MeshWorkspace = {
     const edgeSel = () => { if (M.mode === 'arista') return [...M.sel]; const vs = new Set(MD.vertsFromSel(m, M.mode, M.sel)); return MD.edges(m).filter(([a, b]) => vs.has(a) && vs.has(b)).map(([a, b]) => a + '_' + b); };
     let msg = '';
     switch (op) {
-      case 'desplegar': msg = `Desplegado en ${MD.unwrap(m, faces)} isla(s)`; break;
+      case 'desplegar': {
+        const n = MD.unwrap(m, faces); msg = `Desplegado en ${n} isla(s)`;
+        // una malla cerrada sin costuras no se puede aplanar sin estirarse: se avisa qué hacer
+        if (n === 1 && !(m.seams?.length)) { const cnt = new Map(), fs = faces.length ? faces : m.f.map((_, i) => i); for (const fi of fs) { const f = m.f[fi]; f.forEach((v, k) => { const w = f[(k + 1) % f.length], e = v < w ? v + '_' + w : w + '_' + v; cnt.set(e, (cnt.get(e) || 0) + 1); }); }
+          if (cnt.size && [...cnt.values()].every(c => c >= 2)) { this.app.ui.toast('Esta malla es cerrada y no tiene costuras, así que el despliegue sale estirado. Marca costuras (U › Marcar costura) o usa la Proyección inteligente.', 7000); msg = ''; } }
+        break;
+      }
       case 'inteligente': msg = `Proyección inteligente: ${MD.smartProject(m, faces)} isla(s)`; break;
       case 'cubica': MD.cubeProject(m, faces); MD.packIslands(m, MD.uvIslands(m, faces.length ? faces : m.f.map((_, i) => i))); msg = 'Proyección cúbica'; break;
       case 'cilindrica': MD.cylinderProject(m, faces); msg = 'Proyección cilíndrica'; break;

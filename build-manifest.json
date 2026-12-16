@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.5",
+ "version": "3.6",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -30,6 +30,7 @@
   "js/editor/ui.js",
   "js/editor/uieditor.js",
   "js/editor/viewgizmo.js",
+  "js/editor/ctxbar.js",
   "js/ui/canvas.js",
   "js/ui/controls.js",
   "js/ui/hud.js",
