@@ -1,6 +1,4 @@
-# Proyecto Nextco
-
-**Sigue la corriente.** Nextco ("siguiente río") es un motor y editor 3D hecho en el celular, para el celular: crea juegos para celulares y para PC que se juegan en el navegador.
+Nextco ("siguiente río") es un motor y editor 3D hecho en el celular, para el celular: crea juegos para celulares y para PC que se juegan en el navegador.
 
 - Escrito en HTML, CSS y JavaScript, sin compilar y sin dependencias externas: Three.js viene incluido en `lib/`.
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
@@ -14,9 +12,6 @@
 
 **Instalado como app (recomendado).** Abre la página del proyecto en Chrome y toca **⋮ › Instalar app**. Nextco queda con su propio ícono, se abre en pantalla completa, funciona sin internet y puede exportar archivos.
 
-**Desde Acode.** Abre la carpeta y ejecuta `index.html` con ▶. Tiene que correr por `localhost`, no con `file://`.
-- En el navegador integrado de Acode no se pueden descargar archivos (más detalles en [Exportar](#exportar)).
-- Usa `?directo` en la dirección para saltarte el Hub.
 
 **En PC.** Sirve la carpeta con cualquier servidor estático, por ejemplo `python3 -m http.server`.
 
