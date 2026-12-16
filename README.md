@@ -6,7 +6,7 @@
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 3.6**
+**Versión actual: 3.6.1**
 
 ---
 
@@ -173,6 +173,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 | **3.4** | Sistema de materiales (metálico, rugosidad, especular, normal, emisión, alfa, capa transparente, tela, vidrio) con ranuras por cara; reflejos del entorno y mapeo de tonos; editor de pintura de texturas 2D con capas, modos de mezcla y diez pinceles (de suaves a ásperos), presión del lápiz y relleno por isla UV; sombreado suave. |
 | **3.5** | Sombras del sol (y opcionales en luces), sol fijo sin ciclo de día; modos de vista Sólido, Material y Render (Mayús+Z); editor de nodos de material en el nuevo espacio Material (texturas de ruido, Voronoi, ondas, cuadros, ladrillos, degradado, imagen, rampa de color, mezclas, matemática y relieve), horneado a imágenes; pintura en celular vertical con pestañas y hoja inferior. |
 | **3.6** | Estampado (clonar) en el editor de texturas: origen en la misma capa, en la imagen visible, en otra capa o en otra imagen, con modos alineado, fijo y misma posición; copiar, pegar y enviar capas entre mapas, materiales y mallas; imagen como capa; simetría al pintar. Barra de íconos contextual, distribuciones de paneles con nombre, sombras solo en la vista Render (más fluido) y sin rayas en techos, aviso al desplegar una malla cerrada sin costuras. |
+| **3.6.1** | Los menús largos (como ＋ Crear en la Jerarquía) se deslizan con el dedo y no se salen de la pantalla; grupo "Más usados" con objeto vacío, cubo, plano, cápsula, esfera, quad, sprite, luz, cámara y malla editable; video en Efectos. |
 | **2.9** | Modificadores no destructivos en las mallas: espejo, subdivisión suave y grosor. |
 | **2.8** | Bisel de aristas (con tapas en las esquinas) y cuchillo (corte por la línea que trazas), con ratón y con el dedo. |
 | **2.7** | Editor de malla a pantalla completa, soporte de teclado y ratón con barra de atajos, selección con caja y por bucle, corte en bucle, G/R/S con ejes y valores, suavizar, espejo y unir por distancia. |

@@ -41,7 +41,7 @@ hr{border:0;border-top:1px dotted #888;margin:4px 2px}
 #mb-play{font:bold 12px var(--chi);height:19px;padding:0 9px;border:1px solid #000;border-radius:4px;background:linear-gradient(#fff,#d6d6d6);box-shadow:inset -1px -1px 0 #999,inset 1px 1px 0 #fff}
 #mb-play:active{background:#000;color:#fff}
 @media (max-width:520px){ #mb-clock,#win-title{display:none} .mt{padding:0 6px} }
-#menu-drop{position:fixed;z-index:45;min-width:210px;max-width:92vw;background:#fff;border:1px solid #000;box-shadow:2px 2px 0 #000;padding:2px 0;font:bold 13px var(--chi)}
+#menu-drop{position:fixed;z-index:45;min-width:210px;max-width:92vw;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;background:#fff;border:1px solid #000;box-shadow:2px 2px 0 #000;padding:2px 0;font:bold 13px var(--chi)}
 #menu-drop .mi{display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;cursor:default;white-space:nowrap}
 #menu-drop .mi:active,#menu-drop .mi:hover{background:#000;color:#fff}
 #menu-drop .mi.off{color:#999;background:none}
@@ -49,6 +49,8 @@ hr{border:0;border-top:1px dotted #888;margin:4px 2px}
 #menu-drop .ml{flex:1}
 #menu-drop .mk{color:inherit;opacity:.8;font-weight:normal;padding-left:18px}
 #menu-drop hr{border-top:1px dotted #999;margin:3px 0}
+#menu-drop .mi{min-height:30px}
+#menu-drop.scrolls{scrollbar-width:thin;box-shadow:2px 2px 0 #000,inset 0 -14px 10px -10px #0004}
 
 /* ---------- ventana (System 7) ---------- */
 .titlebar{position:relative;display:flex;align-items:center;height:22px;padding:0 6px;background:#fff;border-bottom:1px solid #000;flex:0 0 auto;

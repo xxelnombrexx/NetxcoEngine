@@ -45,12 +45,13 @@ export function toast(msg, ms = 2200) {
 const FX_GRADES = { ninguno: 'Normal', calido: 'Cálido', frio: 'Frío', noir: 'Blanco y negro', nocturna: 'Visión nocturna', psx: 'Consola 32 bits', infierno: 'Infierno', gameboy: 'Portátil verde' };
 export { FX_GRADES };
 const CREATE_GROUPS = [
+  ['Más usados', ['vacio', 'cubo', 'plano', 'capsula', 'esfera', 'quad', 'sprite', 'luz', 'camara', 'malla']],
   ['Primitivas', ['cubo', 'plano', 'cilindro', 'esfera', 'cono', 'piramide', 'prisma', 'capsula', 'toroide', 'icosaedro']],
   ['Arquitectura', ['rampa', 'escalera', 'arco']],
   ['Juego', ['spawn', 'enemigo', 'objeto', 'pickup', 'salida', 'luz', 'vacio', 'camara']],
   ['Mundo', ['terreno', 'malla']],
   ['Mundo abierto', ['vehiculo', 'mision', 'vida']],
-  ['Efectos y lógica', ['quad', 'particulas', 'sprite', 'trigger']],
+  ['Efectos y lógica', ['quad', 'sprite', 'particulas', 'trigger', 'video']],
 ];
 const TITLES = {
   projects: 'Proyectos', hierarchy: 'Jerarquía', create: 'Crear objeto', assets: 'Recursos del proyecto', scene: 'Mundo y cielo', inspector: 'Inspector',
@@ -236,10 +237,15 @@ export class UI {
       class: 'mi' + (it.disabled ? ' off' : ''),
       onclick: () => { if (it.disabled) return; this.closeMenu(); it.fn(); },
     }, h('span', { class: 'ck' }, it.check ? '✓' : ''), h('span', { class: 'ml' }, it.label), h('span', { class: 'mk' }, it.key || ''))));
-    const r = anchor.getBoundingClientRect(), z = parseFloat(document.documentElement.style.zoom) || 1;
+    const r = anchor.getBoundingClientRect(), z = parseFloat(document.documentElement.style.zoom) || 1, H = innerHeight / z;
     this.drop.style.left = Math.min(r.left / z, innerWidth / z - 240) + 'px';
-    this.drop.style.top = r.bottom / z + 'px';
-    this.drop.classList.remove('hidden');
+    // menús largos: se deslizan con el dedo dentro de la pantalla; si abajo no hay lugar se abren hacia arriba
+    this.drop.style.maxHeight = ''; this.drop.style.top = r.bottom / z + 'px'; this.drop.style.bottom = '';
+    this.drop.scrollTop = 0; this.drop.classList.remove('hidden');
+    const need = this.drop.scrollHeight, below = H - r.bottom / z - 6, above = r.top / z - 6;
+    if (need > below && above > below * 1.4) { this.drop.style.top = ''; this.drop.style.bottom = (H - r.top / z) + 'px'; this.drop.style.maxHeight = above + 'px'; }
+    else this.drop.style.maxHeight = Math.max(160, below) + 'px';
+    this.drop.classList.toggle('scrolls', need > parseFloat(this.drop.style.maxHeight));
   }
   closeMenu() { this.drop.classList.add('hidden'); this._menuAnchor?.classList.remove('on'); this._menuName = null; }
 
