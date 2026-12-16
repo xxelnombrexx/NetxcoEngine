@@ -884,6 +884,8 @@ export class UI {
     if (d.particles) body.append(componentCard(this, d, 'particles', `${d.particles.enabled ? 'Activo' : 'Inactivo'} · ${d.particles.preset || 'personalizado'} · máx ${d.particles.max}`, 'particles'));
     if (d.animator) body.append(componentCard(this, d, 'animator', `${d.animator.clips.length} clip(s) · al iniciar: ${d.animator.autoplay || '—'}`, 'animation'));
     if (d.events?.length) body.append(componentCard(this, d, 'events', d.events.map(e => e.on).join(', '), 'events'));
+    if (d.logic?.nodes?.length) { const n = d.logic.nodes, c = n.filter(q => q.k === 'cuando').length;
+      body.append(group('⚡ Lógica con cables', h('p', { class: 'muted' }, `${n.length} bloques · ${c} disparador(es)`), bar(btn('Abrir en Lógica', () => this.ws?.go('logica'), 'blue'), btn('Quitar', () => { if (confirm(`¿Borrar los ${n.length} bloques de lógica de "${d.name}"?`)) { d.logic = null; upd(); this.renderInspector(); } }, 'red')))); }
     if (d.audio) body.append(audioGroup(this, d, () => upd()));
     if (d.fsm) body.append(componentCard(this, d, 'fsm', `${d.fsm.enabled ? 'Activa' : 'Inactiva'} · ${d.fsm.states.length} estados · ${d.fsm.transitions.length} transiciones`, 'fsm'));
 

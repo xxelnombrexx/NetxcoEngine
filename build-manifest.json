@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.6.1",
+ "version": "3.7",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -19,6 +19,7 @@
   "js/editor/matpanel.js",
   "js/editor/shading.js",
   "js/editor/nodeeditor.js",
+  "js/editor/logicgraph.js",
   "js/editor/prefs.js",
   "js/editor/dom.js",
   "js/editor/editor.js",
@@ -75,6 +76,7 @@
   "js/core/deliver.js",
   "js/core/engine.js",
   "js/core/events.js",
+  "js/core/logic.js",
   "js/core/fsm.js",
   "js/core/gameobject.js",
   "js/core/materials.js",

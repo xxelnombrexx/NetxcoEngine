@@ -85,6 +85,7 @@ const SHORTCUTS = [
   ['Malla', [['1 / 2 / 3', 'Vértices, aristas, caras'], ['G / R / S', 'Mover, rotar, escalar (X Y Z para el eje)'], ['E', 'Extruir'], ['Ctrl+R', 'Corte en bucle'], ['Ctrl+B', 'Bisel'], ['K', 'Cuchillo'], ['U', 'Menú UV'], ['Ctrl+E', 'Marcar costura']]],
   ['Editor UV', [['A', 'Elegir todo'], ['L', 'Isla bajo el ratón'], ['G / R / S', 'Mover, rotar, escalar'], ['P / Alt+P', 'Fijar / soltar'], ['V', 'Coser'], ['Y', 'Separar'], ['U', 'Menú UV']]],
   ['Pintura y esculpido', [['F', 'Radio del pincel'], ['Mayús+F', 'Fuerza u opacidad'], ['[ ]', 'Radio'], ['Ctrl+Z', 'Deshacer trazo']]],
+  ['Lógica con cables', [['Arrastrar desde ●', 'Unir bloques'], ['Soltar en el vacío', 'Crear el bloque siguiente'], ['Tocar un cable dos veces', 'Quitarlo'], ['Mayús+A', 'Agregar bloque'], ['Mayús+D', 'Duplicar'], ['Supr / X', 'Borrar'], ['F', 'Encuadrar']]],
   ['Editor de texturas', [['B', 'Pincel'], ['E', 'Borrador'], ['S', 'Difuminar'], ['C', 'Estampar (clonar)'], ['Ctrl/Alt+clic', 'Origen del estampado'], ['G', 'Rellenar'], ['I', 'Gotero'], ['H o Espacio', 'Mover la vista'], ['X', 'Cambiar color'], ['1-0', 'Opacidad'], ['F', 'Encuadrar']]],
 ];
 

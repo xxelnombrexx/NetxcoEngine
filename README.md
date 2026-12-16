@@ -4,7 +4,7 @@ Nextco ("siguiente río") es un motor y editor 3D hecho en el celular, para el c
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 3.6.1**
+**Versión actual: 3.7**
 
 ---
 
@@ -29,6 +29,7 @@ Nextco ("siguiente río") es un motor y editor 3D hecho en el celular, para el c
 - **Materiales:** cada malla nace con un material; se comparten entre objetos y se editan como un BSDF principal (color, metálico, rugosidad, especular, normal, emisión, alfa, capa transparente, brillo de tela, transmisión) con mapas de imagen y vista previa. Una malla puede tener varias ranuras y cada cara elige la suya.
 - **Render e iluminación:** reflejos del cielo o de estudio, mapeo de tonos (Neutro, AgX, ACES) y exposición, en Mundo y cielo.
 - **Sombras y modos de vista:** el sol proyecta sombras que siguen a la cámara (calidad, distancia y suavidad en Mundo y cielo; cada objeto decide si proyecta o recibe). Tres modos de vista como en los programas 3D: Sólido (arcilla gris), Material (materiales con reflejos de estudio) y Render (como en el juego).
+- **Lógica con cables:** cada objeto arma su comportamiento uniendo bloques: CUANDO pasa algo → SI / ESPERAR / REPETIR / AL AZAR → HACER acciones. Funciona con el dedo (arrastrar desde ● y soltar en otro bloque o en el vacío) y con ratón y teclado.
 - **Estampado y capas:** la herramienta Estampar (C) copia una zona de la textura a otra con la forma y el grano del pincel; el origen puede ser otra capa u otra imagen. Las capas se copian y pegan entre texturas de distintos materiales y mallas.
 - **Nodos de material:** el espacio Material une bloques (texturas procedurales, imágenes, rampas, mezclas, matemática) con el BSDF principal; el resultado se hornea a imágenes que usan el juego y el APK.
 - **Pintura de texturas:** el espacio Pintura muestra la imagen en 2D con las UV encima y la vista 3D al lado. Capas con opacidad, mezcla y bloqueo de transparencia; pinceles suave, duro, lápiz, aerógrafo, acuarela, tiza, carboncillo, pincel seco, esponja y salpicadura; borrador, difuminar, cubeta (por color o por isla UV) y gotero; presión del lápiz. Se pinta color, rugosidad, metálico, emisión u oclusión.
@@ -169,6 +170,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 | **3.5** | Sombras del sol (y opcionales en luces), sol fijo sin ciclo de día; modos de vista Sólido, Material y Render (Mayús+Z); editor de nodos de material en el nuevo espacio Material (texturas de ruido, Voronoi, ondas, cuadros, ladrillos, degradado, imagen, rampa de color, mezclas, matemática y relieve), horneado a imágenes; pintura en celular vertical con pestañas y hoja inferior. |
 | **3.6** | Estampado (clonar) en el editor de texturas: origen en la misma capa, en la imagen visible, en otra capa o en otra imagen, con modos alineado, fijo y misma posición; copiar, pegar y enviar capas entre mapas, materiales y mallas; imagen como capa; simetría al pintar. Barra de íconos contextual, distribuciones de paneles con nombre, sombras solo en la vista Render (más fluido) y sin rayas en techos, aviso al desplegar una malla cerrada sin costuras. |
 | **3.6.1** | Los menús largos (como ＋ Crear en la Jerarquía) se deslizan con el dedo y no se salen de la pantalla; grupo "Más usados" con objeto vacío, cubo, plano, cápsula, esfera, quad, sprite, luz, cámara y malla editable; video en Efectos. |
+| **3.7** | Lógica con cables: bloques CUANDO, FLUJO y HACER que se unen arrastrando (soltar en el vacío crea el bloque siguiente). Flujo: si / si no, esperar, repetir (N veces o siempre), al azar y solo una vez. Disparadores nuevos: cada N segundos, tecla, botón del Lienzo UI, el jugador lo toca, se acerca, se aleja, lo ve, otro objeto entra en la zona, cambia una variable y termina una animación. Condiciones con "y" / "o" y variables a ambos lados; textos con {variable}; operaciones × ÷ y al azar. Los eventos antiguos pasan solos a bloques. |
 | **2.9** | Modificadores no destructivos en las mallas: espejo, subdivisión suave y grosor. |
 | **2.8** | Bisel de aristas (con tapas en las esquinas) y cuchillo (corte por la línea que trazas), con ratón y con el dedo. |
 | **2.7** | Editor de malla a pantalla completa, soporte de teclado y ratón con barra de atajos, selección con caja y por bucle, corte en bucle, G/R/S con ejes y valores, suavizar, espejo y unir por distancia. |

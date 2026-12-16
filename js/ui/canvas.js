@@ -365,7 +365,7 @@ export class UICanvas {
     this.ctx.sound?.(e.button?.sound);
     this.fire(n);
   }
-  fire(n) { for (const a of n.e.button?.actions || []) this.ctx.action?.(a, n.e); }
+  fire(n) { this.ctx.pressed?.(n.e); for (const a of n.e.button?.actions || []) this.ctx.action?.(a, n.e); }
   // navegación con teclado / mando: flechas para moverse, Enter para pulsar
   key(code) {
     const list = this.interactives(); if (!list.length) return false;

@@ -65,7 +65,7 @@ export class PlayMode {
     // lienzo UI de la escena (menús, HUD propio, pausa, muerte, victoria)
     this.canvas = new UICanvas($('ui-layer'), { ctx: {
       text: (k, a) => this.uiText(k, a), getValue: (b, v) => this.uiGet(b, v), setValue: (b, x, v) => this.uiSet(b, x, v),
-      action: (a, el) => this.uiAction(a, el), minimap: () => this.life?.minimap() || null, image: (b) => { if (b !== 'arma') return ''; const id = this.inventory?.weaponId; try { return id ? itemIconURL(id) : ''; } catch { return ''; } }, sound: (s) => { if (s) this.sfx(s, 0.7); }, icon: (id) => { try { return itemIconURL(id); } catch { return ''; } },
+      action: (a, el) => this.uiAction(a, el), pressed: (el) => this.events?.uiButton(el), minimap: () => this.life?.minimap() || null, image: (b) => { if (b !== 'arma') return ''; const id = this.inventory?.weaponId; try { return id ? itemIconURL(id) : ''; } catch { return ''; } }, sound: (s) => { if (s) this.sfx(s, 0.7); }, icon: (id) => { try { return itemIconURL(id); } catch { return ''; } },
     } });
     window.addEventListener('keydown', (e) => {
       if (!this.active || this.app.console.open || !this.fsm) return;
@@ -424,6 +424,7 @@ export class PlayMode {
   stop() {
     const eng = this.app.engine;
     this.active = false;
+    this.events?.dispose();
     this.life?.dispose(); this.life = null;
     eng.updaters.delete(this._update);
     this.input.detach();

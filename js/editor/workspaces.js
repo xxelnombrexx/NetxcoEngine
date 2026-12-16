@@ -7,6 +7,8 @@ import { EVENT_TRIGGERS, EVENT_ACTIONS, EVENT_PRESETS, emptyEvent } from '../cor
 import { FSM_TEMPLATES, emptyFsm } from '../core/fsm.js';
 import { StatusBar } from './statusbar.js';
 import { NodeEditor } from './nodeeditor.js';
+import { LogicGraph } from './logicgraph.js';
+import { eventsToLogic, emptyLogic } from '../core/logic.js';
 
 const LKEY = 'nextco_wslayouts';
 const MESH_WS = ['malla', 'uv', 'pintura'];
@@ -222,65 +224,38 @@ class LogicView {
   changed() { this.app.changed(); this.render(); if (this.app.ui.current === 'events' || this.app.ui.current === 'fsm') this.app.ui.refresh(); }
   render() {
     const app = this.app, d = this.ent(); this._sel = app.selected;
-    const withLogic = [...app.objects.values()].map(g => g.userData.entity).filter(e => e.events?.length || e.fsm);
-    const railBtn = (ic, label, fn, on) => h('button', { class: 'lg-rb' + (on ? ' on' : ''), title: label, 'aria-label': label, onclick: fn }, ic);
+    const lg = this.lg ||= new LogicGraph(app);
+    // la lista de eventos antigua pasa a bloques con cables la primera vez que se abre aquí (funcionan igual)
+    if (d?.events?.length) { eventsToLogic(d.events, d.logic ||= emptyLogic()); const n = d.events.length; d.events = []; app.changed(); app.ui.toast(`${n} evento(s) de "${d.name}" pasaron a bloques con cables`, 4000); }
+    const withLogic = [...app.objects.values()].map(g => g.userData.entity).filter(e => e.logic?.nodes?.length || e.events?.length || e.fsm);
+    const railBtn = (ic, label, fn, cls = '') => { const b = h('button', { class: 'lg-rb ' + cls, title: label, 'aria-label': label, onclick: () => fn(b) }, ic); return b; };
+    const need = (fn) => (b) => { if (!d) return app.ui.toast('Elige un objeto en la escena o en la Jerarquía'); fn(b); };
     const rail = h('div', { class: 'lg-rail' },
-      railBtn('⚡', 'Agregar evento', () => { if (!d) return app.ui.toast('Elige un objeto en la Jerarquía'); (d.events ||= []).push(emptyEvent()); this.changed(); }),
-      railBtn('🧠', 'Agregar máquina de estados', () => { if (!d) return app.ui.toast('Elige un objeto'); if (!d.fsm) { d.fsm = emptyFsm(); this.changed(); } app.ui.open('fsm'); }),
-      railBtn('✎', 'Editar en detalle', () => { if (d) app.ui.open(d.fsm && !d.events?.length ? 'fsm' : 'events'); }),
+      railBtn('⚡', 'Agregar CUANDO (disparador)', need((b) => lg.addMenu('cuando', b)), 'lg-k-cuando'),
+      railBtn('◇', 'Agregar FLUJO (si, esperar, repetir, al azar)', need((b) => lg.addMenu('flujo', b)), 'lg-k-flujo'),
+      railBtn('▶', 'Agregar HACER (acción)', need((b) => lg.addMenu('hacer', b)), 'lg-k-hacer'),
       h('div', { class: 'lg-sep' }),
+      railBtn('⧉', 'Duplicar el bloque (Mayús+D)', () => lg.dupSel()),
+      railBtn('🗑', 'Borrar el bloque (Supr)', () => lg.delSel()),
+      railBtn('⤢', 'Encuadrar (F)', () => lg.fit()),
+      h('div', { class: 'lg-sep' }),
+      railBtn('🧠', 'Máquina de estados', need(() => { if (!d.fsm) { d.fsm = emptyFsm(); app.changed(); } app.ui.open('fsm'); })),
       railBtn('☰', 'Jerarquía', () => app.ui.toggleDock('left')));
+    const F = d?.fsm;
     const head = h('div', { class: 'lg-head' },
       h('b', {}, d ? `Lógica de "${d.name}"` : 'Lógica'),
       h('select', { onchange: (e) => { if (e.target.value) app.select(e.target.value); } },
         h('option', { value: '' }, withLogic.length ? `Objetos con lógica (${withLogic.length})…` : 'Ningún objeto tiene lógica aún'),
         ...withLogic.map(e => h('option', { value: e.id, selected: d?.id === e.id || null }, `${TYPES[e.type]?.icon || ''} ${e.name}`))),
-      d ? h('span', { class: 'lg-recipes' }, 'Recetas:', ...Object.values(EVENT_PRESETS).map(pr => h('button', { onclick: () => { (d.events ||= []).push(structuredClone(pr.ev)); if (pr.ev.on === 'usar' && d.tag === 'Untagged') d.tag = 'Interactuable'; this.changed(); } }, pr.label)),
+      F ? h('button', { class: 'lg-fsm', onclick: () => app.ui.open('fsm') }, `🧠 ${F.states.length} estados${F.enabled === false ? ' (apagada)' : ''}`) : null,
+      d ? h('span', { class: 'lg-recipes' }, 'Recetas:', ...Object.values(EVENT_PRESETS).map(pr => h('button', { onclick: () => { eventsToLogic([structuredClone(pr.ev)], d.logic ||= emptyLogic()); if (pr.ev.on === 'usar' && d.tag === 'Untagged') d.tag = 'Interactuable'; app.changed(); lg.load(d); } }, pr.label)),
         ...Object.values(FSM_TEMPLATES).slice(0, 3).map(t => h('button', { onclick: () => { d.fsm = structuredClone(t.fsm); this.changed(); } }, t.label))) : null);
-    const graph = h('div', { class: 'lg-graph' });
-    if (!d) graph.append(h('div', { class: 'lg-empty' }, h('b', {}, 'Elige un objeto'), h('p', {}, 'Toca un objeto en la escena o en la Jerarquía para ver su lógica como bloques: CUANDO → SI → HACER.'),
+    const graph = h('div', { class: 'lg-graph lg-cables' });
+    if (!d) graph.append(h('div', { class: 'lg-empty' }, h('b', {}, 'Elige un objeto'), h('p', {}, 'Toca un objeto en la escena o en la Jerarquía para armar su lógica con bloques y cables: CUANDO → SI / ESPERAR / REPETIR → HACER.'),
       withLogic.length ? h('div', { class: 'lg-chips' }, ...withLogic.map(e => h('button', { onclick: () => app.select(e.id) }, `${TYPES[e.type]?.icon || ''} ${e.name}`))) : null));
-    else this.drawGraph(graph, d);
+    else graph.append(lg.el);
     this.el.replaceChildren(rail, h('div', { class: 'lg-main' }, head, graph));
-  }
-  drawGraph(graph, d) {
-    const app = this.app, NW = 176, GX = 46, nodes = [], wires = [];
-    let y = 16;
-    const node = (x, y, kind, title, lines, extra) => { const n = h('div', { class: 'lg-node lg-' + kind, style: `left:${x}px;top:${y}px;width:${NW}px` }, h('div', { class: 'lg-nt' }, title), ...lines.map(l => h('div', { class: 'lg-nl' }, l)), extra || null); nodes.push(n); return n; };
-    const sum = (p) => Object.entries(p || {}).filter(([, v]) => v !== '' && v !== undefined).map(([k, v]) => `${k}: ${v}`).join(' · ');
-    const tgt = (t) => !t || t === 'self' ? 'este objeto' : t.replace('tag:', 'tag ').replace('nombre:', '');
-    (d.events || []).forEach((ev, i) => {
-      let x = 16;
-      const trig = node(x, y, 'ev', `◆ ${EVENT_TRIGGERS[ev.on] || ev.on}`, [ev.value ? `valor: ${ev.value}` : '', [ev.once && 'una vez', ev.delay && `retraso ${ev.delay}s`].filter(Boolean).join(' · ')].filter(Boolean),
-        h('div', { class: 'lg-nb' }, h('button', { onclick: () => app.ui.open('events') }, 'editar'), h('button', { onclick: () => { ev.actions.push({ do: 'mensaje', target: 'self', p: { texto: '' } }); this.changed(); } }, '＋ acción'), h('button', { 'aria-label': 'Eliminar evento', onclick: () => { d.events.splice(i, 1); this.changed(); } }, '✕')));
-      let prev = { x: x + NW, y: y + 24 }; x += NW + GX;
-      if (ev.cond) { node(x, y, 'if', '◇ Solo si', [ev.cond]); wires.push([prev, { x, y: y + 24 }, '#fff']); prev = { x: x + NW, y: y + 24 }; x += NW + GX; }
-      (ev.actions || []).forEach((a, j) => {
-        node(x, y, 'act', `▶ ${EVENT_ACTIONS[a.do]?.label || a.do}`, [EVENT_ACTIONS[a.do]?.target ? `sobre: ${tgt(a.target)}` : '', sum(a.p)].filter(Boolean),
-          h('div', { class: 'lg-nb' }, h('button', { 'aria-label': 'Quitar acción', onclick: () => { ev.actions.splice(j, 1); this.changed(); } }, '✕')));
-        wires.push([prev, { x, y: y + 24 }, '#fff']); prev = { x: x + NW, y: y + 24 }; x += NW + GX;
-      });
-      y += 110;
-    });
-    if (d.fsm) {
-      const F = d.fsm, pos = {};
-      nodes.push(h('div', { class: 'lg-label', style: `left:16px;top:${y}px` }, `🧠 Máquina de estados${F.enabled === false ? ' (apagada)' : ''}`)); y += 48;
-      F.states.forEach((st, i) => { const x = 16 + i * (NW + GX); pos[st.name] = { x, y }; node(x, y, 'st' + (F.initial === st.name ? ' lg-init' : ''), `${F.initial === st.name ? '● ' : ''}${st.name}`, [st.action && st.action !== 'ninguna' ? `hace: ${st.action}` : 'espera', sum(st.params)].filter(Boolean)); });
-      F.transitions.forEach((t, i) => { const a = pos[t.from], b = pos[t.to]; if (!a || !b) return; const up = (i % 2) ? 60 : -14;
-        wires.push([{ x: a.x + NW / 2, y: a.y + (up > 0 ? 58 : 0) }, { x: b.x + NW / 2, y: b.y + (up > 0 ? 58 : 0) }, '#c9a8ff', `${t.event}${t.value ? ' ' + t.value : ''}`, up]); });
-      nodes.push(h('div', { class: 'lg-nb', style: `position:absolute;left:16px;top:${y + 86}px` }, h('button', { onclick: () => app.ui.open('fsm') }, 'editar estados')));
-      y += 120;
-    }
-    if (!d.events?.length && !d.fsm) nodes.push(h('div', { class: 'lg-empty', style: 'position:absolute;left:16px;top:16px' }, h('b', {}, `"${d.name}" no tiene lógica`), h('p', {}, 'Usa ⚡ para agregar un evento, 🧠 para una máquina de estados, o una receta de arriba.')));
-    const W = Math.max(...nodes.map(n => parseFloat(n.style.left) + NW), 400) + 40;
-    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('width', W); svg.setAttribute('height', y + 40); svg.setAttribute('class', 'lg-wires'); svg.setAttribute('aria-hidden', 'true');
-    for (const [a, b, col, label, bend] of wires) {
-      const p = document.createElementNS(ns, 'path');
-      const dd = bend !== undefined ? `M${a.x} ${a.y} C${a.x} ${a.y + bend * 2} ${b.x} ${b.y + bend * 2} ${b.x} ${b.y}` : `M${a.x} ${a.y} C${a.x + 30} ${a.y} ${b.x - 30} ${b.y} ${b.x} ${b.y}`;
-      p.setAttribute('d', dd); p.setAttribute('stroke', col); p.setAttribute('stroke-width', '2'); p.setAttribute('fill', 'none'); svg.append(p);
-      if (label) { const t = document.createElementNS(ns, 'text'); t.setAttribute('x', (a.x + b.x) / 2); t.setAttribute('y', (a.y + b.y) / 2 + bend * 1.5); t.setAttribute('fill', col); t.setAttribute('font-size', '11'); t.setAttribute('text-anchor', 'middle'); t.textContent = label; svg.append(t); }
-    }
-    graph.append(h('div', { class: 'lg-canvas', style: `width:${W}px;height:${y + 40}px` }, svg, ...nodes));
+    if (d && this._loaded !== d) { this._loaded = d; lg.load(d); } else if (d) requestAnimationFrame(() => lg.drawLinks());
+    if (!d) this._loaded = null;
   }
 }

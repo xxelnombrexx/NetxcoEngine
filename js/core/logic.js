@@ -1,0 +1,84 @@
+// Lógica con cables (v3.7): cada objeto puede tener un grafo de bloques unidos por cables.
+//   CUANDO (disparador)  ──▶  FLUJO (si / esperar / repetir / al azar / una vez)  ──▶  HACER (acciones)
+// Los cables llevan "el turno": cuando un bloque termina, sigue por el cable de su salida.
+// Datos: d.logic = { nodes: [{ id, k: 'cuando'|'flujo'|'hacer', t, x, y, p, target }], links: [{ f: [id, salida], t: [id, 'in'] }] }
+import { EVENT_TRIGGERS, EVENT_ACTIONS } from './events.js';
+
+/** qué significa el "valor" de cada disparador (vacío = no usa valor) */
+export const TRIGGER_VALUE = {
+  tiempo: ['segundos', '5'], cada: ['segundos', '2'], global: ['nombre del evento', 'alarma'], variable: ['condición', 'llaves >= 1'],
+  tecla: ['tecla (q, espacio, enter, arriba…)', 'q'], boton_ui: ['nombre del botón (vacío = cualquiera)', ''],
+  objeto_entra: ['nombre o tag:Etiqueta (vacío = con física)', 'tag:Caja'], cerca: ['metros', '5'], lejos: ['metros', '8'], ve_jugador: ['metros', '15'],
+  cambia_var: ['variable (vacío = cualquiera)', 'llaves'], fin_animacion: ['animación (vacío = cualquiera)', ''],
+};
+export const TRIGGER_GROUPS = [
+  ['Partida', ['inicio', 'tiempo', 'cada', 'tecla', 'boton_ui', 'global']],
+  ['Jugador', ['entrar', 'salir', 'tocar', 'cerca', 'lejos', 've_jugador', 'usar']],
+  ['Objeto', ['objeto_entra', 'disparo', 'muerte', 'fin_animacion']],
+  ['Variables', ['cambia_var', 'variable']],
+];
+export const FLOW = {
+  si:      { label: 'Si…', icon: '◇', outs: ['Sí', 'No'], params: [['cond', 'condición', 'llaves >= 1']], help: 'Sigue por "Sí" o por "No". Ej.: llaves >= 1 · vida < 20 y llaves > 0 · puntos >= meta' },
+  esperar: { label: 'Esperar', icon: '⏱', outs: ['▶'], params: [['seg', 'segundos', '1']], help: 'Hace una pausa antes de seguir. Lo demás del juego sigue andando.' },
+  repetir: { label: 'Repetir', icon: '🔁', outs: ['Cada vez', 'Al terminar'], params: [['veces', 'veces (0 = siempre)', '3'], ['cada', 'cada (segundos)', '1']], help: 'Pasa N veces por "Cada vez", esperando entre una y otra; luego sigue por "Al terminar".' },
+  azar:    { label: 'Al azar', icon: '🎲', outs: ['A', 'B', 'C'], params: [], help: 'Elige una de las salidas que tengan cable.' },
+  una_vez: { label: 'Solo una vez', icon: '①', outs: ['▶'], params: [], help: 'Deja pasar la primera vez; las siguientes se detiene.' },
+};
+/** acciones que van en el menú Hacer (esperar va en Flujo) */
+export const ACTION_GROUPS = [
+  ['Objetos', ['mostrar', 'ocultar', 'destruir', 'mover', 'volver', 'animar', 'particulas', 'impulso', 'sonido', 'estado']],
+  ['Jugador', ['mensaje', 'salud', 'teleport', 'dar_objeto', 'quitar_objeto']],
+  ['Partida', ['variable', 'emitir', 'comando', 'ui', 'ui_texto', 'escena', 'victoria']],
+];
+export const KIND_COLOR = { cuando: '#a33', flujo: '#2f4f9a', hacer: '#2b6e3a' };
+
+let seq = 0;
+const nid = () => 'L' + Date.now().toString(36).slice(-4) + (seq++).toString(36);
+export function emptyLogic() { return { nodes: [], links: [] }; }
+
+export function labelOf(n) {
+  if (n.k === 'cuando') return EVENT_TRIGGERS[n.t] || n.t;
+  if (n.k === 'flujo') return FLOW[n.t]?.label || n.t;
+  return EVENT_ACTIONS[n.t]?.label || n.t;
+}
+export function outsOf(n) { return n.k === 'flujo' ? FLOW[n.t]?.outs || ['▶'] : ['▶']; }
+export function hasIn(n) { return n.k !== 'cuando'; }
+/** campos editables del bloque: [clave, etiqueta, valor por defecto] */
+export function paramsOf(n) {
+  if (n.k === 'cuando') { const v = TRIGGER_VALUE[n.t]; return v ? [['value', v[0], v[1]]] : []; }
+  if (n.k === 'flujo') return FLOW[n.t]?.params || [];
+  return (EVENT_ACTIONS[n.t]?.params || []).map(k => [k, k, '']);
+}
+export function addNode(G, k, t, x, y) {
+  const n = { id: nid(), k, t, x: Math.round(x), y: Math.round(y), p: {} };
+  for (const [key, , dv] of paramsOf(n)) if (dv !== '') n.p[key] = dv;
+  if (k === 'hacer' && EVENT_ACTIONS[t]?.target) n.target = 'self';
+  if (k === 'hacer' && t === 'mensaje') n.p.texto = 'Hola';
+  G.nodes.push(n); return n;
+}
+/** convierte la lista de eventos antigua (CUANDO → SI → HACER en fila) en bloques con cables */
+export function eventsToLogic(events, G = emptyLogic()) {
+  let y = 20 + Math.max(-20, ...G.nodes.map(n => n.y + 120));
+  for (const ev of events || []) {
+    let x = 20;
+    const trig = addNode(G, 'cuando', ev.on, x, y);
+    trig.p = ev.value !== undefined && ev.value !== '' ? { value: ev.value } : {};
+    if (ev.once) trig.p.once = true;
+    let prev = [trig.id, '▶'];
+    const chain = (n, out = '▶') => { x += 230; n.x = x; G.links.push({ f: prev, t: [n.id, 'in'] }); prev = [n.id, out]; };
+    if (ev.cond && ev.on !== 'variable') { const s = addNode(G, 'flujo', 'si', 0, y); s.p.cond = ev.cond; chain(s, 'Sí'); }
+    if (+ev.delay > 0) { const w = addNode(G, 'flujo', 'esperar', 0, y); w.p.seg = String(ev.delay); chain(w); }
+    for (const a of ev.actions || []) {
+      const n = a.do === 'esperar' ? addNode(G, 'flujo', 'esperar', 0, y) : addNode(G, 'hacer', a.do, 0, y);
+      n.p = { ...(a.p || {}) }; if (a.target && EVENT_ACTIONS[a.do]?.target) n.target = a.target;
+      chain(n);
+    }
+    y += 150;
+  }
+  return G;
+}
+/** resumen corto de un bloque para la vista */
+export function summary(n) {
+  const p = n.p || {};
+  return Object.entries(p).filter(([k, v]) => k !== 'once' && v !== '' && v !== undefined).map(([k, v]) => `${k}: ${v}`).join(' · ');
+}

@@ -106,7 +106,8 @@ export class StatusBar {
       if (w.tab === 'pintar') return { title: w.mpActive?.() ? 'Pintar la malla' : 'Pintar el terreno', hints: M ? [['m:izq', 'Pintar'], ['F', 'Radio'], ['Mayús+F', 'Opacidad'], ['[ ]', 'Radio'], ['Ctrl+Z', 'Deshacer trazo'], ...nav] : [['t:1', 'Pintar'], ['t:2', 'Mover y zoom'], ['✋', 'Navegar con un dedo'], ['↶', 'Deshacer']] };
       return { title: 'Editor de malla', hints: [[M ? 'm:izq' : 't:1', 'Elegir punto'], ...nav] };
     }
-    if (ws === 'logica') return { title: 'Lógica', hints: M ? [['m:izq', 'Usar botones del bloque'], ['m:rueda', 'Desplazar'], ['⚡', 'Agregar evento'], ['🧠', 'Máquina de estados'], ['✎', 'Editar en detalle']] : [['t:1', 'Arrastrar: desplazar'], ['⚡', 'Agregar evento'], ['🧠', 'Estados'], ['✎', 'Editar']] };
+    if (ws === 'logica') return { title: 'Lógica', hints: M ? [['m:izq', 'Arrastrar de ● a un bloque: unir'], ['m:izq', 'Soltar en el vacío: bloque nuevo'], ['m:rueda', 'Zoom'], ['Mayús+A', 'Agregar'], ['Mayús+D', 'Duplicar'], ['Supr', 'Borrar'], ['F', 'Encuadrar']]
+      : [['t:1', 'Arrastrar de ●: unir'], ['t:1', 'Soltar en el vacío: bloque nuevo'], ['t:2', 'Zoom y mover'], ['⚡◇▶', 'Agregar']] };
     if (ws === 'lienzo' || app.uiEd?.active) return { title: 'Lienzo UI', hints: M ? [['m:izq', 'Elegir y arrastrar'], [['Mayús', 'm:izq'], 'Sin imán'], ['Esquinas', 'Cambiar tamaño'], ['Supr', 'Borrar'], ['Ctrl+D', 'Duplicar'], ['Ctrl+Z', 'Deshacer']] : [['t:1', 'Tocar: elegir · arrastrar: mover'], ['Esquinas', 'Tamaño'], ['📏', 'Guías con medidas']] };
     if (ws === 'mapas' || app.ui.current === 'mapa') return { title: 'Mapas', hints: [[M ? 'm:izq' : 't:1', 'Arrastrar el mapa'], [M ? 'm:rueda' : 't:2', 'Zoom'], ['▦', 'Elige la zona y construye']] };
     // escena
