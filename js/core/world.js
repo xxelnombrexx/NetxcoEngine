@@ -120,7 +120,10 @@ export class World {
     this._tmp.setRGB(0.42, 0.44, 0.48).multiplyScalar(0.35 + df * 0.65);
     this._sky.lerp(this._tmp, m.gray * 0.85);
     if (this.flash > 0) this._sky.lerp(this._tmp.setRGB(0.85, 0.88, 1), this.flash * 0.7);
-    if (sky.usesSphere) {
+    sky.hidden = !!this.solidView;
+    if (this.solidView) {   // vista Sólido: fondo gris neutro, sin cielo
+      if (!(sc.background?.isColor)) sc.background = new THREE.Color(); sc.background.setRGB(0.21, 0.21, 0.23);
+    } else if (sky.usesSphere) {
       sc.background = null;
       const u = sky.u;
       u.horizon.value.copy(this._sky);
@@ -145,7 +148,7 @@ export class World {
       u.pix.value = +cfg.pixel || 48;
     } else if (!b.skyImage) { if (!(sc.background?.isColor)) sc.background = new THREE.Color(); sc.background.copy(this._sky); }
     // niebla
-    const dens = this.editorView || this.orthoView ? 0 : Math.max(b.fogDensity, m.fog * (this.fogScale ?? 1));
+    const dens = this.editorView || this.orthoView || this.solidView ? 0 : Math.max(b.fogDensity, m.fog * (this.fogScale ?? 1));
     if (dens > 0) {
       if (!sc.fog) sc.fog = new THREE.FogExp2(0, dens);
       sc.fog.density = dens;
@@ -162,7 +165,15 @@ export class World {
       this.sun.intensity = Math.max(0, Math.sin(a)) * 1.6 * m.light;
       const warm = 1 - Math.min(1, Math.max(0, Math.sin(a)) * 2.5);
       this.sun.color.setRGB(1, 0.95 - warm * 0.35, 0.88 - warm * 0.55);
-    } else this.sun.intensity = 0;
+    } else {
+      // sin ciclo de día: sol fijo en la dirección del sol del cielo (da sombras y volumen)
+      this.sun.position.set(Math.cos(1), Math.sin(1), 0.35).multiplyScalar(60); this.sun.userData.dir = this.sun.position.clone();
+      this.sun.intensity = (this.staticSun ?? 0) * (1 - m.gray * 0.8) * (this.solidView ? 0 : 1);
+      this.sun.color.setRGB(1, 0.97, 0.92);
+    }
+    if (this.dayNight) this.sun.userData.dir = this.sun.position.clone();
+    // con sombras: el sol se pone a la distancia justa del punto que mira la cámara (lo fija envlight.js)
+    if (this.sunCenter) { const dir = this.sun.userData.dir.clone().normalize(); this.sun.position.copy(this.sunCenter).addScaledVector(dir, this.sunDist || 100); this.sun.target.position.copy(this.sunCenter); }
   }
 
   updateParticles(dt, running, cam) {

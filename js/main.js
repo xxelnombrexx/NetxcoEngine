@@ -2,6 +2,7 @@
 import { migrateStorage } from './core/migrate.js';   // primero: pasa los datos antiguos a los nombres de Nextco
 import { bindLibrary } from './core/materials.js';
 import { EnvLight, RENDER_DEFAULTS } from './core/envlight.js';
+import { ViewShading } from './editor/shading.js';
 import { Workspaces } from './editor/workspaces.js';
 import { applyPrefs, frameGate } from './editor/prefs.js';
 import * as THREE from 'three';
@@ -40,14 +41,15 @@ import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.4';
+export const VERSION = '3.5';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
   constructor() {
     this.engine = new Engine(document.getElementById('viewport'));
     this.world = new World(this.engine);
-    this.env = new EnvLight(this);   // reflejos del cielo o de estudio, mapeo de tonos
+    this.env = new EnvLight(this);   // reflejos del cielo o de estudio, mapeo de tonos, sombras
+    this.shading = new ViewShading(this);   // modos de vista Sólido / Material / Render
     this.particles = new ParticleManager(this.engine);
     this.history = new History(this);
     this.tree = new SceneTree(this);
@@ -107,7 +109,8 @@ class App {
 
     const fpsEl = document.getElementById('fps');
     this.engine.updaters.add((dt) => {
-      this.world.editorView = !this.playing && !this.settings.fogInEditor;
+      // vista Render = como en el juego (luces, niebla y sombras reales); Sólido y Material usan la luz pareja del editor
+      this.world.editorView = !this.playing && !this.settings.fogInEditor && this.shading?.active !== 'render';
       const running = this.playing && this.play.fsm?.is('jugando');
       this.world.update(dt, running, this.engine.camera.position);
       // sistemas visibles también en el editor (vista previa)
@@ -463,6 +466,7 @@ class App {
   // ---------------- editor ↔ juego ----------------
   async startPlay(fromStart = false) {
     if (this.playing || !this.proj) return;
+    this.shading?.restoreAll();
     if (this.uiEd?.active) this.uiEd.close();
     this.saveLocal(true);
     this._snapshot = this.serialize();
@@ -508,6 +512,7 @@ class App {
     this.editor.orbit.update();
     this.mode.go('editor');
     applyPrefs(this);
+    this.shading?.apply();
     this.ui.ws?.afterPlay();
   }
 }

@@ -3,7 +3,8 @@
 // También aplica el mapeo de tonos y la exposición de la escena.
 import * as THREE from 'three';
 
-export const RENDER_DEFAULTS = { env: 'cielo', envIntensity: 0.8, tone: 'ninguno', exposure: 1 };
+export const RENDER_DEFAULTS = { env: 'cielo', envIntensity: 0.8, tone: 'ninguno', exposure: 1, sun: 1.6, shadows: 'media', shadowDist: 40, shadowSoft: 1 };
+export const SHADOW_SIZES = { baja: 512, media: 1024, alta: 2048 };
 const TONES = { ninguno: THREE.NoToneMapping, aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping, reinhard: THREE.ReinhardToneMapping };
 
 function skyScene() {
@@ -37,22 +38,59 @@ export class EnvLight {
   constructor(app) {
     this.app = app; this.e = app.engine; this.cfg = { ...RENDER_DEFAULTS };
     this.pmrem = new THREE.PMREMGenerator(this.e.renderer);
-    this.sky = skyScene(); this.rt = null; this.studioRT = null; this._sig = ''; this._t = 0;
-    this.e.updaters.add((dt) => this.update(dt));
+    this.sky = skyScene(); this.rt = null; this.studioRT = null; this._sig = ''; this._t = 0; this._over = null;
+    this.e.updaters.add((dt) => { this.update(dt); this.shadowFrame(dt); });
   }
+  /** el modo de vista del editor puede imponer un entorno (Material = estudio, Sólido = ninguno) */
+  override(env, intensity) { this._over = env ? { env, intensity } : null; this._sig = ''; this.update(1); }
   configure(cfg) {
     this.cfg = { ...RENDER_DEFAULTS, ...(cfg || {}) };
     const r = this.e.renderer;
     r.toneMapping = TONES[this.cfg.tone] ?? THREE.NoToneMapping;
     r.toneMappingExposure = this.cfg.exposure;
+    // sombras: un mapa de sombra del sol que sigue a la cámara
+    const want = SHADOW_SIZES[this.cfg.shadows] || 0, sun = this.app.world?.sun;
+    if (!!want !== r.shadowMap.enabled || (sun && want && sun.shadow.mapSize.x !== want)) {
+      r.shadowMap.enabled = !!want; r.shadowMap.type = THREE.PCFShadowMap;
+      if (sun) {
+        sun.castShadow = !!want;
+        if (want) { sun.shadow.mapSize.set(want, want); sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; }
+      }
+      this.e.scene.traverse(o => { const ms = o.material ? [].concat(o.material) : []; for (const m of ms) m.needsUpdate = true; });
+      this._shSweep = 0;
+    }
+    if (sun) sun.shadow.radius = 1 + this.cfg.shadowSoft * 1.5;
+    if (this.app.world) this.app.world.staticSun = this.cfg.sun;
     this._sig = ''; this.update(1);
+  }
+  /** cada cuadro: la caja de sombra del sol se centra en lo que mira la cámara; cada segundo, las mallas nuevas proyectan y reciben */
+  shadowFrame(dt) {
+    const r = this.e.renderer, sun = this.app.world?.sun; if (!r.shadowMap.enabled || !sun) return;
+    const play = this.app.playing, cam = this.e.camera;
+    const c = play ? cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(this.cfg.shadowDist * 0.4)) : this.app.editor?.orbit?.target?.clone() || new THREE.Vector3();
+    const D = this.cfg.shadowDist, sc = sun.shadow.camera, size = sun.shadow.mapSize.x;
+    // fijar el centro a la grilla de píxeles de la sombra: evita que los bordes "tiemblen" al moverse
+    const texel = (2 * D) / size; c.x = Math.round(c.x / texel) * texel; c.z = Math.round(c.z / texel) * texel;
+    const dir = this._sunDir || (this._sunDir = new THREE.Vector3());
+    dir.copy(sun.userData.dir || sun.position).normalize();
+    const w = this.app.world; w.sunCenter = c; w.sunDist = D * 2.5;   // world.update lo aplica (corre después)
+    sun.target.position.copy(c); sun.position.copy(c).addScaledVector(dir, D * 2.5);
+    if (sc.right !== D || sc.far !== D * 5) { sc.left = -D; sc.right = D; sc.top = D; sc.bottom = -D; sc.near = 0.5; sc.far = D * 5; sc.updateProjectionMatrix(); }
+    this._shSweep -= dt; if (this._shSweep > 0) return; this._shSweep = 1;
+    this.app.engine.root.traverse(o => {
+      if (!o.isMesh || o.isSprite) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m) return;
+      if (m.depthTest === false || (m.transparent && !m.depthWrite) || o.userData.pickOnly || o.userData.editorOnly || m.userData?.solidMat) { o.castShadow = o.receiveShadow = false; return; }
+      let e = o, d = null; while (e && !d) { d = e.userData?.entity; e = e.parent; }
+      const sh = d?.shadow; o.castShadow = sh?.cast ?? true; o.receiveShadow = sh?.receive ?? true;
+    });
   }
   studio() {
     if (!this.studioRT) { this.studioRT = this.pmrem.fromScene(studioScene(), 0.04); this.e.renderer.__nxStudioEnv = this.studioRT.texture; }
     return this.studioRT.texture;
   }
   update(dt) {
-    const sc = this.e.scene, c = this.cfg;
+    const sc = this.e.scene, c = this._over && !this.app.playing ? { ...this.cfg, env: this._over.env, envIntensity: this._over.intensity ?? this.cfg.envIntensity } : this.cfg;
     sc.environmentIntensity = c.envIntensity;
     if (c.env === 'ninguno') { if (sc.environment) sc.environment = null; return; }
     if (c.env === 'estudio') { const t = this.studio(); if (sc.environment !== t) sc.environment = t; return; }

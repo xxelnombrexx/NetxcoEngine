@@ -252,6 +252,7 @@ export async function buildVisual(g, d) {
     }
     case 'luz': {
       const L = new THREE.PointLight(d.color, d.light?.intensity ?? 3, d.light?.distance ?? 14, 1);
+      if (d.light?.shadow) { L.castShadow = true; L.shadow.mapSize.set(512, 512); L.shadow.bias = -0.002; L.shadow.normalBias = 0.03; }   // caro: 6 vistas por luz
       g.add(L);
       g.add(editorOnly(new THREE.Mesh(SHARED.bulb, new THREE.MeshBasicMaterial({ color: d.color }))));
       break;

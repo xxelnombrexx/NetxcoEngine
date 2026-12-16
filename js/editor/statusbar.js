@@ -26,7 +26,7 @@ export class StatusBar {
     addEventListener('pointerdown', (e) => { const t = e.pointerType === 'mouse' ? 'mouse' : 'touch'; if (t !== this.input) { this.input = t; this._key = ''; } }, true);
     addEventListener('keydown', () => { if (this.input !== 'mouse') { this.input = 'mouse'; this._key = ''; } }, true);
     // qué hay bajo el ratón (editor UV, Lógica, vista 3D…)
-    addEventListener('pointerover', (e) => { const z = e.target.closest?.('#tpaint') ? 'tpaint' : e.target.closest?.('#uved') ? 'uv' : e.target.closest?.('#logic') ? 'logica' : e.target.closest?.('.dock,#sheet') ? 'panel' : 'vista'; if (z !== this.zone) { this.zone = z; this._key = ''; } }, true);
+    addEventListener('pointerover', (e) => { const z = e.target.closest?.('#nodeed') ? 'nodos' : e.target.closest?.('#tpaint') ? 'tpaint' : e.target.closest?.('#uved') ? 'uv' : e.target.closest?.('#logic') ? 'logica' : e.target.closest?.('.dock,#sheet') ? 'panel' : 'vista'; if (z !== this.zone) { this.zone = z; this._key = ''; } }, true);
     let acc = 0;
     app.engine.updaters.add((dt) => { acc += dt; if (acc < 0.2) return; acc = 0; this.update(); });
   }
@@ -77,6 +77,10 @@ export class StatusBar {
     }
     if (w?.active && w.radiusModal) return { title: w.radiusModal.what === 'radio' ? 'Radio del pincel' : 'Fuerza del pincel', hints: [['m:mover', 'Ajustar'], ['m:izq', 'Confirmar'], ['Esc', 'Cancelar']] };
     if (app.editor?.gizmo?.dragging) return { title: 'Transformando', hints: M ? [['m:izq', 'Soltar para confirmar'], ['Ctrl+Z', 'Deshacer']] : [['t:1', 'Suelta para confirmar'], ['t:2', 'Tocar con 2 dedos: deshacer']] };
+    // nodos de material (espacio Material)
+    if (app.nodeEd?.isOpen && (this.zone === 'nodos' || (!M && ws === 'material'))) return { title: 'Nodos de material', hints: M
+      ? [['m:izq', 'Arrastrar salida → entrada: unir'], ['m:izq', 'Título: mover el bloque'], ['m:izq', 'Fondo: mover la vista'], ['m:rueda', 'Zoom'], ['Mayús+A', 'Agregar nodo'], ['Supr', 'Borrar nodo'], ['F', 'Encuadrar']]
+      : [['t:1', 'Arrastra de un punto a otro: unir'], ['t:1', 'Título: mover'], ['t:2', 'Zoom y mover'], ['＋ Nodo', 'Agregar']] };
     // editor de texturas (espacio Pintura)
     if (w?.tp?.isOpen && (this.zone === 'tpaint' || (!M && ws === 'pintura'))) {
       const T = { pincel: 'Pincel', borrar: 'Borrador', difuminar: 'Difuminar', rellenar: 'Rellenar', gotero: 'Gotero', mano: 'Mover la vista' }[w.tp.tool];
@@ -107,6 +111,6 @@ export class StatusBar {
     if (this.zone === 'panel') return { title: '', hints: M ? [['m:izq', 'Elegir / editar'], ['m:rueda', 'Desplazar el panel'], ['⠿', 'Arrastrar el título: mover el panel']] : [['t:1', 'Tocar: elegir'], ['⠿', 'Arrastra el título para mover el panel']] };
     const sel = app.objects.get(app.selected)?.userData.entity;
     if (!M) return { title: '', hints: [['t:1', 'Tocar: elegir'], ['t:1', 'Arrastrar: girar'], ['t:2', 'Mover y zoom'], ['t:2', 'Tocar con 2: deshacer'], ['t:hold', 'Menú'], ...(sel?.type === 'malla' ? [['◇', 'Editar malla']] : [])] };
-    return { title: '', hints: [['m:izq', 'Elegir'], [['m:izq', 'm:mover'], 'Girar vista'], ['m:der', 'Desplazar'], ['m:rueda', 'Zoom'], ['W E R', 'Mover, rotar, escalar'], ['F', 'Enfocar'], ['Supr', 'Borrar'], ['Ctrl+D', 'Duplicar'], ...(sel?.type === 'malla' ? [['Tab', 'Editar malla']] : []), ['F1-F8', 'Espacios']] };
+    return { title: '', hints: [['m:izq', 'Elegir'], [['m:izq', 'm:mover'], 'Girar vista'], ['m:der', 'Desplazar'], ['m:rueda', 'Zoom'], ['W E R', 'Mover, rotar, escalar'], ['F', 'Enfocar'], ['Supr', 'Borrar'], ['Ctrl+D', 'Duplicar'], ...(sel?.type === 'malla' ? [['Tab', 'Editar malla']] : []), ['F1-F9', 'Espacios'], ['Mayús+Z', 'Modo de vista']] };
   }
 }

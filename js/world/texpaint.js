@@ -224,7 +224,7 @@ export class TexPaint {
     this.opt = { size: 18, opacity: 1, flow: BRUSHES[0].flow, hard: BRUSHES[0].hard, color: '#a33a2a', color2: '#ffffff', pSize: true, pOpac: false, tolerance: 32, fillMode: 'color' };
     try { Object.assign(this.opt, JSON.parse(localStorage.getItem('nextco_tpaint') || '{}')); } catch { /* */ }
     this.brush = BRUSHES.find(b => b.id === this.opt.brushId) || BRUSHES[0];
-    this.recent = []; this.uvWire = true; this.view = { x: 0, y: 0, z: 1 };
+    this.recent = []; this.uvWire = true; this.view = { x: 0, y: 0, z: 1 }; this.sheetI = -1;
     this.build();
   }
   saveOpt() { try { localStorage.setItem('nextco_tpaint', JSON.stringify({ ...this.opt, brushId: this.brush.id })); } catch { /* */ } }
@@ -246,8 +246,12 @@ export class TexPaint {
     this.bar = h('div', { class: 'tp-bar' }, h('b', {}, 'Textura'), this.chSel, this.sw, h('span', { class: 'tp-sl' }, '⌀', this.sizeIn, this.sizeOut), h('span', { class: 'tp-sl' }, '◐', this.opIn, this.opOut),
       h('label', { class: 'tp-chk' }, h('input', { type: 'checkbox', checked: this.uvWire, onchange: (e) => { this.uvWire = e.target.checked; this.draw(); } }), 'UV'),
       h('button', { title: 'Encuadrar (F)', 'aria-label': 'Encuadrar', onclick: () => { this.fit(); this.draw(); } }, '⤢'), this.saved);
-    this.el = h('section', { id: 'tpaint', class: 'hidden', 'aria-label': 'Pintura de texturas' }, this.bar, h('div', { class: 'tp-main' }, this.rail, h('div', { class: 'tp-wrap' }, this.cv)));
-    document.getElementById('editor-ui').append(this.el);
+    // en un celular en vertical el panel lateral no se ve: pestañas que abren una hoja abajo
+    this.tabs = h('div', { class: 'tp-tabs', role: 'tablist' }, ...['🖌 Pincel', '● Color', '▤ Capas', '◐ Mapa'].map((l, i) => h('button', { 'data-i': i, onclick: () => this.sheetTab(i) }, l)));
+    this.sheet = h('div', { id: 'tp-sheet', class: 'hidden', role: 'dialog', 'aria-label': 'Opciones de pintura' });
+    this.el = h('section', { id: 'tpaint', class: 'hidden', 'aria-label': 'Pintura de texturas' }, this.bar, this.tabs, h('div', { class: 'tp-main' }, this.rail, h('div', { class: 'tp-wrap' }, this.cv)));
+    document.getElementById('editor-ui').append(this.el, this.sheet);
+    addEventListener('resize', () => { if (!document.body.classList.contains('ws-split-v')) this.sheetTab(-1); });
     this.bind(); this.syncUI();
   }
   get isOpen() { return this.open_; }
@@ -265,12 +269,13 @@ export class TexPaint {
     this.g = g;
     await this.openTarget(mat, want?.ch || this.target?.ch || 'color');
   }
-  async close() { if (!this.open_) return; await this.flush(); this.open_ = false; this.el.classList.add('hidden'); document.body.classList.remove('tp-on'); }
+  async close() { if (!this.open_) return; this.sheetTab(-1); await this.flush(); this.open_ = false; this.el.classList.add('hidden'); document.body.classList.remove('tp-on'); }
   async openTarget(matId, ch = 'color') {
     if (!matId) return;
     if (this.doc && this.target && (this.target.mat !== matId || this.target.ch !== ch)) { await this.flush(); MAT.setLiveMap(this.target.mat, this.target.ch, null); }
     const m = MAT.getMat(matId); if (!m) return;
     this.target = { mat: matId, ch }; this.chSel.value = ch;
+    if (m.nodes?.on && ({ color: 'Color base', rough: 'Rugosidad', metal: 'Metálico', emissive: 'Emisión' })[ch] && m.nodes.links.some(l => l.t[0] === 'out' && l.t[1] === ({ color: 'Color base', rough: 'Rugosidad', metal: 'Metálico', emissive: 'Emisión' })[ch])) this.app.ui.toast('Ojo: este mapa lo arman los nodos del material. Para combinarlo con la pintura, usa un nodo Imagen con la textura pintada.', 6000);
     const P = m.paint?.[ch], res = P?.res || this.resPref || 1024, doc = new PaintDoc(res);
     this.drawEmpty('Cargando la textura…');
     const loadImg = (u) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = u; });
@@ -311,7 +316,17 @@ export class TexPaint {
     this.sizeIn.value = this.opt.size; this.sizeOut.textContent = Math.round(this.opt.size) + ' px';
     this.opIn.value = this.opt.opacity; this.opOut.textContent = Math.round(this.opt.opacity * 100) + ' %';
   }
-  refreshPanel() { clearTimeout(this._rp); this._rp = setTimeout(() => { if (this.we.active && this.we.tab === 'pintar') this.app.ui.renderInspector(true); }, 30); }
+  refreshPanel() { clearTimeout(this._rp); this._rp = setTimeout(() => { if (this.we.active && this.we.tab === 'pintar') this.app.ui.renderInspector(true); if (this.sheetI >= 0) this.renderSheet(); }, 30); }
+  sheetTab(i) {
+    this.sheetI = i === this.sheetI ? -1 : i;
+    this.tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.i === this.sheetI));
+    if (this.sheetI < 0) { this.sheet.classList.add('hidden'); return; }
+    this.renderSheet(); this.sheet.classList.remove('hidden');
+  }
+  renderSheet() {
+    const groups = this.panel(), g = groups[Math.min(this.sheetI, groups.length - 1)];
+    this.sheet.replaceChildren(h('div', { class: 'sheet-h' }, h('span', {}, ['Pincel', 'Color', 'Capas', 'Material y mapa'][this.sheetI] || ''), h('button', { onclick: () => this.sheetTab(-1) }, 'Cerrar')), g);
+  }
   undoStep(redo) { if (this.doc?.undoStep(redo)) { this.markDirty(); this.draw(); this.refreshPanel(); } else this.app.ui.toast(redo ? 'Nada que rehacer' : 'Nada que deshacer'); }
   markDirty() { this.saved.textContent = '● sin guardar'; clearTimeout(this._sv); this._sv = setTimeout(() => this.flush(), 1200); }
   /** guarda las capas cambiadas y la imagen final en Recursos, y conecta la imagen final al material */

@@ -18,7 +18,7 @@ export class ViewGizmo {
   constructor(app) {
     this.app = app; this.ortho = false; this.mode2d = false; this.view = null; this.anim = null; this._q = new THREE.Quaternion(1, 1, 1, 1);
     const el = document.createElement('div'); el.id = 'vgizmo';
-    el.innerHTML = '<div class="vg-grip" title="Arrastra para mover · desliza a un borde para esconder">⠿⠿</div><canvas class="vg-c"></canvas><button class="vg-lab"></button><div class="vg-tabs"><button data-m="3d">3D</button><button data-m="2d">2D</button></div>';
+    el.innerHTML = '<div class="vg-grip" title="Arrastra para mover · desliza a un borde para esconder">⠿⠿</div><canvas class="vg-c"></canvas><button class="vg-lab"></button><div class="vg-tabs"><button data-m="3d">3D</button><button data-m="2d">2D</button></div><div class="vg-shade" role="group" aria-label="Modo de vista"><button data-s="solido" title="Sólido: formas en gris (Mayús+Z cambia)" aria-label="Vista Sólido"><i class="sh-solid"></i></button><button data-s="material" title="Material: materiales con reflejos de estudio" aria-label="Vista Material"><i class="sh-mat"></i></button><button data-s="render" title="Render: como en el juego" aria-label="Vista Render"><i class="sh-ren"></i></button></div>';
     document.getElementById('editor-ui').appendChild(el);
     this.tab = document.createElement('button'); this.tab.id = 'vg-tab'; this.tab.className = 'hidden'; this.tab.textContent = '🧭';
     this.tab.title = 'Mostrar el orientador de vistas';
@@ -26,8 +26,15 @@ export class ViewGizmo {
     this.el = el; this.cv = el.querySelector('.vg-c'); this.lab = el.querySelector('.vg-lab');
     this.lab.onclick = () => this.setOrtho(!this.ortho);
     el.querySelectorAll('.vg-tabs button').forEach(b => b.onclick = () => this.set2D(b.dataset.m === '2d'));
+    el.querySelectorAll('.vg-shade button').forEach(b => b.onclick = () => this.app.shading?.set(b.dataset.s));
+    window.addEventListener('keydown', (e) => {   // Mayús+Z: siguiente modo de vista
+      if (this.app.playing || !e.shiftKey || e.ctrlKey || e.key.toLowerCase() !== 'z' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
+      const L = ['solido', 'material', 'render'], sh = this.app.shading; if (!sh) return;
+      e.preventDefault(); sh.set(L[(L.indexOf(sh.mode) + 1) % 3]);
+    });
     this.bindCanvas();
     this.bindMove();
+    requestAnimationFrame(() => { this.syncShading(); this.app.shading?.apply(); });
     // las funciones que mueven la cámara respetan la vista ortográfica
     const ed = app.editor, f = ed.focus.bind(ed), fa = app.frameAll.bind(app);
     ed.focus = (g) => { f(g); this.afterJump(); };
@@ -44,6 +51,7 @@ export class ViewGizmo {
   // ---------------- mover / esconder deslizando ----------------
   // Se arrastra desde ⠿⠿. Si se suelta pasado un borde (o se lanza rápido hacia él) se esconde
   // y queda una pestaña 🧭 en ese borde; tocarla (o arrastrarla hacia adentro) lo trae de vuelta.
+  syncShading() { const m = this.app.shading?.mode; this.el.querySelectorAll('.vg-shade button').forEach(b => b.classList.toggle('on', b.dataset.s === m)); }
   bindMove() {
     const KEY = 'nextco_vgizmo', grip = this.el.querySelector('.vg-grip');
     try { this.pos = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { this.pos = {}; }

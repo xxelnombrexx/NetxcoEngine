@@ -61,5 +61,5 @@ export class Skybox {
   configure(cfg) { this.cfg = { ...SKY_DEFAULTS, ...(cfg || {}) }; }
   get usesSphere() { return this.cfg.mode === 'degradado' || this.cfg.mode === 'procedural'; }
   get usesTexture() { return this.cfg.mode === 'imagen' || this.cfg.mode === 'cubo'; }
-  update(camPos, dt) { this.mesh.position.copy(camPos); this.u.time.value += dt; this.mesh.visible = this.usesSphere; }
+  update(camPos, dt) { this.mesh.position.copy(camPos); this.u.time.value += dt; this.mesh.visible = this.usesSphere && !this.hidden; }
 }

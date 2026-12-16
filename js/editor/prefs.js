@@ -3,7 +3,7 @@
 import { h } from './dom.js';
 
 const KEY = 'nextco_prefs';
-export const WS_ALL = ['escena', 'malla', 'uv', 'pintura', 'lienzo', 'mapas', 'logica', 'jugar'];
+export const WS_ALL = ['escena', 'malla', 'uv', 'pintura', 'material', 'lienzo', 'mapas', 'logica', 'jugar'];
 export const PREF_DEFAULTS = {
   theme: 'claro', scale: 100, icons: 'grande', font: 'clasica', accent: '#000000', floatOpacity: 95, labels: true, anim: true,
   wsPos: 'abajo', panelW: 100, portraitBottom: true, statusBar: true, statusStats: true,
@@ -16,7 +16,9 @@ const ACCENTS = ['#000000', '#333399', '#0b3d5c', '#2b6e3a', '#b3541e', '#8a2a5a
 
 function load() {
   try { const p = JSON.parse(localStorage.getItem(KEY)) || {}; const o = { ...PREF_DEFAULTS, ...p };
-    o.wsOrder = [...new Set([...(o.wsOrder || []).filter(k => WS_ALL.includes(k)), ...WS_ALL])]; return o; } catch { return { ...PREF_DEFAULTS, wsOrder: [...WS_ALL] }; }
+    const ord = (o.wsOrder || []).filter(k => WS_ALL.includes(k));
+    for (const k of WS_ALL) if (!ord.includes(k)) { const prev = WS_ALL[WS_ALL.indexOf(k) - 1], at = ord.indexOf(prev); ord.splice(at < 0 ? ord.length : at + 1, 0, k); }   // espacios nuevos, en su lugar
+    o.wsOrder = ord; return o; } catch { return { ...PREF_DEFAULTS, wsOrder: [...WS_ALL] }; }
 }
 export const prefs = load();
 window.nxPrefs = prefs;
@@ -69,6 +71,7 @@ export const WS_INFO = {
   malla: { label: 'Malla', d: 'M4 18L12 4l8 14z M8 11h8 M12 4v14 M4 18l8-7 8 7' },
   uv: { label: 'UV', d: 'M4 4h16v16H4z M4 12h16 M12 4v16' },
   pintura: { label: 'Pintura', d: 'M15 4l5 5-8 8H7v-5z M4 20h7' },
+  material: { label: 'Material', d: 'M12 3a9 9 0 1 0 0.01 0z M7.5 9.5a5 5 0 0 1 4-3.5 M3 12h4 M17 12h4 M12 17v4' },
   lienzo: { label: 'Lienzo UI', d: 'M3 5h18v14H3z M7 9h6 M7 13h10' },
   mapas: { label: 'Mapas', d: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14' },
   logica: { label: 'Lógica', d: 'M3 5h7v5H3z M14 14h7v5h-7z M10 7.5h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2' },
@@ -77,7 +80,8 @@ export const WS_INFO = {
 export const icon = (d, s = 22) => { const ns = 'http://www.w3.org/2000/svg', sv = document.createElementNS(ns, 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('width', s); sv.setAttribute('height', s); sv.setAttribute('aria-hidden', 'true'); sv.setAttribute('fill', 'none'); sv.setAttribute('stroke', 'currentColor'); sv.setAttribute('stroke-width', '1.8'); sv.setAttribute('stroke-linecap', 'round'); sv.setAttribute('stroke-linejoin', 'round'); const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); sv.append(p); return sv; };
 
 const SHORTCUTS = [
-  ['Editor', [['W / E / R', 'Mover, rotar, escalar'], ['F', 'Enfocar'], ['Ctrl+Z / Ctrl+Y', 'Deshacer / rehacer'], ['Supr', 'Eliminar'], ['Ctrl+D', 'Duplicar'], ['Ctrl+R', 'Jugar'], ['Tab', 'Entrar / salir del editor de malla'], ['F1 … F8', 'Cambiar de espacio de trabajo']]],
+  ['Editor', [['W / E / R', 'Mover, rotar, escalar'], ['F', 'Enfocar'], ['Ctrl+Z / Ctrl+Y', 'Deshacer / rehacer'], ['Supr', 'Eliminar'], ['Ctrl+D', 'Duplicar'], ['Ctrl+R', 'Jugar'], ['Tab', 'Entrar / salir del editor de malla'], ['F1 … F9', 'Cambiar de espacio de trabajo'], ['Mayús+Z', 'Modo de vista: Sólido, Material, Render']]],
+  ['Nodos de material', [['Arrastrar salida → entrada', 'Unir'], ['Arrastrar una entrada unida', 'Soltar o mover la unión'], ['Mayús+A', 'Agregar nodo'], ['Supr / X', 'Borrar nodo'], ['F', 'Encuadrar']]],
   ['Malla', [['1 / 2 / 3', 'Vértices, aristas, caras'], ['G / R / S', 'Mover, rotar, escalar (X Y Z para el eje)'], ['E', 'Extruir'], ['Ctrl+R', 'Corte en bucle'], ['Ctrl+B', 'Bisel'], ['K', 'Cuchillo'], ['U', 'Menú UV'], ['Ctrl+E', 'Marcar costura']]],
   ['Editor UV', [['A', 'Elegir todo'], ['L', 'Isla bajo el ratón'], ['G / R / S', 'Mover, rotar, escalar'], ['P / Alt+P', 'Fijar / soltar'], ['V', 'Coser'], ['Y', 'Separar'], ['U', 'Menú UV']]],
   ['Pintura y esculpido', [['F', 'Radio del pincel'], ['Mayús+F', 'Fuerza u opacidad'], ['[ ]', 'Radio'], ['Ctrl+Z', 'Deshacer trazo']]],

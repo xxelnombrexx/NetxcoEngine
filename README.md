@@ -6,7 +6,7 @@
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 3.4**
+**Versión actual: 3.5**
 
 ---
 
@@ -33,6 +33,8 @@
 - **Paneles movibles:** arrastra el título de la Jerarquía o del Inspector para dejarlo flotante, acoplarlo a un borde o juntarlo con el otro como pestañas.
 - **Materiales:** cada malla nace con un material; se comparten entre objetos y se editan como un BSDF principal (color, metálico, rugosidad, especular, normal, emisión, alfa, capa transparente, brillo de tela, transmisión) con mapas de imagen y vista previa. Una malla puede tener varias ranuras y cada cara elige la suya.
 - **Render e iluminación:** reflejos del cielo o de estudio, mapeo de tonos (Neutro, AgX, ACES) y exposición, en Mundo y cielo.
+- **Sombras y modos de vista:** el sol proyecta sombras que siguen a la cámara (calidad, distancia y suavidad en Mundo y cielo; cada objeto decide si proyecta o recibe). Tres modos de vista como en los programas 3D: Sólido (arcilla gris), Material (materiales con reflejos de estudio) y Render (como en el juego).
+- **Nodos de material:** el espacio Material une bloques (texturas procedurales, imágenes, rampas, mezclas, matemática) con el BSDF principal; el resultado se hornea a imágenes que usan el juego y el APK.
 - **Pintura de texturas:** el espacio Pintura muestra la imagen en 2D con las UV encima y la vista 3D al lado. Capas con opacidad, mezcla y bloqueo de transparencia; pinceles suave, duro, lápiz, aerógrafo, acuarela, tiza, carboncillo, pincel seco, esponja y salpicadura; borrador, difuminar, cubeta (por color o por isla UV) y gotero; presión del lápiz. Se pinta color, rugosidad, metálico, emisión u oclusión.
 - **Barra de estado:** abajo del todo muestra qué hace cada botón del ratón, tecla o gesto con la herramienta actual (y durante mover, rotar o escalar), los avisos recientes y los datos de la escena.
 - **Ajustes de la interfaz (⚙):** tema claro, oscuro o de alto contraste; escala; íconos; letra; color de acento; orden de los espacios; gestos; vista 3D y rendimiento. Se pueden exportar e importar.
@@ -168,6 +170,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 | **3.2** | Espacios de trabajo (Escena, Malla, UV, Pintura, Lienzo UI, Mapas, Lógica, Jugar) con barra de páginas; UV en vista dividida; Lógica como bloques conectados; paneles que flotan, se acoplan y forman pestañas; ventana de Ajustes de la interfaz. |
 | **3.3** | Barra de estado abajo del todo (botones del ratón, teclas o gestos de la herramienta actual, avisos y datos de la escena); las vistas ortográficas ya no quedan cubiertas por la niebla; el orientador de vistas no queda bajo los paneles. |
 | **3.4** | Sistema de materiales (metálico, rugosidad, especular, normal, emisión, alfa, capa transparente, tela, vidrio) con ranuras por cara; reflejos del entorno y mapeo de tonos; editor de pintura de texturas 2D con capas, modos de mezcla y diez pinceles (de suaves a ásperos), presión del lápiz y relleno por isla UV; sombreado suave. |
+| **3.5** | Sombras del sol (y opcionales en luces), sol fijo sin ciclo de día; modos de vista Sólido, Material y Render (Mayús+Z); editor de nodos de material en el nuevo espacio Material (texturas de ruido, Voronoi, ondas, cuadros, ladrillos, degradado, imagen, rampa de color, mezclas, matemática y relieve), horneado a imágenes; pintura en celular vertical con pestañas y hoja inferior. |
 | **2.9** | Modificadores no destructivos en las mallas: espejo, subdivisión suave y grosor. |
 | **2.8** | Bisel de aristas (con tapas en las esquinas) y cuchillo (corte por la línea que trazas), con ratón y con el dedo. |
 | **2.7** | Editor de malla a pantalla completa, soporte de teclado y ratón con barra de atajos, selección con caja y por bucle, corte en bucle, G/R/S con ejes y valores, suavizar, espejo y unir por distancia. |

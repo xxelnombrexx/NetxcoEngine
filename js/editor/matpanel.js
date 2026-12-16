@@ -33,7 +33,10 @@ export function materialGroup(ui, g, d) {
   const entities = [...app.objects.values()].map(o => o.userData.entity);
   const rebuild = () => app.updateEntity(d.id, { rebuild: true });
   const setSlot = (i) => { (ui._matSlot ||= {})[d.id] = i; ui.renderInspector(true); };
-  const set = (patch, re = false) => { MAT.updateMat(id, patch, app); app.changed(); if (re) ui.renderInspector(true); else refreshPrev(); };
+  // con nodos activos, los valores del panel también van al bloque BSDF (si esa entrada no está conectada)
+  const NK = { color: 'Color base', metal: 'Metálico', rough: 'Rugosidad', spec: 'Especular', emissive: 'Emisión', emissiveStrength: 'Fuerza de emisión', opacity: 'Alfa' };
+  const toNodes = (patch) => { const b = m.nodes?.on && m.nodes.nodes.find(n => n.type === 'bsdf'); if (!b) return; for (const [k, v] of Object.entries(patch)) if (NK[k] && !m.nodes.links.some(l => l.t[0] === b.id && l.t[1] === NK[k])) b.p[NK[k]] = v; };
+  const set = (patch, re = false) => { toNodes(patch); MAT.updateMat(id, patch, app); app.changed(); if (re) ui.renderInspector(true); else refreshPrev(); };
   const we = app.worldEd, editing = isMesh && we?.active && we.meshG === g && we.tab === 'malla';
 
   // vista previa (esfera)
@@ -75,7 +78,7 @@ export function materialGroup(ui, g, d) {
   const name = h('input', { type: 'text', class: 'mat-name', value: m.name, onchange: (e) => { set({ name: e.target.value || 'Material' }, true); } });
 
   // propiedades
-  const R = (label, key, min, max, step, fmt = f2, extra) => cell(label, ...range(m[key], min, max, step, (v, fin) => { MAT.updateMat(id, { [key]: v }, app); if (fin) { app.changed(); refreshPrev(); } }, fmt), extra || null);
+  const R = (label, key, min, max, step, fmt = f2, extra) => cell(label, ...range(m[key], min, max, step, (v, fin) => { toNodes({ [key]: v }); MAT.updateMat(id, { [key]: v }, app); if (fin) { app.changed(); refreshPrev(); } }, fmt), extra || null);
   const M = (label, key, isColor) => cell(label, mapPicker(m[key], (v) => { MAT.forgetTexture(v); set({ [key]: v }, true); }, { color: isColor }));
   const paint = (ch) => h('button', { class: 'mini', title: 'Pintar este mapa', 'aria-label': 'Pintar ' + MAT.CHANNELS[ch].label, onclick: () => { if (we) we.paintTarget = { mat: id, ch }; app.ui.ws?.go('pintura'); } }, '🖌');
   const surface = group('◐ Superficie',
@@ -100,6 +103,7 @@ export function materialGroup(ui, g, d) {
     cell('Ambas caras', chk(m.side === 'ambas', (v) => set({ side: v ? 'ambas' : 'frente' }))),
     cell('Sombreado plano', chk(m.flat, (v) => set({ flat: v }))),
     cell('Sin iluminación', chk(m.unlit, (v) => set({ unlit: v }, true))),
+    m.nodes?.on ? h('div', { class: 'gf' }, 'Este material usa nodos: sus mapas se arman en el espacio Material (los valores sin conectar se editan también aquí).') : null,
     m.paint ? h('div', { class: 'gf' }, `Mapas pintados: ${Object.keys(m.paint).map(k => MAT.CHANNELS[k]?.label || k).join(', ')}. Se editan en el espacio Pintura.`) : null);
 
   const head = group('● Material',

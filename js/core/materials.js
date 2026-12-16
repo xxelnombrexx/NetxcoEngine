@@ -147,7 +147,7 @@ export function applyProps(mat, m) {
 let mapToken = 0;
 async function applyMaps(mat, m) {
   const tok = (mat.userData.mapTok = ++mapToken), L = live.get(m.id) || {};
-  const want = { map: [m.map, true, 'color'], roughnessMap: [m.roughMap, false, 'rough'], metalnessMap: [m.metalMap, false, 'metal'], normalMap: [m.normalMap, false, null], emissiveMap: [m.emissiveMap, true, 'emissive'], aoMap: [m.aoMap, false, 'ao'] };
+  const want = { map: [m.map, true, 'color'], roughnessMap: [m.roughMap, false, 'rough'], metalnessMap: [m.metalMap, false, 'metal'], normalMap: [m.normalMap, false, 'normal'], emissiveMap: [m.emissiveMap, true, 'emissive'], aoMap: [m.aoMap, false, 'ao'] };
   const got = {};
   for (const [slot, [key, isColor, ch]] of Object.entries(want)) {
     if (m.unlit && slot !== 'map') continue;

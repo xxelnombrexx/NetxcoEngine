@@ -495,6 +495,10 @@ export class UI {
         cell('Intensidad del entorno', ...range(s.render.envIntensity, 0, 3, 0.05, (v, fin) => { s.render.envIntensity = v; app.env.configure(s.render); if (fin) app.changed(); })),
         cell('Mapeo de tonos', select([{ value: 'ninguno', label: 'Ninguno (colores directos)' }, { value: 'neutral', label: 'Neutro' }, { value: 'agx', label: 'AgX (cinematográfico suave)' }, { value: 'aces', label: 'ACES (contraste de cine)' }, { value: 'reinhard', label: 'Reinhard' }], s.render.tone, (v) => { s.render.tone = v; app.applySettings(); app.changed(); })),
         cell('Exposición', ...range(s.render.exposure, 0.2, 3, 0.05, (v, fin) => { s.render.exposure = v; app.env.configure(s.render); if (fin) app.changed(); })),
+        cell('Sol (sin ciclo de día)', ...range(s.render.sun, 0, 3, 0.05, (v, fin) => { s.render.sun = v; app.env.configure(s.render); if (fin) app.changed(); })),
+        cell('Sombras', select([{ value: 'no', label: 'Sin sombras (más rápido)' }, { value: 'baja', label: 'Bajas (512)' }, { value: 'media', label: 'Medias (1024)' }, { value: 'alta', label: 'Altas (2048)' }], s.render.shadows, (v) => { s.render.shadows = v; app.applySettings(); app.changed(); })),
+        s.render.shadows !== 'no' ? cell('Distancia de sombras', ...range(s.render.shadowDist, 10, 150, 5, (v, fin) => { s.render.shadowDist = v; app.env.configure(s.render); if (fin) app.changed(); }, (v) => v + ' m')) : null,
+        s.render.shadows !== 'no' ? cell('Suavidad del borde', ...range(s.render.shadowSoft, 0, 3, 0.1, (v, fin) => { s.render.shadowSoft = v; app.env.configure(s.render); if (fin) app.changed(); })) : null,
         h('div', { class: 'gf' }, 'Los materiales toman reflejos y luz del entorno: el metal y lo pulido se ven reales. El mapeo de tonos evita que las luces fuertes se quemen.')),
       group('Rendimiento',
         cell('Calidad', select(Object.entries(QUALITY).map(([k, q]) => ({ value: k, label: q.label })), s.quality, (v) => set('quality', v))),
@@ -713,13 +717,16 @@ export class UI {
       if (d.type === 'cubo' || d.type === 'plano') ap.push(cell('UV en mundo', chk(d.uvMundo, (v) => { d.uvMundo = v; upd(true); })));
       if (d.type === 'escalera') ap.push(cell('Peldaños', num(d.steps || 5, (v) => { d.steps = Math.max(2, Math.round(v)); upd(true); }, 1)));
     }
-    if (d.type === 'luz') ap.push(cell('Intensidad', num(d.light.intensity, (v) => { d.light.intensity = v; upd(true); }, 0.5)), cell('Alcance', num(d.light.distance, (v) => { d.light.distance = v; upd(true); }, 1)));
+    if (d.type === 'luz') ap.push(cell('Intensidad', num(d.light.intensity, (v) => { d.light.intensity = v; upd(true); }, 0.5)), cell('Alcance', num(d.light.distance, (v) => { d.light.distance = v; upd(true); }, 1)), cell('Proyectar sombras', chk(!!d.light.shadow, (v) => { d.light.shadow = v; upd(true); })), d.light.shadow ? h('div', { class: 'gf' }, 'Cada luz con sombras dibuja la escena 6 veces más: úsalas pocas, sobre todo en celulares.') : null);
     if (d.type === 'malla') ap.push(
       cell('Sombreado', select([{ value: 'plano', label: 'Plano (caras)' }, { value: 'suave', label: 'Suave' }, { value: 'auto', label: 'Suave automático (30°)' }], !d.mesh.smooth ? 'plano' : (d.mesh.smoothAngle ?? 180) < 180 ? 'auto' : 'suave', (v) => { if (v === 'plano') { delete d.mesh.smooth; delete d.mesh.smoothAngle; } else { d.mesh.smooth = true; d.mesh.smoothAngle = v === 'auto' ? 30 : 180; } this.app.worldEd.meshG === g ? this.app.worldEd.rebuildMeshVisual(g, true) : upd(true); this.app.changed(); })),
       h('div', { class: 'gf' }, `${(d.mesh?.v.length || 0) / 3} vértices · ${d.mesh?.f.length || 0} caras · ${d.mats?.length || 1} material(es). Sin UV propias, las texturas se proyectan por cara (1 repetición cada 2 m).`),
       bar(btn('◇ Editar vértices y caras', () => this.app.worldEd.open('malla'), 'blue')));
     if (ap.length) body.append(group(d.type === 'luz' ? '☼ Luz' : d.type === 'malla' ? '◇ Malla editable' : '◧ Renderer', ...ap));
     if (d.type === 'malla' || usesMat) body.append(...materialGroup(this, g, d));
+    if (MESH_TYPES.includes(d.type) || d.type === 'malla' || d.type === 'modelo' || d.type === 'terreno') body.append(group('◑ Sombras',
+      cell('Proyecta sombra', chk(d.shadow?.cast ?? true, (v) => { d.shadow = { ...(d.shadow || {}), cast: v }; app.changed(); })),
+      cell('Recibe sombra', chk(d.shadow?.receive ?? true, (v) => { d.shadow = { ...(d.shadow || {}), receive: v }; app.changed(); }))));
     if (d.type === 'malla') body.append(this.app.worldEd.modifiersGroup(g));
     if (d.type === 'terreno') {
       const T = d.terrain || (d.terrain = { size: 128, res: 1, mat: 'pasto' }), surf = g.userData.city?.surface;

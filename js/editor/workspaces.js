@@ -6,6 +6,7 @@ import { defaultData, TYPES } from '../core/gameobject.js';
 import { EVENT_TRIGGERS, EVENT_ACTIONS, EVENT_PRESETS, emptyEvent } from '../core/events.js';
 import { FSM_TEMPLATES, emptyFsm } from '../core/fsm.js';
 import { StatusBar } from './statusbar.js';
+import { NodeEditor } from './nodeeditor.js';
 
 const LKEY = 'nextco_wslayouts';
 const MESH_WS = ['malla', 'uv', 'pintura'];
@@ -24,10 +25,11 @@ export class Workspaces {
     document.querySelector('#menubar .mb-right').prepend(h('button', { class: 'mb-gear', title: 'Ajustes de la interfaz', 'aria-label': 'Ajustes de la interfaz', onclick: () => this.prefsWin.open() }, '⚙'));
     this.logic = new LogicView(app, this);
     this.status = app.ui.status = window.nxStatus = new StatusBar(app);
+    this.nodes = app.nodeEd = new NodeEditor(app);
     this.bindSplit();
     // F1…F8 cambian de espacio
     addEventListener('keydown', (e) => {
-      if (app.playing || !/^F[1-8]$/.test(e.key) || e.target.closest?.('input,textarea,select')) return;
+      if (app.playing || !/^F[1-9]$/.test(e.key) || e.target.closest?.('input,textarea,select')) return;
       const list = this.visible(); const k = list[+e.key.slice(1) - 1]; if (k) { e.preventDefault(); this.go(k); }
     });
     // seguir lo que pasa por otros caminos (Tab, ✕ del editor, menús…)
@@ -61,7 +63,8 @@ export class Workspaces {
   leave(k, next) {
     const app = this.app, w = app.worldEd;
     const keepMesh = MESH_WS.includes(k) && MESH_WS.includes(next);
-    if (k === 'uv' || k === 'pintura') this.setSplit(false);
+    if (k === 'uv' || k === 'pintura' || k === 'material') this.setSplit(false);
+    if (k === 'material') { this.nodes.close(); if (this._shadeBefore && app.shading.mode === 'material') { app.shading.mode = this._shadeBefore; app.shading.save(); app.shading.apply(); } this._shadeBefore = null; }
     if (k === 'pintura') w.tp?.close();
     if (MESH_WS.includes(k) && !keepMesh && w.active) w.close();
     if (k === 'lienzo' && app.uiEd?.active) app.uiEd.close();
@@ -88,6 +91,14 @@ export class Workspaces {
     if (k === 'lienzo') { if (w.active) w.close(); this.ui.close(); if (!app.uiEd.active) app.uiEd.open(); return; }
     if (k === 'mapas') { if (w.active) w.close(); this.ui.open('mapa'); return; }
     if (k === 'logica') { if (w.active) w.close(); this.logic.open(); }
+    if (k === 'material') {   // nodos a la izquierda, vista 3D en modo Material a la derecha
+      if (w.active) w.close();
+      const sel = app.objects.get(app.selected)?.userData.entity;
+      if (!sel || !(Array.isArray(sel.mats) && sel.mats.length) && sel.type !== 'malla') await this.ensureMesh();
+      const d = app.objects.get(app.selected)?.userData.entity; if (d) (await import('../core/materials.js')).ensureMats(d);
+      if (app.shading.mode !== 'material') { this._shadeBefore = app.shading.mode; app.shading.mode = 'material'; app.shading.apply(); }
+      this.setSplit(true, 'ne'); this.nodes.open(); this._neSel = app.selected; app.ui.renderInspector(true);
+    }
   }
   afterPlay() { const k = this._afterPlay; this._afterPlay = null; if (k && k !== 'escena') this.go(k); }
   findMesh() {
@@ -114,6 +125,7 @@ export class Workspaces {
     if (w.active) k = w.tab === 'pintar' ? 'pintura' : (this.cur === 'uv' && w.uv?.open ? 'uv' : (w.tab === 'malla' ? 'malla' : (MESH_WS.includes(this.cur) ? this.cur : 'malla')));
     else if (app.uiEd?.active) k = 'lienzo';
     else if (this.cur === 'logica' && this.logic.isOpen) k = 'logica';
+    else if (this.cur === 'material' && this.nodes.isOpen) k = 'material';
     else if (this.ui.current === 'mapa' && this.cur === 'mapas') k = 'mapas';
     else k = 'escena';
     if (k !== this.cur) {
@@ -123,6 +135,7 @@ export class Workspaces {
       this.cur = k; this.renderBar();
     }
     if (this.cur === 'logica') this.logic.tick();
+    if (this.cur === 'material' && this._neSel !== app.selected) { this._neSel = app.selected; this.nodes.open(); }
   }
 
   // ---------------- distribución de paneles por espacio ----------------
@@ -151,7 +164,7 @@ export class Workspaces {
       const z = uiZoom();
       const mv = (ev) => {
         if (portrait()) { const top = document.getElementById('uved').getBoundingClientRect().top / z; this.uvw = { ...(this.uvw || {}), h: Math.max(140, Math.min(innerHeight / z - 200, ev.clientY / z - top)) }; }
-        else this.uvw = { ...(this.uvw || {}), w: Math.max(220, Math.min(innerWidth / z - 260, ev.clientX / z)) };
+        else { const dl = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dlw')) || 0; this.uvw = { ...(this.uvw || {}), w: Math.max(220, Math.min(innerWidth / z - 260 - dl, ev.clientX / z - dl)) }; }
         this.applySplit();
       };
       const up = () => { this.divider.removeEventListener('pointermove', mv); this.divider.removeEventListener('pointerup', up); try { localStorage.setItem('nextco_uvw', JSON.stringify(this.uvw)); } catch {} };
@@ -165,6 +178,7 @@ export class Workspaces {
     document.body.classList.toggle('ws-split', on);
     document.body.classList.toggle('ws-uvsplit', on && kind === 'uv');
     document.body.classList.toggle('ws-tpsplit', on && kind === 'tp');
+    document.body.classList.toggle('ws-nesplit', on && kind === 'ne');
     if (on) this.applySplit(); else { this._r.setProperty('--uvw', '0px'); this._r.setProperty('--uvh', '0px'); }
     requestAnimationFrame(() => { this.app.engine.resize(); this.app.worldEd.uv?.draw(); this.app.worldEd.tp?.requestDraw(); });
   }
