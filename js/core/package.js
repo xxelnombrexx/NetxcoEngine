@@ -42,7 +42,9 @@ async function collect(app, projectId, dir = '') {
   if (!data) throw new Error('No se pudo leer el proyecto');
   if (dir === 'game/') delete data.apk;   // la firma del APK nunca viaja dentro del juego
   const json = JSON.stringify(data), files = [];
-  const used = assets.list().filter(a => json.includes(`"${a.id}"`));
+  // los mapas de los materiales y los quads guardan el recurso como "img:<id>", y las fuentes de
+  // audio como "asset:<id>": se busca el id suelto para no dejar fuera ninguna textura ni sonido
+  const used = assets.list().filter(a => json.includes(a.id));
   const list = [];
   for (const a of used) {
     const buf = await assets.buffer(a.id); if (!buf) continue;

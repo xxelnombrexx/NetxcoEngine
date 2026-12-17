@@ -61,5 +61,11 @@ export class Skybox {
   configure(cfg) { this.cfg = { ...SKY_DEFAULTS, ...(cfg || {}) }; }
   get usesSphere() { return this.cfg.mode === 'degradado' || this.cfg.mode === 'procedural'; }
   get usesTexture() { return this.cfg.mode === 'imagen' || this.cfg.mode === 'cubo'; }
-  update(camPos, dt) { this.mesh.position.copy(camPos); this.u.time.value += dt; this.mesh.visible = this.usesSphere && !this.hidden; }
+  update(camPos, dt, far = 0) {
+    this.mesh.position.copy(camPos); this.u.time.value += dt;
+    // la esfera del cielo mide 400 m: con poca distancia de dibujado quedaba fuera del plano lejano
+    // (cielo negro), así que se encoge para caber siempre dentro de la cámara
+    if (far > 0) { const k = Math.min(1, (far * 0.92) / 400); if (Math.abs(k - this.mesh.scale.x) > 0.01) this.mesh.scale.setScalar(k); }
+    this.mesh.visible = this.usesSphere && !this.hidden;
+  }
 }

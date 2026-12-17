@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Texturas de la demo</title>
+<script type="importmap">
+{ "imports": { "three": "../../lib/three/build/three.module.js", "three/addons/": "../../lib/three/addons/" } }
+</script>
+<style>body{background:#1b1b1f;color:#eee;font:12px system-ui;margin:0;padding:10px}
+.g{display:flex;flex-wrap:wrap;gap:10px}figure{margin:0;text-align:center}
+canvas,img{image-rendering:pixelated;background:repeating-conic-gradient(#555 0 25%,#444 0 50%) 0 0/16px 16px;border:1px solid #000}
+figcaption{opacity:.8;margin-top:2px}</style></head>
+<body><div class="g" id="g"></div>
+<script type="module">
+import * as T from './tex.js';
+const g = document.getElementById('g');
+function show(c, name, scale = 2) {
+  const f = document.createElement('figure');
+  const o = document.createElement('canvas');
+  o.width = c.width * scale; o.height = c.height * scale;
+  const x = o.getContext('2d'); x.imageSmoothingEnabled = false;
+  x.drawImage(c, 0, 0, o.width, o.height);
+  f.append(o, Object.assign(document.createElement('figcaption'), { textContent: name }));
+  g.append(f);
+}
+// pintadas
+for (const [n, c] of [['teja', T.teja()], ['shoji', T.shoji()], ['yeso', T.yeso()], ['agua', T.agua()], ['musgo', T.musgo()]]) show(c, n, 1.6);
+for (const [n, c] of [['bambu', T.bambu(1)], ['bambu2', T.bambu(5)], ['sakura', T.sakura()], ['pino', T.pino()], ['hierba', T.hierba()],
+  ['noren', T.noren()], ['cartel', T.cartel()], ['omamori', T.omamori()], ['chochin', T.chochin()], ['petalo', T.petalo()]]) show(c, n, 1.6);
+for (const [n, c] of [['oni', T.oni()], ['karakasa', T.karakasa()], ['llama', T.llama()]]) show(c, n, 1.6);
+// nodos: se hornean sin guardar en Recursos
+import { newGraph, addNode, bake } from '../../js/core/matnodes.js';
+async function nodo(name, spec, res = 128) {
+  const gr = newGraph({ color: '#ccc', metal: 0, rough: .8, spec: .5, emissive: '#000', emissiveStrength: 1, opacity: 1, map: '' });
+  const node = (t, x, y, p = {}) => { const n = addNode(gr, t, x, y); Object.assign(n.p, p); return n; };
+  const link = (a, o, b, i) => gr.links.push({ f: [a.id, o], t: [b.id, i] });
+  spec({ g: gr, node, link, out: gr.nodes[0] });
+  const t0 = performance.now();
+  const r = bake(gr, new Map(), res);
+  console.log('bake', name, (performance.now() - t0).toFixed(0) + 'ms');
+  for (const [k, c] of Object.entries(r.maps)) show(c, name + '·' + k, 1.6);
+}
+await nodo('piedra', T.piedraSpec);
+await nodo('madera_roja', T.maderaSpec('#8f2f22', '#c4452f'));
+await nodo('madera_osc', T.maderaSpec('#2e2119', '#4a3626'));
+await nodo('grava', T.gravaSpec);
+await nodo('tatami', T.tatamiSpec);
+await nodo('tierra', T.tierraSpec);
+document.title = 'listo';
+</script></body></html>

@@ -206,7 +206,10 @@ export function meshColliders(g, mesh) {
     if (aligned || Math.max(sz.x, sz.z) < 0.8) { out.push(box.expandByScalar(0.06)); continue; }
     // cara inclinada o diagonal: trozos de ~0,6 m a lo largo de su eje horizontal más largo
     const steps = Math.min(40, Math.ceil(Math.max(sz.x, sz.z) / 0.6));
-    const a = pts[0], fx = sz.x >= sz.z;
+    // se corta a lo largo del eje por el que la cara sube (el de la normal horizontal más grande):
+    // cortando por el otro, cada trozo abarcaba toda la pendiente y quedaba un muro invisible
+    const nx = Math.abs(n.x), nz = Math.abs(n.z);
+    const a = pts[0], fx = Math.abs(nx - nz) > 1e-4 ? nx > nz : sz.x >= sz.z;
     for (let s = 0; s < steps; s++) {
       const t0 = s / steps, t1 = (s + 1) / steps, sub = new THREE.Box3();
       for (const p of pts) void p;
