@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.7.1",
+ "version": "3.7.2",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -104,6 +104,12 @@
   "lib/three/addons/utils/BufferGeometryUtils.js",
   "lib/three/addons/utils/SkeletonUtils.js",
   "lib/three/build/three.core.js",
-  "lib/three/build/three.module.js"
+  "lib/three/build/three.module.js",
+  "tools/demo2/tex.js",
+  "tools/demo2/props.js",
+  "tools/demo2/level.js",
+  "tools/demo2/build.js",
+  "tools/demo2/construir.html",
+  "tools/demo2/props.html"
  ]
 }

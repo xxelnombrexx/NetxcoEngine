@@ -81,11 +81,15 @@ export class FixedCams {
     this.cams = [];
   }
   zoneAt(p) {
-    const v = new THREE.Vector3();
+    const v = new THREE.Vector3(), s = new THREE.Vector3();
     const inside = (c) => { v.set(p.x, p.y + 0.9, p.z).applyMatrix4(c.inv); return Math.abs(v.x) <= 0.5 && Math.abs(v.y) <= 0.5 && Math.abs(v.z) <= 0.5; };
-    if (this.active && inside(this.active)) return this.active;
-    for (const c of this.cams) if (inside(c)) return c;
-    return null;
+    // gana la zona MÁS CHICA que contiene al jugador: así una pieza puede estar dentro de una zona
+    // grande de exterior sin que el plano de afuera se la coma
+    const vol = (c) => { c.zone.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), s); return Math.abs(s.x * s.y * s.z); };
+    let mejor = null, min = Infinity;
+    for (const c of this.cams) if (inside(c)) { const q = vol(c); if (q < min - 1e-4) { min = q; mejor = c; } }
+    if (this.active && mejor && vol(this.active) <= min + 1e-4 && inside(this.active)) return this.active;   // sin saltos en el borde
+    return mejor;
   }
   // configura la cámara de la escena con la pose de la cámara fija
   pose(c) {
@@ -113,7 +117,9 @@ export class FixedCams {
     }
     // ocultar lo dinámico; forzar máximo detalle; apagar el temblor retro; añadir decorado extra
     const hidden = [], shown = [], bgWas = this.bg.visible;
-    for (const g of eng.root.children) if (g.visible && !this.statics.includes(g)) { hidden.push(g); g.visible = false; }
+    // las luces encendidas SÍ entran al fondo: así los interiores de noche quedan iluminados en el
+    // horneado, como en los fondos prerenderizados de la época (antes salían negros)
+    for (const g of eng.root.children) if (g.visible && !this.statics.includes(g) && g.userData.entity?.type !== 'luz') { hidden.push(g); g.visible = false; }
     for (const g of this.statics) if (!g.visible) { shown.push(g); g.visible = true; }
     const extra = [];
     for (const o of [this.avatar, world.rain, world.snow, this.play.flash].filter(Boolean)) if (o.visible) { extra.push(o); o.visible = false; }
@@ -138,6 +144,11 @@ export class FixedCams {
     for (const o of extra) o.visible = true;
     this.bg.visible = bgWas;
     c.key = this.stateKey();
+  }
+  /** obliga a rehornear los fondos (se llama cuando una luz se enciende, se apaga o se mueve) */
+  invalidate() {
+    for (const c of this.cams) c.key = '';
+    if (this.active) { this.bake(this.active); this.bgMat.uniforms.tColor.value = this.active.rt.texture; this.bgMat.uniforms.tDepth.value = this.active.rt.depthTexture; }
   }
   enter(c) {
     if (!c.rt || c.key !== this.stateKey()) this.bake(c);

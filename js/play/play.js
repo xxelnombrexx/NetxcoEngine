@@ -647,7 +647,29 @@ export class PlayMode {
   setHp(n) { this.hp = clamp(Math.round(n), 0, 999); if (this.hp <= 0 && this.fsm.is('jugando')) this.fsm.go('muerto'); this.hud(); }
 
   // Raycast desde el centro de la pantalla: detecta qué estás mirando
+  /**
+   * Con cámara fija no sirve apuntar al centro de la pantalla (la cámara está lejos del jugador):
+   * se elige lo usable MÁS CERCA del personaje, como en los survival horror clásicos.
+   */
+  lookNear() {
+    const p = this.pos, tmp = new THREE.Vector3();
+    let mejor = null, min = 2.4;
+    for (const g of this.app.objects.values()) {
+      const d = g.userData.entity;
+      if (!d || !g.visible || g.userData.hidden) continue;
+      const usable = d.type === 'objeto' || d.tag === 'Interactuable' || this.events?.hasUse(g) || g.userData.brain?.hasEvent('usar');
+      if (!usable) continue;
+      g.getWorldPosition(tmp);
+      const dist = Math.hypot(tmp.x - p.x, tmp.z - p.z);
+      if (dist > min || Math.abs(tmp.y - p.y) > 2.6) continue;
+      min = dist; mejor = { g, d, dist, point: tmp.clone(), enemy: null, brain: g.userData.brain, usable: true };
+    }
+    this.target = mejor;
+    this.el.use.classList.toggle('hidden', !mejor);
+    this.el.cross?.classList.toggle('usable', !!mejor);
+  }
   lookAt(cam) {
+    if (this.fixed?.active) return this.lookNear();
     this.ray.setFromCamera(CENTER, cam);
     this.ray.camera = cam; this.ray.far = 45;
     const hits = this.ray.intersectObjects(this.pickables, false);

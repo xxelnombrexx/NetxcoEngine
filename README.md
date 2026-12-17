@@ -4,7 +4,7 @@ Nextco ("siguiente río") es un motor y editor 3D hecho en el celular, para el c
 - Se desarrolla y se edita dentro de Acode, en Android, y está pensado para celulares de gama baja.
 - Cada juego es un **proyecto** con varias **escenas**. El editor es el programa, y el demo incluido es solo un proyecto más.
 
-**Versión actual: 3.7.1**
+**Versión actual: 3.7.2**
 
 ---
 
@@ -171,6 +171,7 @@ Por eso, dentro de Acode, Nextco nunca descarga. Al exportar te ofrece:
 | **3.6** | Estampado (clonar) en el editor de texturas: origen en la misma capa, en la imagen visible, en otra capa o en otra imagen, con modos alineado, fijo y misma posición; copiar, pegar y enviar capas entre mapas, materiales y mallas; imagen como capa; simetría al pintar. Barra de íconos contextual, distribuciones de paneles con nombre, sombras solo en la vista Render (más fluido) y sin rayas en techos, aviso al desplegar una malla cerrada sin costuras. |
 | **3.6.1** | Los menús largos (como ＋ Crear en la Jerarquía) se deslizan con el dedo y no se salen de la pantalla; grupo "Más usados" con objeto vacío, cubo, plano, cápsula, esfera, quad, sprite, luz, cámara y malla editable; video en Efectos. |
 | **3.7** | Lógica con cables: bloques CUANDO, FLUJO y HACER que se unen arrastrando (soltar en el vacío crea el bloque siguiente). Flujo: si / si no, esperar, repetir (N veces o siempre), al azar y solo una vez. Disparadores nuevos: cada N segundos, tecla, botón del Lienzo UI, el jugador lo toca, se acerca, se aleja, lo ve, otro objeto entra en la zona, cambia una variable y termina una animación. Condiciones con "y" / "o" y variables a ambos lados; textos con {variable}; operaciones × ÷ y al azar. Los eventos antiguos pasan solos a bloques. |
+| **3.7.2** | Mejoras de cámara fija que salieron de construir la demo "Camanchaca": las luces ahora se hornean en el fondo estático, así que los interiores de noche se ven; las luces que se encienden o apagan vuelven a hornear la toma; cuando hay zonas de cámara una dentro de otra gana la más chica, para que un cuarto no se pierda dentro de una zona exterior; y con cámara fija los objetos se pueden usar por cercanía en vez de por el centro de la pantalla. Incluye el código de la demo en `tools/demo2/`. |
 | **3.7.1** | Tres correcciones que salieron de construir la demo "Kagura": el cielo ya no desaparece cuando la distancia de dibujado es corta; los paquetes .nextco y los juegos publicados ahora incluyen las texturas de los materiales y los audios (antes el juego salía todo blanco); y las rampas y puentes ya no tienen muros invisibles. Incluye el código de la demo en `tools/demo/`. |
 | **2.9** | Modificadores no destructivos en las mallas: espejo, subdivisión suave y grosor. |
 | **2.8** | Bisel de aristas (con tapas en las esquinas) y cuchillo (corte por la línea que trazas), con ratón y con el dedo. |

@@ -253,6 +253,8 @@ export class EventSystem {
       case 'estado': g.userData.brain?.event('global', p.evento); break;
       case 'sonido': play.sound(g, p.sonido, num('volumen', 1)); break;
     }
+    // si lo que cambió es una luz, los fondos prerenderizados de las cámaras fijas se rehornean
+    if (g.userData.entity?.type === 'luz' && ['mostrar', 'ocultar', 'mover', 'volver', 'destruir'].includes(kind)) play.fixed?.invalidate();
   }
 
   update(dt, playerPos) {

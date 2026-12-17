@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Modelos del faro</title>
+<script type="importmap">
+{ "imports": { "three": "../../lib/three/build/three.module.js", "three/addons/": "../../lib/three/addons/" } }
+</script>
+<style>body{background:#161a1e;margin:0}canvas{display:block}</style></head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { meshGeometry } from '../../js/world/meshdata.js';
+import * as P from './props.js';
+const ren = new THREE.WebGLRenderer({ antialias: true });
+ren.setSize(1200, 760); document.body.append(ren.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color('#161a1e');
+const cam = new THREE.PerspectiveCamera(42, 1200 / 760, 0.1, 500);
+sc.add(new THREE.HemisphereLight('#aac4d8', '#2a2a26', 2));
+const sol = new THREE.DirectionalLight('#dde8ff', 2.2); sol.position.set(8, 12, 6); sc.add(sol);
+const COL = ['#4f584f', '#86877f', '#4a6b74', '#737c83', '#bdb8a8', '#6a4f36', '#7a5a3a', '#ffd9a0', '#e8e8e4', '#b03a2e', '#9fc8d8'];
+const mats = COL.map(c => new THREE.MeshLambertMaterial({ color: c }));
+const piezas = [['torre', P.torre(), 22], ['casa', P.casa(), 14], ['galpón', P.galpon(), 8], ['muelle', P.muelle(10, 2.4), 12],
+  ['generador', P.generador(), 3], ['catre', P.catre(), 3], ['cómoda', P.comoda(), 2.4], ['estante', P.estante(), 3],
+  ['mesa+silla', (() => { const m = P.mesa(); P.instanciar(m, P.silla(), [0, 0, 0.75], 180); return m; })(), 3],
+  ['cajón', P.cajon(), 1.6], ['roca', P.roca(3.4, 1.6, 5), 4], ['tablero', P.tablero(), 1]];
+const cols = 4, paso = 17;
+piezas.forEach((p, i) => {
+  const g = new THREE.Mesh(meshGeometry(p[1], 1), mats);
+  g.position.set((i % cols - 1.5) * paso, 0, (Math.floor(i / cols) - 1) * paso);
+  sc.add(g);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(15, 0.1, 15), new THREE.MeshLambertMaterial({ color: '#23282a' }));
+  base.position.copy(g.position).y = -0.05; sc.add(base);
+  console.log('[demo]', p[0], 'caras:', p[1].f.length);
+});
+cam.position.set(30, 26, 42); cam.lookAt(0, 5, 0);
+ren.render(sc, cam);
+document.title = 'listo';
+</script></body></html>
