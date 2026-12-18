@@ -8,6 +8,8 @@ import { esEstatico, bytesAB64, contarTris } from './optimize.js';
 
 const nada = () => {};
 const esperar = () => new Promise(r => setTimeout(r, 0));
+// dejar pasar un cuadro completo: le da aire al procesador gráfico entre tandas
+const cuadro = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 12)));
 
 // Reúne las piezas estáticas y las movibles de la escena abierta.
 function repartir(app) {
@@ -30,9 +32,14 @@ function repartir(app) {
 // Al jugar basta con mirar en qué celda está el jugador y dibujar solo esa lista.
 export async function bakeOcclusion(app, opt = {}) {
   const cell = Math.max(2, +opt.cell || 8);
-  const res = Math.max(24, Math.min(96, +opt.res || 48));
-  const muestras = Math.max(1, Math.min(9, +opt.muestras || 9));
-  const tope = Math.max(64, Math.min(20000, +opt.tope || 6000));
+  const res = Math.max(24, Math.min(96, +opt.res || 32));
+  let muestras = Math.max(1, Math.min(9, +opt.muestras || 9));
+  const tope = Math.max(64, Math.min(20000, +opt.tope || 4000));
+  // Presupuesto de dibujos. Cada celda son muestras×6 renders de TODA la escena;
+  // sin un tope, un nivel mediano pide decenas de miles seguidos y el celular
+  // cuelga el procesador gráfico tanto rato que el sistema le corta el contexto
+  // y la pantalla queda en blanco. Más vale una oclusión algo más gruesa.
+  const presupuesto = Math.max(400, Math.min(40000, +opt.presupuesto || 5000));
   const avisar = opt.onProgress || nada;
 
   const { estaticos, movibles } = repartir(app);
@@ -60,6 +67,19 @@ export async function bakeOcclusion(app, opt = {}) {
     celda = Math.ceil(celda * 1.4);
   }
   if (total > tope) throw new Error(`Ni con celdas de ${celda} m cabe la cuadrícula (${total} celdas). El nivel es demasiado grande para la oclusión por celdas.`);
+
+  // ajustar al presupuesto: primero se bajan las muestras por celda, y si aun
+  // así no alcanza, se agrandan las celdas
+  // Primero se agrandan las celdas; las muestras por celda se tocan al final y
+  // nunca bajan de 5, porque mirar solo desde el centro deja el punto enterrado
+  // bajo el suelo y entonces se esconde lo que sí se ve.
+  for (let i = 0; i < 10 && total * muestras * 6 > presupuesto && celda < 22; i++) {
+    celda = Math.ceil(celda * 1.4);
+    const tam = caja.getSize(new THREE.Vector3());
+    dims = [Math.max(1, Math.ceil(tam.x / celda)), Math.max(1, Math.ceil(tam.y / celda)), Math.max(1, Math.ceil(tam.z / celda))];
+    total = dims[0] * dims[1] * dims[2];
+  }
+  if (total * muestras * 6 > presupuesto) muestras = 5;
 
   // cada objeto, su color
   const ids = estaticos.map(it => it.d.id);
@@ -135,7 +155,10 @@ export async function bakeOcclusion(app, opt = {}) {
           cajas.forEach((b, i) => { if (b.distanceToPoint(centro) < celda) vistos.add(i); });
           if (vistos.size) { celdas[idc] = [...vistos].sort((a, b) => a - b); llenas++; }
           hechas++;
-          if ((hechas % 8) === 0) { avisar(hechas, total); await esperar(); }
+          // respirar en cada celda: si el procesador gráfico no suelta nunca,
+          // el sistema operativo lo reinicia y se pierde el contexto
+          await esperar();
+          if ((hechas % 10) === 0) { avisar(hechas, total); await cuadro(); }
         }
       }
     }
@@ -153,7 +176,7 @@ export async function bakeOcclusion(app, opt = {}) {
   const prom = llenas ? Object.values(celdas).reduce((a, l) => a + l.length, 0) / llenas : 0;
   return {
     pvs: { cell: celda, min: [caja.min.x, caja.min.y, caja.min.z], dims, ids, celdas },
-    info: { celdas: total, celda, conDatos: llenas, objetos: ids.length, promedio: Math.round(prom), ahorro: ids.length ? Math.round(100 - (prom / ids.length) * 100) : 0 },
+    info: { celdas: total, celda, muestras, renders: total * muestras * 6, conDatos: llenas, objetos: ids.length, promedio: Math.round(prom), ahorro: ids.length ? Math.round(100 - (prom / ids.length) * 100) : 0 },
   };
 }
 
@@ -226,7 +249,7 @@ export async function bakeImpostors(app, opt = {}) {
       imp[it.d.id] = 'img:' + meta.id;
       n++;
       avisar(n, elegidos.length);
-      await esperar();
+      if ((n % 6) === 0) await cuadro(); else await esperar();
     }
   } finally {
     ren.setRenderTarget(rtPrevio);

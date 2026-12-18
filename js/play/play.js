@@ -189,7 +189,7 @@ export class PlayMode {
     this.bob = 0; this.amp = 0; this.roll = 0; this.land = 0; this.sway = new THREE.Vector2(); this.fov = BASE_FOV;
     this.target = null; this.frame = 0;
 
-    const cam = eng.camera;
+    const cam = eng.gameCam;
     cam.rotation.order = 'YXZ';
     eng.scene.add(this.flash);
     this.el.overlay.classList.add('hidden');
@@ -244,7 +244,7 @@ export class PlayMode {
     // técnicas de optimización: oclusión, niveles de detalle, carteles y topes
     this.opt?.dispose(); this.opt = null;
     if (!this.menuMode) {
-      try { this.opt = await new Optimizer(app).init(eng.root, eng.camera); }
+      try { this.opt = await new Optimizer(app).init(eng.root, eng.gameCam); }
       catch (e) { console.warn('Optimización:', e); this.opt = null; }
     }
     if (keep) this.restoreCarry(keep);
@@ -441,7 +441,7 @@ export class PlayMode {
     for (const m of this.mixers) m.stopAllAction();
     this.mixers = [];
     this.app.world.particlesOn = false;
-    eng.camera.fov = 70; eng.camera.updateProjectionMatrix();
+    eng.gameCam.fov = 70; eng.gameCam.updateProjectionMatrix();
     audio.stopAll(); this.sources = []; this.rainVoice = null;
     this.pfx?.dispose(); this.pfx = null;
     this.stopItems();

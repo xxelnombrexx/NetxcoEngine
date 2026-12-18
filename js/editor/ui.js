@@ -84,6 +84,8 @@ export class UI {
     // jugando y mirando la Escena, el mismo botón detiene: si no, no habría cómo salir
     document.getElementById('tb-play').onclick = () => (app.playing ? app.stopPlay() : app.startPlay());
     for (const b of document.querySelectorAll('#viewtabs button')) b.onclick = () => app.setView(b.dataset.v);
+    const rec = document.getElementById('gpu-recargar');
+    if (rec) rec.onclick = () => { try { app.saveLocal(true); } catch { /* ya estaba guardado */ } location.reload(); };
     this.buildMenubar();
     this.initDocks();
 

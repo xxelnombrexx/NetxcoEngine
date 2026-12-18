@@ -20,15 +20,34 @@ export class Engine {
     // contador de cuadros sigue corriendo, así que parece que todo está bien.
     // Aquí se detecta, se avisa con todas las letras y se intenta recuperar.
     r.domElement.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault();
+      e.preventDefault();        // sin esto el navegador ni siquiera intenta devolverlo
       this.contextLost = true;
-      this.app?.ui?.toast?.('Se perdió el contexto gráfico: el celular se quedó sin memoria de video. Guarda y recarga la página.', 15000);
       console.error('[Nextco] contexto WebGL perdido');
+      // lo primero es no perder el trabajo
+      try { this.app?.saveLocal?.(true); } catch (err) { console.warn(err); }
+      const av = document.getElementById('gpu-aviso');
+      if (av) {
+        av.classList.remove('hidden');
+        const t = document.getElementById('gpu-txt');
+        if (t) t.textContent = 'El celular se quedó sin memoria de video. Tu proyecto ya quedó guardado. Esperando a que el sistema devuelva el contexto…';
+      }
     }, false);
     r.domElement.addEventListener('webglcontextrestored', () => {
-      this.contextLost = false;
-      this.app?.ui?.toast?.('Contexto gráfico recuperado. Si algo se ve mal, recarga la página.', 8000);
-      this.resize();
+      this.contextLost = false; this._renderErr = false;
+      // hay que rehacer lo que vivía en la tarjeta: entornos y cámaras fijas
+      try {
+        const env = this.app?.env;
+        if (env) { env._sig = ''; env.studioRT = null; env.rt = null; env.update?.(1); }
+        this.app?.play?.fixed?.invalidate?.();
+        this.app?.env?.configure?.(this.app.settings?.render);
+        this.resize();
+        document.getElementById('gpu-aviso')?.classList.add('hidden');
+        this.app?.ui?.toast?.('Contexto gráfico recuperado.', 6000);
+      } catch (err) {
+        console.warn('[Nextco] no se pudo rehacer tras recuperar el contexto:', err);
+        const t = document.getElementById('gpu-txt');
+        if (t) t.textContent = 'El contexto volvió pero la escena quedó a medias. Recarga para dejarla bien; tu proyecto está guardado.';
+      }
     }, false);
 
     this.scene = new THREE.Scene();

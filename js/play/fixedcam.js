@@ -96,7 +96,7 @@ export class FixedCams {
     const eng = this.app.engine, cam = this.cam;
     c.g.updateWorldMatrix(true, false);
     c.g.matrixWorld.decompose(cam.position, cam.quaternion, new THREE.Vector3());
-    cam.fov = c.d.cam?.fov || 55; cam.aspect = eng.camera.aspect; cam.near = eng.camera.near; cam.far = eng.camera.far;
+    cam.fov = c.d.cam?.fov || 55; cam.aspect = eng.gameCam.aspect; cam.near = eng.gameCam.near; cam.far = eng.gameCam.far;
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     return cam;
   }

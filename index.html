@@ -23,6 +23,12 @@
 <div id="viewport"></div>
 
 <!-- pestañas Escena / Juego: solo mientras se juega -->
+<div id="gpu-aviso" class="hidden">
+  <b>Se perdió el contexto gráfico</b>
+  <span id="gpu-txt">El celular se quedó sin memoria de video. Tu proyecto ya quedó guardado.</span>
+  <button id="gpu-recargar" type="button">Recargar</button>
+</div>
+
 <div id="viewtabs" class="hidden">
   <button data-v="escena" type="button">Escena</button>
   <button data-v="juego" type="button" class="on">Juego</button>
