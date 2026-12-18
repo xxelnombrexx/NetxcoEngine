@@ -2,6 +2,7 @@
 // los avisos recientes y los datos de la escena. Cambia sola según el espacio, la herramienta y la operación en curso.
 import { h } from './dom.js';
 import { prefs } from './prefs.js';
+import { Monitor } from './monitor.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 /** ícono de ratón con el botón resaltado: 'izq' | 'der' | 'central' | 'rueda' | 'mover' */
@@ -22,6 +23,10 @@ export class StatusBar {
     this.keys = h('div', { class: 'sb-keys' }); this.msg = h('div', { class: 'sb-msg', 'aria-live': 'polite' }); this.stats = h('div', { class: 'sb-stats' });
     this.el = h('footer', { id: 'statusbar', 'aria-label': 'Barra de estado' }, this.keys, this.msg, this.stats);
     document.getElementById('editor-ui').append(this.el);
+    // tocar los números abre el monitor de rendimiento
+    this.monitor = new Monitor(app);
+    this.stats.setAttribute('role', 'button'); this.stats.setAttribute('tabindex', '0'); this.stats.title = 'Monitor de rendimiento';
+    this.stats.addEventListener('click', () => this.monitor.toggle());
     // ¿ratón o dedo? (lo último que se usó; los Ajustes pueden fijarlo)
     addEventListener('pointerdown', (e) => { const t = e.pointerType === 'mouse' ? 'mouse' : 'touch'; if (t !== this.input) { this.input = t; this._key = ''; } }, true);
     addEventListener('keydown', () => { if (this.input !== 'mouse') { this.input = 'mouse'; this._key = ''; } }, true);
@@ -62,7 +67,7 @@ export class StatusBar {
       out.push(`Objetos ${app.objects.size}`);
       const sel = app.objects.get(app.selected)?.userData.entity; if (sel) out.push(`▸ ${sel.name}`);
     }
-    if (prefs.statusStats) out.push(app.engine.reposo ? 'en reposo' : `${app.engine.fps || 0} FPS`, `Nextco ${app.version || ''}`);
+    if (prefs.statusStats) { const c = this.monitor.compacto(); this.stats.style.setProperty('--mn', c.color); out.push(c.texto); }
     return out.filter(Boolean).join('  |  ');
   }
 

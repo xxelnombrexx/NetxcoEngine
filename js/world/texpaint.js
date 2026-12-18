@@ -282,7 +282,24 @@ export class TexPaint {
     if (!d || d.type !== 'malla') { this.drawEmpty('Elige una malla editable para pintar su textura'); return; }
     MAT.ensureMats(d);
     const want = this.we.paintTarget && d.mats.includes(this.we.paintTarget.mat) ? this.we.paintTarget : null; this.we.paintTarget = null;
-    const slot = this.app.ui._matSlot?.[d.id] ?? 0, mat = want?.mat || d.mats[Math.min(slot, d.mats.length - 1)];
+    const slot = this.app.ui._matSlot?.[d.id] ?? 0;
+    let mat = want?.mat || d.mats[Math.min(slot, d.mats.length - 1)];
+    // ¿La pintura iría a un material que usan otros objetos? Con el material por
+    // defecto (el de todo objeto nuevo) siempre se hace una copia propia; con uno
+    // compartido a propósito se pregunta. Así nunca se pinta "sin querer" en otros.
+    const mm = MAT.getMat(mat), otros = MAT.usuariosEnProyecto(mat, this.app) - 1, ranura = d.mats.indexOf(mat);
+    if (mm && ranura >= 0 && (mm.isDefault || otros > 0)) {
+      let copiar = !!mm.isDefault;
+      if (!copiar) copiar = await new Promise((ok) => this.app.ui.dialogo('¿Pintar un material compartido?',
+        `El material «${mm.name}» lo usan otros ${otros} objeto(s). Si lo pintas, cambian todos.`,
+        [['Solo este objeto (copia)', () => ok(true)], ['Pintar el compartido', () => ok(false)]]));
+      if (copiar) {
+        mat = MAT.materialPropio(this.app, d, ranura);
+        await this.app.updateEntity(d.id, { rebuild: true });
+        this.app.ui.toast(mm.isDefault ? `Esta malla recibió su propio material («${MAT.getMat(mat).name}»): el de por defecto queda limpio para los objetos nuevos` : `Copia propia: «${MAT.getMat(mat).name}»`, 5000);
+        window.nxLog?.('material propio', MAT.getMat(mat).name);
+      }
+    }
     // la malla necesita UV para pintar: si le faltan, se crean
     const m = d.mesh;
     if (!m.fuv || m.fuv.filter(Boolean).length < m.f.length) { MD.smartProject(m, m.f.map((_, i) => i).filter(fi => !(Array.isArray(m.fuv?.[fi]) && m.fuv[fi].length === m.f[fi].length))); this.we.rebuildMeshVisual(g, false); this.app.changed(); this.app.ui.toast('La malla no tenía UV: se crearon automáticas (ajústalas en el espacio UV)', 4000); }

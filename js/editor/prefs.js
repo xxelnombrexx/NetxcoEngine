@@ -123,7 +123,7 @@ export class PrefsWindow {
         row('Barra de espacios', seg('wsPos', [['abajo', 'Abajo'], ['arriba', 'Arriba']])),
         row('Barra de estado', check('statusBar', 'Mostrar abajo del todo las teclas, botones y gestos de la herramienta actual')),
         row('Barra contextual', check('ctxBar', 'Íconos flotantes bajo la vista 3D que cambian según el objeto elegido')),
-        row('Datos en la barra de estado', check('statusStats', 'Cuadros por segundo y versión de Nextco')),
+        row('Datos en la barra de estado', check('statusStats', 'Rendimiento, memoria y elementos (tócalos para abrir el monitor)')),
         row('Paneles', h('span', { class: 'pf-btns' },
           h('button', { onclick: () => { this.app.ui.dockTo('left', 'left'); this.app.ui.dockTo('right', 'right'); } }, 'Jerarquía izq. · Inspector der.'),
           h('button', { onclick: () => { this.app.ui.dockTo('left', 'right'); this.app.ui.dockTo('right', 'left'); } }, 'Invertir lados'),

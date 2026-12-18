@@ -15,6 +15,10 @@ import { Optimizer } from '../core/optimize.js';
 import { audio, AUDIO_DEFAULTS } from '../core/audio.js';
 
 const RADIUS = 0.35, HEIGHT = 1.7, EYE = 1.58, STEP = 0.45;
+// Lo que empieza en los últimos centímetros sobre la cabeza es techo, no pared: lo
+// frena ceilingAt al saltar. Si empujara de lado, un techo un poco bajo (la sala de
+// la linterna del faro) expulsaba al jugador de la habitación.
+const CABEZA = 0.3;
 const GRAVITY = 22, JUMP_V = 6.8, USE_DIST = 2.6, BASE_FOV = 75;
 import { FixedCams } from './fixedcam.js';
 import { meshColliders, evaluate as evalMesh } from '../world/meshdata.js';
@@ -506,7 +510,7 @@ export class PlayMode {
     if (!raw && this.life) this.life.pushOut(p, r, null);
     for (let it = 0; it < 3; it++) {
       for (const b of this.colliders) {
-        if (b.max.y <= feet + STEP || b.min.y >= feet + h) continue;
+        if (b.max.y <= feet + STEP || b.min.y >= feet + h - CABEZA) continue;
         const cx = clamp(p.x, b.min.x, b.max.x), cz = clamp(p.z, b.min.z, b.max.z);
         const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
         if (d2 >= r * r) continue;
@@ -659,6 +663,24 @@ export class PlayMode {
    * Con cámara fija no sirve apuntar al centro de la pantalla (la cámara está lejos del jugador):
    * se elige lo usable MÁS CERCA del personaje, como en los survival horror clásicos.
    */
+
+  /** ¿Cabe el jugador aquí? Si no, el lugar libre más cercano a la misma altura.
+   *  Un teletransporte que cae dentro de una pared dejaba que la colisión lo
+   *  expulsara hacia cualquier lado (en el faro, a través del vidrio). */
+  lugarLibre(x, y, z) {
+    const caja = new THREE.Box3(), toca = (px, pz) => {
+      caja.min.set(px - RADIUS, y + STEP, pz - RADIUS); caja.max.set(px + RADIUS, y + HEIGHT - CABEZA, pz + RADIUS);
+      for (const b of this.colliders) if (b.intersectsBox(caja)) return true;
+      return false;
+    };
+    if (!toca(x, z)) return [x, y, z];
+    for (let r = 0.1; r <= 2.0; r += 0.1) {
+      const n = Math.max(8, Math.round(r * 24));
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (!toca(px, pz)) { window.nxLog?.('teletransporte corregido', `${r.toFixed(1)} m`); return [px, y, pz]; } }
+    }
+    return [x, y, z];   // no hay nada libre cerca: se deja como estaba pedido
+  }
+
   lookNear() {
     const p = this.pos, tmp = new THREE.Vector3();
     let mejor = null, min = 2.4;

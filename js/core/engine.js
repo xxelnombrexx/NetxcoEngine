@@ -177,12 +177,17 @@ export class Engine {
       this._capLast = now;
     }
     let dt = (now - this._last) / 1000;
+    (this.histDt ||= []).push(now - this._last); if (this.histDt.length > 90) this.histDt.shift();
     this._last = now;
     if (!(dt > 0)) dt = 0;
     dt = Math.min(dt, 0.05);
+    // cuánto calcula el programa por cuadro: lógica (física, juego, editor) y dibujo
+    const tL = performance.now();
     for (const fn of this.updaters) {
       try { fn(dt); } catch (e) { console.error(e); }
     }
+    const msL = performance.now() - tL;
+    this.msLogica = this.msLogica == null ? msL : this.msLogica * 0.9 + msL * 0.1;
     if (this.contextLost) return;
     // Editor quieto: sin cambios ni dedos encima, un cuadro cada 250 ms basta.
     // Un celular dibujando 90 veces por segundo una escena que no cambia se
@@ -197,6 +202,9 @@ export class Engine {
     try {
       this.renderer.render(this.scene, this.activeCam());
       const dur = performance.now() - t0, info = this.renderer.info;
+      this.msDibujo = this.msDibujo == null ? dur : this.msDibujo * 0.9 + dur * 0.1;
+      // historial corto del tiempo de cada cuadro (para la gráfica del monitor)
+      (this.histMs ||= []).push(msL + dur); if (this.histMs.length > 90) this.histMs.shift();
       const np = info.programs?.length || 0;
       if (np !== this._progs) { cajaNegra.anota('sombreadores compilados', `${np - this._progs > 0 ? '+' : ''}${np - this._progs} (total ${np})`); this._progs = np; }
       if (info.memory.textures !== this._texs) { cajaNegra.anota('texturas en memoria', String(info.memory.textures)); this._texs = info.memory.textures; }

@@ -214,7 +214,7 @@ export class EventSystem {
         case 'comando': if (p.comando) this.ctx.app.console.exec(p.comando, true); break;
         case 'emitir': if (p.evento) play.emitGlobal(p.evento); break;
         case 'salud': play.setHp(play.hp + num('valor')); break;
-        case 'teleport': play.pos.set(num('x'), num('y'), num('z')); play.vel.set(0, 0, 0); break;
+        case 'teleport': { const [tx, ty, tz] = play.lugarLibre ? play.lugarLibre(num('x'), num('y'), num('z')) : [num('x'), num('y'), num('z')]; play.pos.set(tx, ty, tz); play.vel.set(0, 0, 0); break; }
         case 'victoria': play.fsm.go('victoria'); break;
         case 'escena': if (p.escena) this.ctx.app.gotoScene(p.escena); else this.ctx.app.nextScene(); break;
         case 'ui': if (p.elemento) play.canvas?.act(['mostrar', 'ocultar', 'alternar'].includes(p.accion) ? p.accion : 'alternar', p.elemento); break;

@@ -193,17 +193,27 @@ export function duplicateFaces(m, faceIdx) {
 }
 
 // ---------- colisiones para el modo juego: cajas por cara (las caras diagonales se trocean) ----------
-export function meshColliders(g, mesh) {
+// Antes había un tope de 400 cajas: una malla subdividida o biselada pasaba de
+// 400 caras y desde la 401 quedaba SIN colisión aunque el inspector dijera que
+// sí (con 1.536 caras, 925 se atravesaban). Ahora no hay tope: las caras de un
+// mismo plano que se tocan se fusionan en una sola caja (la forma queda igual)
+// y así una malla de miles de caras termina en pocas decenas de cajas.
+export const MAX_CAJAS_MALLA = 8000;
+export function meshColliders(g, mesh, { fusionar = true } = {}) {
   g.updateWorldMatrix(true, false);
-  const M = g.matrixWorld, out = [], v = new THREE.Vector3();
+  const M = g.matrixWorld, out = [], planas = [], v = new THREE.Vector3();
   const W = (i) => v.set(mesh.v[i * 3], mesh.v[i * 3 + 1], mesh.v[i * 3 + 2]).applyMatrix4(M).clone();
   for (const f of mesh.f) {
-    if (out.length > 400) break;
+    if (f.length < 3) continue;
     const pts = f.map(W);
     const n = new THREE.Vector3().crossVectors(pts[1].clone().sub(pts[0]), pts[2].clone().sub(pts[0])).normalize();
     const box = new THREE.Box3().setFromPoints(pts), sz = box.getSize(new THREE.Vector3());
     const aligned = Math.max(Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)) > 0.995;
-    if (aligned || Math.max(sz.x, sz.z) < 0.8) { out.push(box.expandByScalar(0.06)); continue; }
+    // Solo las caras alineadas con los ejes se fusionan después: las inclinadas
+    // ya son una aproximación en franjas, y unirlas cambia hacia dónde empujan al
+    // jugador (en la torre del faro lo sacaban por el vidrio).
+    if (aligned) { planas.push(box.expandByScalar(0.06)); continue; }
+    if (Math.max(sz.x, sz.z) < 0.8) { out.push(box.expandByScalar(0.06)); continue; }
     // cara inclinada o diagonal: trozos de ~0,6 m a lo largo de su eje horizontal más largo
     const steps = Math.min(40, Math.ceil(Math.max(sz.x, sz.z) / 0.6));
     // se corta a lo largo del eje por el que la cara sube (el de la normal horizontal más grande):
@@ -224,6 +234,41 @@ export function meshColliders(g, mesh) {
       if (inside.length) { sub.setFromPoints(inside); out.push(sub.expandByScalar(0.08)); }
     }
     void a;
+  }
+  const fus = fusionar ? [...fusionarCajas(planas), ...out] : [...planas, ...out];
+  if (fus.length > MAX_CAJAS_MALLA) { console.warn(`[Nextco] ${fus.length} cajas de colisión en una malla: se usan ${MAX_CAJAS_MALLA}`); window.nxLog?.('colisión recortada', `${fus.length} cajas`); return fus.slice(0, MAX_CAJAS_MALLA); }
+  return fus;
+}
+
+/** Fusiona cajas delgadas del mismo plano que se tocan: primero en filas, después
+ *  las filas iguales que se apilan. Solo une rectángulos que encajan justo, así que
+ *  no aparece colisión donde no había malla. Las demás cajas quedan tal cual. */
+export function fusionarCajas(cajas, eps = 0.02) {
+  const planas = new Map(), resto = [], s = new THREE.Vector3();
+  const A = ['x', 'y', 'z'];
+  for (const b of cajas) {
+    b.getSize(s);
+    const t = s.x <= s.y && s.x <= s.z ? 0 : s.y <= s.z ? 1 : 2;   // eje delgado
+    if (s[A[t]] > 0.3) { resto.push(b); continue; }
+    const k = t + '|' + Math.round(b.min[A[t]] / eps) + '|' + Math.round(b.max[A[t]] / eps);
+    (planas.get(k) || planas.set(k, { t, cajas: [] }).get(k)).cajas.push(b);
+  }
+  const igual = (a, c) => Math.abs(a - c) <= eps;
+  const unir = (lista, u, w) => {
+    // ordenar por la franja en w y luego por u; unir las que siguen en u con la misma franja
+    lista.sort((a, c) => (a.min[w] - c.min[w]) || (a.max[w] - c.max[w]) || (a.min[u] - c.min[u]));
+    const res = [];
+    for (const b of lista) {
+      const p = res[res.length - 1];
+      if (p && igual(p.min[w], b.min[w]) && igual(p.max[w], b.max[w]) && b.min[u] <= p.max[u] + eps) { p.max[u] = Math.max(p.max[u], b.max[u]); p.min[u] = Math.min(p.min[u], b.min[u]); }
+      else res.push(b.clone());
+    }
+    return res;
+  };
+  const out = [...resto];
+  for (const { t, cajas: lista } of planas.values()) {
+    const [u, w] = A.filter((_, i) => i !== t);
+    out.push(...unir(unir(lista, u, w), w, u));
   }
   return out;
 }

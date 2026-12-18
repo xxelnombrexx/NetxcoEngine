@@ -48,7 +48,12 @@ Estas reglas salen de caídas reales (v3.8 a v3.10) y valen para toda función n
     sombreador de TODOS los materiales, y three.js guarda cada variante. Para
     apagar algo sin recompilar: niebla con densidad 0, sombra con `intensity = 0`,
     luz con intensidad 0. (Así se llegó a 81 sombreadores en un celular, v3.10.1.)
-11. **Que deje rastro.** Las operaciones caras se anotan en la caja negra
+11. **Sin topes silenciosos.** Si algo se recorta por rendimiento (cajas de
+    colisión, partículas), se avisa; un tope callado hace que el inspector diga
+    una cosa y el juego haga otra (colisión de mallas grandes, v3.11).
+12. **Lo por defecto no se edita.** El material por defecto es de todo objeto
+    nuevo: pintarlo o cambiarle la textura le da al objeto su propia copia.
+13. **Que deje rastro.** Las operaciones caras se anotan en la caja negra
     (`window.nxLog('qué', 'detalle')`): si el celular se cae, el siguiente arranque
     muestra qué fue lo último que se hizo.
 

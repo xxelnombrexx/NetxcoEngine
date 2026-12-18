@@ -30,14 +30,24 @@ export function materialGroup(ui, g, d) {
   const app = ui.app, isMesh = d.type === 'malla';
   MAT.ensureMats(d);
   const slot = Math.min(ui._matSlot?.[d.id] ?? 0, d.mats.length - 1);
-  const id = d.mats[slot], m = MAT.getMat(id);
+  let id = d.mats[slot]; const m = MAT.getMat(id);
+  // El material por defecto es el de todo objeto nuevo: no se edita. Al primer
+  // cambio, este objeto recibe su copia propia y el de por defecto queda limpio.
+  const propio = () => {
+    if (!MAT.getMat(id)?.isDefault) return id;
+    id = MAT.materialPropio(app, d, slot);
+    app.updateEntity(d.id, { rebuild: true });
+    ui.toast(`«${MAT.getMat(id).name}» es ahora el material propio de este objeto: el de por defecto no se modifica`, 4500);
+    setTimeout(() => ui.renderInspector(true), 0);
+    return id;
+  };
   const entities = [...app.objects.values()].map(o => o.userData.entity);
   const rebuild = () => app.updateEntity(d.id, { rebuild: true });
   const setSlot = (i) => { (ui._matSlot ||= {})[d.id] = i; ui.renderInspector(true); };
   // con nodos activos, los valores del panel también van al bloque BSDF (si esa entrada no está conectada)
   const NK = { color: 'Color base', metal: 'Metálico', rough: 'Rugosidad', spec: 'Especular', emissive: 'Emisión', emissiveStrength: 'Fuerza de emisión', opacity: 'Alfa' };
   const toNodes = (patch) => { const b = m.nodes?.on && m.nodes.nodes.find(n => n.type === 'bsdf'); if (!b) return; for (const [k, v] of Object.entries(patch)) if (NK[k] && !m.nodes.links.some(l => l.t[0] === b.id && l.t[1] === NK[k])) b.p[NK[k]] = v; };
-  const set = (patch, re = false) => { toNodes(patch); MAT.updateMat(id, patch, app); app.changed(); if (re) ui.renderInspector(true); else refreshPrev(); };
+  const set = (patch, re = false) => { toNodes(patch); MAT.updateMat(propio(), patch, app); app.changed(); if (re) ui.renderInspector(true); else refreshPrev(); };
   const we = app.worldEd, editing = isMesh && we?.active && we.meshG === g && we.tab === 'malla';
 
   // vista previa (esfera)
@@ -79,7 +89,7 @@ export function materialGroup(ui, g, d) {
   const name = h('input', { type: 'text', class: 'mat-name', value: m.name, onchange: (e) => { set({ name: e.target.value || 'Material' }, true); } });
 
   // propiedades
-  const R = (label, key, min, max, step, fmt = f2, extra) => cell(label, ...range(m[key], min, max, step, (v, fin) => { toNodes({ [key]: v }); MAT.updateMat(id, { [key]: v }, app); if (fin) { app.changed(); refreshPrev(); } }, fmt), extra || null);
+  const R = (label, key, min, max, step, fmt = f2, extra) => cell(label, ...range(m[key], min, max, step, (v, fin) => { toNodes({ [key]: v }); MAT.updateMat(propio(), { [key]: v }, app); if (fin) { app.changed(); refreshPrev(); } }, fmt), extra || null);
   const M = (label, key, isColor) => cell(label, mapPicker(m[key], (v) => { MAT.forgetTexture(v); set({ [key]: v }, true); }, { color: isColor }));
   const paint = (ch) => h('button', { class: 'mini', title: 'Pintar este mapa', 'aria-label': 'Pintar ' + MAT.CHANNELS[ch].label, onclick: () => { if (we) we.paintTarget = { mat: id, ch }; app.ui.ws?.go('pintura'); } }, '🖌');
   const surface = group('◐ Superficie',

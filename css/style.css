@@ -991,7 +991,7 @@ body.sb-off #statusbar{display:none}
 .sb-msg{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#9fe3a8;opacity:0;transition:opacity .3s;max-width:34%}
 .sb-msg.on{opacity:1}
 .sb-stats{flex:0 0 auto;color:#9aa3ab;padding-left:10px;border-left:1px solid #4a4d54}
-@media (max-width:620px){ .sb-stats{display:none} .sb-msg{max-width:45%} }
+@media (max-width:620px){ .sb-msg{max-width:45%} .sb-stats{max-width:48vw;overflow:hidden;text-overflow:ellipsis} }
 body.theme-contraste #statusbar{background:#000;color:#fff;border-top:2px solid #ffe600}
 
 /* ---------- v3.4: materiales y pintura de texturas ---------- */
@@ -1187,3 +1187,22 @@ body.ws-nolabels #ctxbar .cx{height:32px;min-width:34px}
 .nx-dialogo-c b { display: block; font-size: 15px; margin-bottom: 8px; color: #ffcf8a; }
 .nx-dialogo-c pre { white-space: pre-wrap; font: 11.5px/1.45 ui-monospace, monospace; color: #d7d7de; background: #0007;
   border-radius: 8px; padding: 10px; margin: 0 0 10px; max-height: 52vh; overflow: auto; }
+
+/* ---- monitor de rendimiento (v3.11) ---- */
+.sb-stats{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sb-stats::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mn,#4ad07a);margin-right:6px;vertical-align:1px}
+.sb-stats:hover{color:#fff}
+#monitor{position:fixed;right:8px;bottom:calc(var(--sbh) + var(--wsbh) + var(--safe-bot,0px) + 6px);z-index:60;width:min(340px,calc(100vw - 16px));max-height:min(70vh,560px);overflow:auto;
+  background:#1d1e22f2;border:1px solid #44474e;border-radius:10px;padding:8px 10px 10px;color:#d5dadf;font:11.5px/1.4 var(--chi);box-shadow:0 8px 28px #000a;backdrop-filter:blur(4px)}
+#monitor.hidden{display:none}
+#monitor .mn-cab{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+#monitor .mn-cab b{font-size:12.5px;color:#fff}
+#monitor .mn-x{all:unset;cursor:pointer;padding:2px 6px;color:#9aa3ab}
+#monitor section{border-top:1px solid #33363c;padding:5px 0 4px}
+#monitor h4{margin:0 0 3px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#7f8a95}
+#monitor .mn-f{display:flex;justify-content:space-between;gap:10px}
+#monitor .mn-f span{color:#a9b2ba}
+#monitor .mn-f b{font-weight:600;color:#e8ecef;text-align:right}
+#monitor .mn-ojo b{color:#ffb02a}
+#monitor .mn-nota{color:#8a949d;font-size:10.5px;margin:2px 0}
+#monitor .mn-graf{display:block;width:100%;height:46px;margin:4px 0 2px;background:#0006;border-radius:4px}

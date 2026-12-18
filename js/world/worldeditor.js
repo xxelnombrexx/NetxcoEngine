@@ -2,6 +2,7 @@
 // La pantalla completa, el teclado/ratón y la selección avanzada están en meshworkspace.js.
 // Un dedo = pincel; dos dedos = mover la cámara; ✋ = navegar con un dedo.
 import { objectMaterials } from '../core/materials.js';
+import * as MAT from '../core/materials.js';
 import { materialGroup } from '../editor/matpanel.js';
 import * as THREE from 'three';
 import { h, cell, group, btn, bar, select, num, chk, color, range } from '../editor/dom.js';
@@ -361,9 +362,22 @@ export class WorldEditor {
       const part = MD.fromGeometry(geo), off = out.v.length / 3; out.v.push(...part.v); out.f.push(...part.f.map(f => f.map(i => i + off))); geo.dispose();
     });
     if (!out.f.length) return app.ui.toast('Este objeto no tiene caras que editar');
-    const nd = defaultData('malla', { name: d.name + ' (malla)', pos: d.pos.slice(), rot: d.rot.slice(), scl: [1, 1, 1], color: d.color, texture: d.texture || '', mesh: out, solid: d.solid !== false });
-    app.removeEntity(d.id);
-    await app.addEntity(nd, { select: true });
+    // Se convierte EL MISMO objeto: conserva su id (la lógica y los cables que lo
+    // nombran siguen funcionando), su material (antes se creaba uno nuevo en cada
+    // conversión), su física, sus etiquetas, sus hijos y su lugar en la jerarquía.
+    const base = defaultData('malla', {});
+    const tieneHijos = app.tree.descendants(d.id).length > 0;
+    if (tieneHijos) {   // con hijos la escala no se hornea: cambiarla movería a los hijos
+      const s = g.scale; for (let i = 0; i < out.v.length; i += 3) { out.v[i] /= s.x || 1; out.v[i + 1] /= s.y || 1; out.v[i + 2] /= s.z || 1; }
+    }
+    const antes = { type: d.type };
+    for (const k of Object.keys(d)) if (!(k in base) && !['id', 'name', 'parent', 'mats', 'physics', 'tags', 'logic', 'events', 'fsm', 'animator', 'shadow', 'visible', 'solid', 'pos', 'rot', 'scl', 'tag'].includes(k)) delete d[k];
+    Object.assign(d, { type: 'malla', mesh: out, tile: d.tile ?? 1, texture: d.texture || '', solid: d.solid !== false });
+    if (!tieneHijos) d.scl = [1, 1, 1];
+    if (!Array.isArray(d.mats) || !d.mats.length) MAT.ensureMats(d);
+    await app.updateEntity(d.id, { rebuild: true });
+    app.select(d.id);
+    window.nxLog?.('a malla', `${antes.type} → malla · ${d.name}`);
     this.setTab('malla');
     app.ui.toast(`Convertido: ${out.v.length / 3} vértices · ${out.f.length} caras`);
   }

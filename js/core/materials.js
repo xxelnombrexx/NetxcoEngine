@@ -57,13 +57,32 @@ export function newMat(props = {}) {
   m.name = uniqueName(props.name || 'Material');
   lib[id] = m; emit(id); return m;
 }
-export function dupMat(id) { const s = lib[id]; if (!s) return null; const c = structuredClone(s); delete c.paint; return newMat({ ...c, name: s.name }); }
+export function dupMat(id) { const s = lib[id]; if (!s) return null; const c = structuredClone(s); delete c.paint; delete c.isDefault; return newMat({ ...c, name: s.name }); }
 export function deleteMat(id) { delete lib[id]; const c = cache.get(id); if (c) { c.mat.dispose(); cache.delete(id); } emit(id); }
 /** el material de siempre (como el que trae un cubo nuevo): gris, rugosidad media */
+// Un material por defecto que ya tiene pintura o texturas dejó de ser "el de
+// siempre": si se siguiera usando, cada objeto nuevo nacería con la pintura de
+// otro. Se le quita la marca (los objetos que lo usan no cambian) y se crea uno limpio.
+const limpio = (m) => !m.paint && !m.map && !m.normalMap && !m.roughMap && !m.metalMap && !m.emissiveMap && !m.aoMap && !m.nodes?.on;
 export function defaultMat() {
-  if (defId && lib[defId]) return defId;
+  if (defId && lib[defId] && limpio(lib[defId])) return defId;
+  for (const m of Object.values(lib)) if (m.isDefault && !limpio(m)) { m.isDefault = false; if (m.name === 'Material') m.name = uniqueName('Material pintado'); emit(m.id); }
   const f = Object.values(lib).find(m => m.isDefault); if (f) return (defId = f.id);
   const m = newMat({ name: 'Material', isDefault: true }); return (defId = m.id);
+}
+/** ¿cuántos objetos de TODO el proyecto (todas las escenas) usan este material? */
+export function usuariosEnProyecto(id, app) {
+  const vistos = new Set(); let n = 0;
+  for (const g of app.objects.values()) { const d = g.userData.entity; vistos.add(d.id); if (d.mats?.includes(id)) n++; }
+  for (const sc of app.proj?.scenes || []) for (const d of sc.entities || []) if (!vistos.has(d.id) && d.mats?.includes(id)) n++;
+  return n;
+}
+/** le da a este objeto su propia copia del material de la ranura (la pintura deja de ser compartida) */
+export function materialPropio(app, d, slot) {
+  const viejo = d.mats[slot], c = dupMat(viejo); if (!c) return viejo;
+  d.mats[slot] = c.id;
+  if (d.type === 'malla' && Array.isArray(d.mesh?.fmat)) { /* las caras siguen apuntando a la misma ranura */ }
+  return c.id;
 }
 /** objetos que usan cada material (para la etiqueta "3 usuarios" y para no borrar uno en uso) */
 export function usersOf(id, entities) { return entities.filter(d => d.mats?.includes(id)).length; }
