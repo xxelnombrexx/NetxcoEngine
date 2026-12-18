@@ -5,6 +5,7 @@ import { PROC_TEXTURES } from '../core/textures.js';
 import { assets } from '../core/assets.js';
 import * as MAT from '../core/materials.js';
 import * as MD from '../world/meshdata.js';
+import { normalDesdeColor } from '../core/bake.js';
 
 const pct = (v) => Math.round(v * 100) + ' %', f2 = (v) => (+v).toFixed(2);
 
@@ -87,6 +88,15 @@ export function materialGroup(ui, g, d) {
     R('Rugosidad', 'rough', 0, 1, 0.01, f2, paint('rough')), M('  Mapa de rugosidad', 'roughMap', false),
     R('Especular', 'spec', 0, 1, 0.01), cell('Tinte especular', color(m.specColor, (v) => set({ specColor: v }))), R('IOR', 'ior', 1, 2.5, 0.01),
     M('Mapa normal', 'normalMap', false), m.normalMap ? R('  Fuerza del relieve', 'normalScale', 0, 3, 0.05) : null,
+    // 7 · relieve sin polígonos: el brillo de la textura de color se lee como altura
+    !m.normalMap && m.map?.startsWith('img:') ? bar(btn('Generar normales desde el color', async (e) => {
+      const b = e?.target; if (b) { b.disabled = true; b.textContent = 'Calculando…'; }
+      try {
+        const ref = await normalDesdeColor(m.map, 1.6, (m.name || 'material').replace(/\s+/g, '_'));
+        set({ normalMap: ref, normalScale: 1 }, true);
+        ui.toast('Mapa de normales listo: el relieve ya se ve sin un polígono más');
+      } catch (err) { ui.toast('No se pudo: ' + err.message); if (b) { b.disabled = false; b.textContent = 'Generar normales desde el color'; } }
+    }, 'mini')) : null,
     cell('Emisión', color(m.emissive, (v) => set({ emissive: v })), paint('emissive')), R('  Fuerza', 'emissiveStrength', 0, 20, 0.1), M('  Mapa de emisión', 'emissiveMap', true),
     R('Alfa', 'opacity', 0, 1, 0.01, pct),
     cell('Modo de alfa', select([{ value: 'opaco', label: 'Opaco' }, { value: 'recorte', label: 'Recorte (hojas, rejas)' }, { value: 'mezcla', label: 'Mezcla (vidrio, humo)' }], m.blend, (v) => set({ blend: v }, true))),

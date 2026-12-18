@@ -11,6 +11,7 @@ import { Physics } from '../core/physics.js';
 import { EventSystem } from '../core/events.js';
 import { Animator } from '../core/animation.js';
 import { QUALITY } from '../core/engine.js';
+import { Optimizer } from '../core/optimize.js';
 import { audio, AUDIO_DEFAULTS } from '../core/audio.js';
 
 const RADIUS = 0.35, HEIGHT = 1.7, EYE = 1.58, STEP = 0.45;
@@ -240,6 +241,12 @@ export class PlayMode {
     if (this.mapCity?.isStreamer) { this.worldPicked = new Set(); this.initWorldItems(this.mapCity); }
     this.fixed?.dispose(); this.fixed = new FixedCams(this);
     if (!this.menuMode) { this.fixed.init(); if (this.fixed.cams.length) this.message(`${this.fixed.cams.length} cámara(s) fija(s) en el nivel`, 1800); }
+    // técnicas de optimización: oclusión, niveles de detalle, carteles y topes
+    this.opt?.dispose(); this.opt = null;
+    if (!this.menuMode) {
+      try { this.opt = await new Optimizer(app).init(eng.root, eng.camera); }
+      catch (e) { console.warn('Optimización:', e); this.opt = null; }
+    }
     if (keep) this.restoreCarry(keep);
   }
 
@@ -439,6 +446,7 @@ export class PlayMode {
     this.pfx?.dispose(); this.pfx = null;
     this.stopItems();
     this.fixed?.dispose(); this.fixed = null;
+    this.opt?.dispose(); this.opt = null;
     this.applyScreenFx(false);
     this.canvas.setDoc(null); this.mc = null;
     clearControls(this.ui); Object.assign(JOY, { mode: 'flotante', size: 110, zone: 0.45 });
@@ -764,6 +772,7 @@ export class PlayMode {
     this.dmgT = Math.max(0, this.dmgT - dt);
     this.el.dmg.style.opacity = this.fsm.is('muerto') ? 0.8 : Math.min(0.85, this.dmgT * 2.5);
     this.el.clock.textContent = `${this.app.world.clock()} · ${this.app.world.weather}`;
+    this.opt?.update(dt);
     this.canvas.tick(dt);
   }
 

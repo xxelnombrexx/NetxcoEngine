@@ -7,6 +7,8 @@ import { projects } from '../core/projects.js';
 import { WEATHERS } from '../core/world.js';
 import { SKY_MODES } from '../core/skybox.js';
 import { QUALITY } from '../core/engine.js';
+import { PERF_PRESETS, normalizePerf } from '../core/optimize.js';
+import { bakeOcclusion, bakeImpostors, bakeVertexLight, resumenBake } from '../core/bake.js';
 import { applyClip, setKey, snapshot } from '../core/animation.js';
 import { audio, SOUND_LABELS, AUDIO_DEFAULTS } from '../core/audio.js';
 import { h, cell, group, footer, btn, bar, select, num, chk, txt, color, range, fmtSize, fmtDate, stripExt } from './dom.js';
@@ -55,7 +57,7 @@ const CREATE_GROUPS = [
 ];
 const TITLES = {
   projects: 'Proyectos', hierarchy: 'Jerarquía', create: 'Crear objeto', assets: 'Recursos del proyecto', scene: 'Mundo y cielo', inspector: 'Inspector',
-  fsm: 'Máquina de estados', events: 'Eventos', mapa: 'Editor de mapas (OpenStreetMap)', edificio: 'Edificio', gestos: 'Gestos táctiles', compilar: 'Compilar juego web', exportar: 'Exportar GLB', escenas: 'Escenas (orden del juego)', particles: 'Partículas', animation: 'Animación', about: 'Acerca de Nextco Engine',
+  fsm: 'Máquina de estados', events: 'Eventos', mapa: 'Editor de mapas (OpenStreetMap)', edificio: 'Edificio', gestos: 'Gestos táctiles', compilar: 'Compilar juego web', exportar: 'Exportar GLB', escenas: 'Escenas (orden del juego)', particles: 'Partículas', animation: 'Animación', about: 'Acerca de Nextco Engine', rendimiento: 'Rendimiento y diagnóstico',
 };
 
 export class UI {
@@ -150,6 +152,7 @@ export class UI {
         { label: '✋ Gestos táctiles…', fn: () => this.open('gestos') },
         '-',
         { label: 'Mundo y cielo…', fn: () => this.open('scene') },
+        { label: 'Rendimiento y diagnóstico…', fn: () => this.open('rendimiento') },
         '-',
         ...Object.entries(QUALITY).map(([k, q]) => ({ label: `Calidad: ${q.label}`, check: s.quality === k, fn: () => { s.quality = k; app.applySettings(); app.changed(); toast(`Calidad ${q.label}`); } })),
       ],
@@ -269,7 +272,7 @@ export class UI {
     this.leave(); this.stack.push(name); this.show();
   }
   back() { if (this.stack.length > 1) { this.leave(); this.stack.pop(); this.show(); } }
-  leave() { if (this.current === 'animation') this.stopPreview(); if (this.current === 'assets') this.browser.stopSpin(); }
+  leave() { clearInterval(this._perfT); this._perfT = 0; if (this.current === 'animation') this.stopPreview(); if (this.current === 'assets') this.browser.stopSpin(); }
   show() {
     this.sheet.classList.remove('hidden');
     document.body.classList.add('sheet-open');
@@ -296,6 +299,7 @@ export class UI {
     const top = resetScroll ? 0 : this.body.scrollTop;
     this.body.replaceChildren();
     this.animRefs = null;
+    clearInterval(this._perfT); this._perfT = 0;
     const r = {
       particles: renderParticles, events: renderEvents, fsm: renderFsm, animation: renderAnimation,
     }[this.current];
@@ -518,6 +522,7 @@ export class UI {
         cell('Mostrar FPS', chk(s.showFps, (v) => set('showFps', v))),
         cell('Distancia de dibujo', ...range(s.drawDistance || 600, 200, 3000, 100, (v, fin) => { s.drawDistance = v; if (fin) { app.applySettings(); app.changed(); } }, (v) => Math.round(v) + ' m')),
         h('div', { class: 'gf' }, 'Gama baja: menos resolución, 40% de partículas y física a 30 Hz. En mapas grandes usa 1500–2000 m: la niebla y la camanchaca esconden el borde.')),
+      this.perfGroup(),
       group('🕹 Estilo retro 32 bits',
         cell('Activo', chk(s.r32.on, (v) => { s.r32.on = v; app.changed(); })),
         cell('Resolución de vértices', ...range(s.r32.snap, 60, 320, 10, (v, fin) => { s.r32.snap = v; if (fin) app.changed(); }, (v) => Math.round(v) + ' px')),
@@ -561,6 +566,147 @@ export class UI {
       group('Autoexec (consola al jugar)',
         h('textarea', { rows: 4, placeholder: '// un comando por línea\nweather niebla\ntime 6', value: gm.autoexec || '', onchange: (e) => setG('autoexec', e.target.value) })));
   }
+
+  // ⚡ Optimización para Android: las técnicas clásicas de los motores 3D, cada
+  // una con su interruptor y, las que necesitan precálculo, con su botón.
+  perfGroup() {
+    const app = this.app, s = app.settings;
+    const p = (s.perf = normalizePerf(s.perf));
+    const esc = app.currentScene();
+    const res = resumenBake(esc);
+    const set = (k, v) => { p[k] = v; app.changed(); this.refresh(); };
+    const live = (k) => (v, fin) => { p[k] = v; if (fin) app.changed(); };
+    const bake = (nombre, fn) => async () => {
+      if (app.playing) return toast('Sal del juego para hornear');
+      const e2 = app.currentScene();
+      if (!e2) return toast('No hay escena abierta');
+      toast(`${nombre}: empezando…`, 2000);
+      try {
+        const r = await fn((hechas, total) => { if (hechas % 40 === 0 || hechas === total) toast(`${nombre}: ${hechas}/${total}`, 1500); });
+        e2.bake = { ...(e2.bake || {}), ...r.datos };
+        app.changed();
+        toast(r.msg, 5000);
+        this.refresh();
+      } catch (err) { console.warn(err); toast('No se pudo hornear: ' + err.message, 5000); }
+    };
+    return group('⚡ Optimización para Android',
+      cell('Perfil', select([{ value: 'personalizado', label: 'Personalizado' }, ...Object.entries(PERF_PRESETS).map(([k, q]) => ({ value: k, label: q.label }))], p.preset,
+        (v) => { const q = PERF_PRESETS[v]; if (q) Object.assign(p, q.v); p.preset = v; s.perf = normalizePerf(p); app.changed(); this.refresh(); toast(q ? `Perfil ${q.label}` : 'Ajustes a mano'); })),
+      h('div', { class: 'gf' }, 'Un perfil enciende de una vez las técnicas que convienen a ese destino. Después puedes tocar cada una por separado.'),
+
+      cell('1 · Caras traseras', select([{ value: 'auto', label: 'Como diga el material' }, { value: 'una', label: 'Una cara (más rápido)' }, { value: 'ambas', label: 'Las dos caras' }], p.backface, (v) => set('backface', v))),
+      h('div', { class: 'gf' }, 'Una cara: el procesador gráfico descarta el polígono apenas ve que te da la espalda, antes de pintarlo. Lo recortado (hojas, rejas) se respeta siempre o se vería hueco.'),
+
+      cell('3 · Campo de visión', chk(p.frustum, (v) => set('frustum', v))),
+      h('div', { class: 'gf' }, 'No dibuja lo que quedó fuera de la pantalla. Casi gratis y siempre conviene.'),
+
+      cell('2 · Oclusión por celdas', chk(p.occlusion, (v) => set('occlusion', v))),
+      cell('Tamaño de celda', ...range(p.cell || 8, 3, 25, 1, live('cell'), (v) => Math.round(v) + ' m')),
+      bar(btn(res.oclusion ? 'Volver a hornear la oclusión' : 'Hornear la oclusión…', bake('Oclusión', async (av) => {
+        const { pvs, info } = await bakeOcclusion(app, { cell: p.cell || 8, onProgress: av });
+        return { datos: { pvs }, msg: `Oclusión lista: celdas de ${info.celda} m, ${info.conDatos} con datos, ${info.promedio} de ${info.objetos} objetos visibles por celda (${info.ahorro}% menos)` };
+      }))),
+      h('div', { class: 'gf' }, res.oclusion ? `Horneado: ${res.oclusion}.` : 'Sin hornear. El motor mira desde el centro de cada celda en las seis direcciones y anota qué objetos se ven; al jugar dibuja solo esa lista. Es lo que más ahorra en interiores y en cerros.'),
+
+      cell('4 · Niveles de detalle', chk(p.lod, (v) => set('lod', v))),
+      p.lod ? cell('Simplifica desde', ...range(p.lodNear, 0.05, 0.9, 0.05, live('lodNear'), (v) => Math.round(v * 100) + '%')) : null,
+      p.lod ? cell('Muy simple desde', ...range(p.lodFar, 0.1, 0.95, 0.05, live('lodFar'), (v) => Math.round(v * 100) + '%')) : null,
+      h('div', { class: 'gf' }, 'Porcentajes de la distancia de dibujo. Al pasar cada umbral la malla se cambia por una versión con los vértices fundidos: de lejos no se nota y pesa una fracción.'),
+
+      cell('5 · Carteles de lejanía', chk(p.impostor, (v) => set('impostor', v))),
+      bar(btn(res.carteles ? 'Volver a hornear los carteles' : 'Hornear los carteles…', bake('Carteles', async (av) => {
+        const { imp, info } = await bakeImpostors(app, { res: 128, onProgress: av });
+        return { datos: { imp }, msg: `Carteles listos: ${info.hechos} objetos fotografiados a ${info.res} px` };
+      }))),
+      h('div', { class: 'gf' }, res.carteles ? `Horneado: ${res.carteles}.` : 'Sin hornear. Cada objeto se fotografía solo, de frente y sin fondo; de muy lejos ese plano lo reemplaza. Un polígono en vez de miles.'),
+
+      cell('Ocultar lo diminuto', ...range(p.cullPx, 0, 40, 1, live('cullPx'), (v) => v ? Math.round(v) + ' px' : 'no')),
+      h('div', { class: 'gf' }, 'Si un objeto ocupa menos que eso en pantalla, deja de dibujarse. A 8–14 px no se ve la diferencia y en un bosque se nota muchísimo.'),
+
+      cell('Luces encendidas', ...range(p.maxLights, 0, 16, 1, live('maxLights'), (v) => v ? Math.round(v) : 'sin tope')),
+      cell('De esas, con sombra', ...range(p.maxShadow, 0, 4, 1, live('maxShadow'), (v) => v ? Math.round(v) : 'sin tope')),
+      h('div', { class: 'gf' }, 'Se quedan encendidas las más cercanas al jugador. Cada luz con sombra son seis vistas más del mundo: es lo más caro que hay en un celular.'),
+
+      cell('6 · Luz horneada', chk(p.vertexLight, (v) => set('vertexLight', v))),
+      bar(btn(res.luz ? 'Volver a hornear la luz' : 'Hornear la luz estática…', bake('Luz', async (av) => {
+        const { vlight, info } = await bakeVertexLight(app, { voxel: 0.6, onProgress: av });
+        return { datos: { vlight }, msg: `Luz horneada: ${info.objetos} objetos, ${info.vertices} vértices, ${info.luces} luces (${info.peso} KB)` };
+      }))),
+      h('div', { class: 'gf' }, res.luz ? `Horneado: ${res.luz}.` : 'Sin hornear. El sol y las luces fijas se calculan una vez y quedan guardados como color por vértice, con sus sombras. Al jugar el celular ya no los calcula.'),
+
+      cell('Resolución adaptativa', chk(p.adaptive, (v) => set('adaptive', v))),
+      p.adaptive ? cell('Cuadros a sostener', ...range(p.adaptiveFps, 20, 60, 5, live('adaptiveFps'), (v) => Math.round(v) + ' fps')) : null,
+      p.adaptive ? cell('Resolución mínima', ...range(p.adaptiveMin, 0.25, 1, 0.05, live('adaptiveMin'), (v) => Math.round(v * 100) + '%')) : null,
+      cell('Tope de cuadros', ...range(p.maxFps, 0, 120, 10, live('maxFps'), (v) => v ? Math.round(v) + ' fps' : 'libre')),
+      h('div', { class: 'gf' }, 'Si el celular no da los cuadros pedidos, baja la resolución de a poco y la sube cuando sobra holgura. El tope evita que se caliente dibujando de más.'),
+
+      bar(btn('Borrar el precálculo', () => {
+        const e2 = app.currentScene(); if (!e2?.bake) return toast('No hay nada horneado');
+        delete e2.bake; app.changed(); this.refresh(); toast('Precálculo borrado');
+      }, 'mini')),
+      h('div', { class: 'gf' }, 'Hornea de nuevo cada vez que muevas paredes, luces o el terreno: el precálculo queda viejo y puede esconder algo que sí se ve.'));
+  }
+
+
+  // Medición en vivo + diagnóstico: qué está costando caro y qué técnica lo arregla.
+  render_rendimiento(body) {
+    const app = this.app;
+    const vivo = h('div', { class: 'gf', style: 'white-space:pre-wrap;font-family:ui-monospace,monospace;line-height:1.5' }, 'midiendo…');
+    const pintar = () => {
+      const i = app.engine.renderer.info;
+      const o = app.play?.opt;
+      const lineas = [
+        `cuadros por segundo   ${app.engine.fps}`,
+        `llamadas de dibujo    ${i.render.calls}`,
+        `triángulos            ${i.render.triangles.toLocaleString('es')}`,
+        `geometrías en memoria ${i.memory.geometries}`,
+        `texturas en memoria   ${i.memory.textures}`,
+        `programas de sombreado ${i.programs?.length ?? '—'}`,
+        `resolución            ${app.engine.renderer.getPixelRatio().toFixed(2)}×`,
+      ];
+      if (o) lineas.push('', `simplificados ${o.stats.lod} · carteles ${o.stats.cartel} · ocultos ${o.stats.ocultos}`, `celda de oclusión ${o.stats.celda} · luces activas ${o.stats.luces}`);
+      vivo.textContent = lineas.join('\n');
+    };
+    pintar();
+    this._perfT = setInterval(pintar, 500);
+
+    const avisos = h('div', {});
+    const analizar = () => {
+      const s = app.settings, p = normalizePerf(s.perf), esc = app.currentScene();
+      const ents = esc?.entities || [];
+      const res = resumenBake(esc);
+      const out = [];
+      const nota = (nivel, txt2) => out.push(h('div', { class: 'gf', style: `border-left:3px solid ${nivel === 'alto' ? '#ff6a4a' : nivel === 'medio' ? '#ffb02a' : '#4ad07a'};padding-left:8px;margin:6px 0` }, txt2));
+
+      const conSombra = ents.filter(d => d.type === 'luz' && d.light?.shadow && d.visible !== false).length;
+      if (conSombra > 1 && p.maxShadow !== 1) nota('alto', `${conSombra} luces proyectan sombra. Cada una son seis vistas del mundo: en Android deja 1 con el tope de sombras.`);
+      const pesados = ents.filter(d => d.mesh?.f?.length > 700);
+      if (pesados.length && !p.lod) nota('alto', `${pesados.length} objeto(s) pasan de 700 caras y no hay niveles de detalle. Enciende "4 · Niveles de detalle".`);
+      if (!res.oclusion && p.occlusion) nota('alto', 'La oclusión está encendida pero sin hornear: ahora mismo no hace nada. Toca "Hornear la oclusión".');
+      if (!res.carteles && p.impostor) nota('medio', 'Los carteles están encendidos pero sin hornear: el último nivel de detalle será la malla simplificada.');
+      if (!res.luz && p.vertexLight) nota('medio', 'La luz horneada está encendida pero sin hornear: las luces se siguen calculando en vivo.');
+      if (p.backface === 'ambas') nota('medio', 'Estás dibujando las dos caras de todo: el doble de trabajo por polígono. Usa "Una cara" salvo que veas huecos.');
+      if ((s.drawDistance || 600) > 900 && !p.occlusion) nota('medio', `Dibujas hasta ${s.drawDistance} m sin oclusión. Hornea la oclusión o baja la distancia y tapa el borde con niebla.`);
+      const parts = ents.filter(d => d.particles?.enabled).reduce((a, d) => a + (d.particles.max || 0), 0);
+      if (parts > 700) nota('medio', `${parts} partículas declaradas entre todos los emisores. En gama baja apunta a menos de 500.`);
+      const repes = new Map();
+      for (const d of ents) if (d.mesh?.f?.length) { const k = d.mesh.f.length + ':' + (d.mats || []).join(','); repes.set(k, (repes.get(k) || 0) + 1); }
+      const masRepetido = [...repes.values()].sort((a, b) => b - a)[0] || 0;
+      if (masRepetido >= 6) nota('medio', `Hay ${masRepetido} copias de una misma malla. Fundirlas en un solo objeto baja las llamadas de dibujo de golpe.`);
+      if (p.preset === 'pc' && !p.occlusion && !p.lod) nota('medio', 'Perfil PC: ninguna técnica encendida. Si esto va a Android, parte por el perfil "Android (recomendado)".');
+      if (!out.length) nota('bien', 'No veo nada caro en esta escena con los ajustes actuales.');
+      nota('bien', `Resumen: ${ents.length} objetos · ${ents.filter(d => d.type === 'luz').length} luces · precálculo: oclusión ${res.oclusion || 'no'}, carteles ${res.carteles || 'no'}, luz ${res.luz || 'no'}.`);
+      avisos.replaceChildren(...out);
+    };
+    analizar();
+
+    body.append(
+      group('Medición en vivo', vivo,
+        h('div', { class: 'gf' }, 'Las llamadas de dibujo son lo que más pesa en un celular: cada una es una orden al procesador gráfico. Mídelo jugando, no en el editor.')),
+      group('Diagnóstico de la escena', avisos, bar(btn('Analizar de nuevo', analizar))),
+      group('Atajos', bar(btn('Ajustes de optimización…', () => this.open('scene')), btn('Jugar para medir', () => app.playing ? app.stopPlay() : app.startPlay()))));
+  }
+
   async importJSON(file) {
     if (!file) return;
     try {

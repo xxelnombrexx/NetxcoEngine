@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.7.2",
+ "version": "3.8",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -110,6 +110,8 @@
   "tools/demo2/level.js",
   "tools/demo2/build.js",
   "tools/demo2/construir.html",
-  "tools/demo2/props.html"
+  "tools/demo2/props.html",
+  "js/core/optimize.js",
+  "js/core/bake.js"
  ]
 }

@@ -15,6 +15,7 @@ import { SKY_DEFAULTS } from './core/skybox.js';
 import { ParticleManager } from './core/particles.js';
 import { updateSprites } from './core/gameobject.js';
 import { QUALITY } from './core/engine.js';
+import { normalizePerf } from './core/optimize.js';
 import { audio, AUDIO_SETTINGS, PROC_SOUNDS } from './core/audio.js';
 import { History } from './core/history.js';
 import { ITEMS } from './game/items.js';
@@ -42,7 +43,7 @@ import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.7.2';
+export const VERSION = '3.8';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -81,6 +82,7 @@ class App {
     out.camanchaca = { on: false, top: 40, thick: 45, dens: 0.012, color: '#c9d3dc', ...(s?.camanchaca || {}) };
     out.drawDistance = +(s?.drawDistance) || 600;
     out.render = { ...RENDER_DEFAULTS, ...(s?.render || {}) };
+    out.perf = normalizePerf(s?.perf);
     return out;
   }
 
