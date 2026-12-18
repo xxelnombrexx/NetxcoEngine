@@ -313,7 +313,7 @@ export class CityLife {
     this.p.hands.clear?.();
     this.p.sfx('puerta', 0.4, 1.8);
     this.camOff = 0;
-    const cam = this.p.app.engine.camera; cam.rotation.order = 'YXZ';
+    const cam = this.p.app.engine.gameCam; cam.rotation.order = 'YXZ';
     return true;
   }
   exitCar() {
@@ -330,11 +330,11 @@ export class CityLife {
     this.loop('motor', 'motor', 0);
     this.p.ui.classList.remove('driving');
     this.p.sfx('puerta', 0.4, 1.8);
-    const cam = this.p.app.engine.camera; if (cam.fov !== 72) { cam.fov = this.p.fov || 72; cam.updateProjectionMatrix(); }
+    const cam = this.p.app.engine.gameCam; if (cam.fov !== 72) { cam.fov = this.p.fov || 72; cam.updateProjectionMatrix(); }
   }
   // cuadro de conducción: reemplaza al movimiento a pie
   driveStep(dt) {
-    const v = this.driving, inp = this.p.input, cam = this.p.app.engine.camera;
+    const v = this.driving, inp = this.p.input, cam = this.p.app.engine.gameCam;
     if (inp.use) { this.exitCar(); return; }
     const thr = inp.move.y, steer = inp.move.x, hand = inp.fire;
     if (inp.jump) this.p.sfx('bocina', 0.8);

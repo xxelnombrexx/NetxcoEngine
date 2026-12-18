@@ -81,7 +81,9 @@ export class UI {
     this.backBtn.onclick = () => this.back();
     this.palette.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => this.tool(b.dataset.tool)));
     this.palette.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => this.action(b.dataset.act)));
-    document.getElementById('tb-play').onclick = () => app.startPlay();
+    // jugando y mirando la Escena, el mismo botón detiene: si no, no habría cómo salir
+    document.getElementById('tb-play').onclick = () => (app.playing ? app.stopPlay() : app.startPlay());
+    for (const b of document.querySelectorAll('#viewtabs button')) b.onclick = () => app.setView(b.dataset.v);
     this.buildMenubar();
     this.initDocks();
 
@@ -663,6 +665,7 @@ export class UI {
         `texturas en memoria   ${i.memory.textures}`,
         `programas de sombreado ${i.programs?.length ?? '—'}`,
         `resolución            ${app.engine.renderer.getPixelRatio().toFixed(2)}×`,
+        `contexto gráfico      ${app.engine.contextLost ? '⚠ PERDIDO — recarga la página' : 'bien'}`,
       ];
       if (o) lineas.push('', `simplificados ${o.stats.lod} · carteles ${o.stats.cartel} · ocultos ${o.stats.ocultos}`, `celda de oclusión ${o.stats.celda} · luces activas ${o.stats.luces}`);
       vivo.textContent = lineas.join('\n');

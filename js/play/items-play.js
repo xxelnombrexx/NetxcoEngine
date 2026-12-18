@@ -95,7 +95,7 @@ export const ItemPlay = {
     this.updateThrown(dt);
     // linterna: sigue a la cámara
     if (this.flashOn) {
-      const cam = this.app.engine.camera;
+      const cam = this.app.engine.gameCam;
       this.flashLight.position.copy(cam.position);
       this.flashLight.target.position.copy(cam.position).add(_f.set(0, 0, -1).applyQuaternion(cam.quaternion));
     }
@@ -185,7 +185,7 @@ export const ItemPlay = {
     this.hudG.renderSlots();
   },
   async spawnDropped(id, qty) {
-    const cam = this.app.engine.camera;
+    const cam = this.app.engine.gameCam;
     _f.set(0, 0, -1).applyQuaternion(cam.quaternion); _f.y = 0; _f.normalize();
     let x = this.pos.x + _f.x * 1.2, z = this.pos.z + _f.z * 1.2;
     const g0 = this.groundAt(x, z, 0.1, this.pos.y + 1);
@@ -298,7 +298,7 @@ export const ItemPlay = {
 
   // ---------- arrojadizos ----------
   throwItem(id) {
-    const def = itemDef(id), cam = this.app.engine.camera;
+    const def = itemDef(id), cam = this.app.engine.gameCam;
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: itemTexture(id) }));
     spr.scale.setScalar(0.4);

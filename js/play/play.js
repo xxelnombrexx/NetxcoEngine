@@ -252,7 +252,7 @@ export class PlayMode {
 
   // ======================= escenas de menú y lienzo UI =======================
   initMenuCamera(sc) {
-    const cam = this.app.engine.camera, camEnt = [...this.app.objects.values()].map(g => g.userData.entity).find(d => d.type === 'camara' && d.visible !== false);
+    const cam = this.app.engine.gameCam, camEnt = [...this.app.objects.values()].map(g => g.userData.entity).find(d => d.type === 'camara' && d.visible !== false);
     const v = sc?.view;
     if (camEnt) { this.mc = { pos: new THREE.Vector3(...camEnt.pos), target: null, rot: camEnt.rot.map(THREE.MathUtils.degToRad) }; }
     else this.mc = { pos: new THREE.Vector3(...(v?.pos || [8, 6, 8])), target: new THREE.Vector3(...(v?.target || [0, 0, 0])) };
@@ -262,7 +262,7 @@ export class PlayMode {
   }
   menuCamera(dt) {
     const m = this.mc; if (!m) return;
-    const cam = this.app.engine.camera; m.t += dt;
+    const cam = this.app.engine.gameCam; m.t += dt;
     if (m.target) {
       const off = m.pos.clone().sub(m.target);
       if (m.mode === 'girar') off.applyAxisAngle(THREE.Object3D.DEFAULT_UP, m.t * 0.05);
@@ -411,7 +411,7 @@ export class PlayMode {
   }
   sfx(name, volume = 1, rate = 1) { audio.play('proc:' + name, { volume, rate }); }
   updateAudio(dt) {
-    const cam = this.app.engine.camera, w = this.app.world;
+    const cam = this.app.engine.gameCam, w = this.app.world;
     audio.updateListener(cam);
     for (const s of this.sources) {
       s.v.g.gain.value = s.g.visible ? s.vol : 0;
@@ -723,7 +723,7 @@ export class PlayMode {
     this.flash.intensity = 4;
     // retroceso visual: patea la cámara y vuelve sola (no te quita el control de la mirada)
     this.recoil = Math.min(0.06, (this.recoil || 0) + 0.025); this.shakeAdd(0.12);
-    const cam = this.fixed?.active ? this.fixed.eyeCam : this.app.engine.camera, fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+    const cam = this.fixed?.active ? this.fixed.eyeCam : this.app.engine.gameCam, fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     this.pfx?.muzzle(eye, fwd);
     this.life?.alarm(this.pos);
     const t = this.target;
@@ -759,7 +759,7 @@ export class PlayMode {
     for (const m of this.mixers) m.update(dt);
     this.fsm.update(dt);
     this.app.tree?.step();   // padres que se mueven arrastran a sus hijos
-    const cam = this.app.engine.camera;
+    const cam = this.app.engine.gameCam;
     if (this.fsm.is('jugando', 'menu')) this.updateAudio(dt);
     // guantes y HUD de lentes (con tiempo real, aunque el mundo vaya lento)
     if (!this.fsm.is('pausa')) {
@@ -777,7 +777,7 @@ export class PlayMode {
   }
 
   stepGame(dt) {
-    const inp = this.input, game = this.game, cam = this.app.engine.camera, C = this.ctrl;
+    const inp = this.input, game = this.game, cam = this.app.engine.gameCam, C = this.ctrl;
     if (inp.pause) { this.pause(true); return; }
     if (this.life?.driving) {   // manejando: el auto reemplaza al movimiento a pie
       this.life.driveStep(dt);
@@ -882,7 +882,7 @@ export class PlayMode {
   }
 
   placeCamera(dt) {
-    const cam = this.app.engine.camera;
+    const cam = this.app.engine.gameCam;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const breath = Math.sin(this.time * 1.6);
     const bobY = Math.sin(this.bob * 2) * 0.04 * this.amp;

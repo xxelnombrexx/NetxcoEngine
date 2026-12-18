@@ -15,8 +15,28 @@ export class Engine {
     r.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(r.domElement);
 
+    // Si el procesador gráfico se queda sin memoria (un mapa muy grande, muchas
+    // texturas) el navegador corta el contexto: el lienzo queda EN BLANCO y el
+    // contador de cuadros sigue corriendo, así que parece que todo está bien.
+    // Aquí se detecta, se avisa con todas las letras y se intenta recuperar.
+    r.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      this.app?.ui?.toast?.('Se perdió el contexto gráfico: el celular se quedó sin memoria de video. Guarda y recarga la página.', 15000);
+      console.error('[Nextco] contexto WebGL perdido');
+    }, false);
+    r.domElement.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.app?.ui?.toast?.('Contexto gráfico recuperado. Si algo se ve mal, recarga la página.', 8000);
+      this.resize();
+    }, false);
+
     this.scene = new THREE.Scene();
+    // Dos cámaras separadas, como en Unity: la del editor (esta) no la toca el
+    // juego, así que puedes mirar la escena mientras el juego corre.
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.05, 600);
+    this.gameCam = new THREE.PerspectiveCamera(70, 1, 0.05, 600);
+    this.gameView = false;   // true = se dibuja la del juego
     this.camera.position.set(14, 16, 18);
 
     this.ambient = new THREE.AmbientLight(0xffffff, 0.5);
@@ -46,6 +66,9 @@ export class Engine {
   }
 
   // tope de cuadros del PROYECTO (el del editor vive en prefs). 0 = libre.
+  /** la cámara que se está dibujando: la del juego o la del editor */
+  activeCam() { return this.gameView ? this.gameCam : this.camera; }
+
   setFrameCap(fps) { this.frameCap = +fps > 0 ? +fps : 0; }
 
   // factor de la resolución adaptativa: resize() lo vuelve a aplicar solo
@@ -73,6 +96,8 @@ export class Engine {
     this.renderer.setSize(w, h, true);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.gameCam.aspect = w / h;
+    this.gameCam.updateProjectionMatrix();
   }
 
   tick(now) {
@@ -87,7 +112,16 @@ export class Engine {
     for (const fn of this.updaters) {
       try { fn(dt); } catch (e) { console.error(e); }
     }
-    this.renderer.render(this.scene, this.camera);
+    if (this.contextLost) return;
+    try {
+      this.renderer.render(this.scene, this.activeCam());
+    } catch (err) {
+      if (!this._renderErr) {
+        this._renderErr = true;
+        console.error('[Nextco] error al dibujar:', err);
+        this.app?.ui?.toast?.('Error al dibujar la escena: ' + (err.message || err), 12000);
+      }
+    }
     this._frames++; this._acc += dt;
     if (this._acc >= 0.5) { this.fps = Math.round(this._frames / this._acc); this._frames = 0; this._acc = 0; }
   }

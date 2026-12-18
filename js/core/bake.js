@@ -90,7 +90,7 @@ export async function bakeOcclusion(app, opt = {}) {
   // los identificadores viajan como color: cualquier conversión los estropearía
   app.engine.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 
-  const rt = new THREE.WebGLRenderTarget(res, res, { depthBuffer: true });
+  let rt = null;
   const cam = new THREE.PerspectiveCamera(90, 1, 0.05, Math.max(200, celda * dims[0] + celda * dims[2]));
   const pix = new Uint8Array(res * res * 4);
   const ren = app.engine.renderer;
@@ -108,6 +108,7 @@ export async function bakeOcclusion(app, opt = {}) {
   let hechas = 0, llenas = 0;
 
   try {
+    rt = new THREE.WebGLRenderTarget(res, res, { depthBuffer: true });
     for (let iy = 0; iy < dims[1]; iy++) {
       for (let iz = 0; iz < dims[2]; iz++) {
         for (let ix = 0; ix < dims[0]; ix++) {
@@ -140,7 +141,7 @@ export async function bakeOcclusion(app, opt = {}) {
     }
   } finally {
     ren.setRenderTarget(rtPrevio);
-    rt.dispose();
+    rt?.dispose();
     for (const [m, mat] of guardados) m.material = mat;
     for (const mat of pintar.values()) mat.dispose();
     for (const g of escondidos) g.visible = true;
@@ -170,6 +171,8 @@ export async function bakeImpostors(app, opt = {}) {
 
   const ren = app.engine.renderer;
   const rtPrevio = ren.getRenderTarget();
+  const clearPrevio = ren.getClearColor(new THREE.Color()).getHex();
+  const alphaPrevio = ren.getClearAlpha();
   const rt = new THREE.WebGLRenderTarget(res, res);
   const escena = new THREE.Scene();
   const luzA = new THREE.AmbientLight(0xffffff, 0.75);
@@ -227,7 +230,7 @@ export async function bakeImpostors(app, opt = {}) {
     }
   } finally {
     ren.setRenderTarget(rtPrevio);
-    ren.setClearColor(0x000000, 1);
+    ren.setClearColor(clearPrevio, alphaPrevio);
     rt.dispose();
     luzA.dispose?.(); luzD.dispose?.();
   }

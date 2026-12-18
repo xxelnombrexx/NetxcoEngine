@@ -277,19 +277,27 @@ export class Optimizer {
     const vl = this.app.currentScene()?.bake?.vlight;
     if (!vl) return;
     let n = 0;
+    this.luzTocadas = [];
     for (const it of this.items) {
       const datos = vl[it.d.id];
       if (!datos) continue;
+      const bytes = b64aBytes(datos);
+      if (!bytes) continue;
+      let off = 0;
       for (const m of it.mallas) {
         const cuenta = m.geometry.getAttribute('position')?.count || 0;
-        const bytes = b64aBytes(datos);
-        if (!bytes || bytes.length < cuenta * 3) continue;
+        if (!cuenta || bytes.length < (off + cuenta) * 3) { off += cuenta; continue; }
         const arr = new Float32Array(cuenta * 3);
-        for (let i = 0; i < cuenta * 3; i++) arr[i] = (bytes[i] / 255) ** 2.2;
+        for (let i = 0; i < cuenta * 3; i++) arr[i] = (bytes[off * 3 + i] / 255) ** 2.2;
+        off += cuenta;
         m.geometry.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-        for (const mat of (Array.isArray(m.material) ? m.material : [m.material])) {
-          if (mat && !mat.vertexColors) { mat.vertexColors = true; mat.needsUpdate = true; }
-        }
+        // Los materiales se comparten por id entre muchos objetos. Encender
+        // vertexColors en el material compartido dejaría SIN color por vértice a
+        // todas las otras mallas que lo usan, y una malla sin ese atributo se
+        // dibuja en blanco. Por eso aquí cada malla recibe su propia copia.
+        const copia = (mat) => { const c = mat.clone(); c.vertexColors = true; c.userData = { ...mat.userData, copiaLuz: true }; return c; };
+        this.luzTocadas.push([m, m.material, m.geometry]);
+        m.material = Array.isArray(m.material) ? m.material.map(copia) : copia(m.material);
         n++;
       }
     }
@@ -468,6 +476,14 @@ export class Optimizer {
       }
       if (it.cartel) { it.cartel.geometry.dispose(); it.cartel.material.dispose(); it.cartel.parent?.remove(it.cartel); }
     }
+    // devolver los materiales originales y quitar el color por vértice: si esto
+    // se queda puesto, al volver al editor la escena se ve en blanco
+    for (const [m, mat, geo] of (this.luzTocadas || [])) {
+      for (const c of (Array.isArray(m.material) ? m.material : [m.material])) if (c?.userData?.copiaLuz) c.dispose();
+      m.material = mat;
+      geo.deleteAttribute('color');
+    }
+    this.luzTocadas = [];
     for (const g of this.luces) g.traverse((o) => { if (o.isLight && o.userData.i0 !== undefined) { o.intensity = o.userData.i0; o.castShadow = !!o.userData.s0; } });
     this.app.engine.setResFactor(1);
     this.app.engine.setFrameCap(0);

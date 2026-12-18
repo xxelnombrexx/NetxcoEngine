@@ -103,7 +103,7 @@ export class World {
       if (this._double > 0) { this._double -= dt; if (this._double <= 0) this.flash = 0.8; }
     }
     this.flash = Math.max(0, this.flash - dt * 6);
-    this.skybox.update(camPos, running ? dt * this.timeScale : dt * 0.3, this.engine.camera?.far || 0);
+    this.skybox.update(camPos, running ? dt * this.timeScale : dt * 0.3, this.engine.activeCam()?.far || 0);
     this.apply();
     this.updateParticles(dt, running, camPos);
   }

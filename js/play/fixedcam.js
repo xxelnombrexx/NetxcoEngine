@@ -102,7 +102,7 @@ export class FixedCams {
   }
   stateKey() {
     const w = this.app.world, r = this.app.engine.renderer, s = r.getDrawingBufferSize(new THREE.Vector2());
-    return `${s.x}x${s.y}|${w.weather}|${Math.round(w.hour * 2)}|${this.app.engine.camera.aspect.toFixed(3)}`;
+    return `${s.x}x${s.y}|${w.weather}|${Math.round(w.hour * 2)}|${this.app.engine.gameCam.aspect.toFixed(3)}`;
   }
   bake(c) {
     const eng = this.app.engine, r = eng.renderer, sc = eng.scene, cam = this.pose(c), world = this.app.world;

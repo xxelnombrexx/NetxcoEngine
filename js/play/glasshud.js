@@ -135,7 +135,7 @@ export class GlassHUD {
 
   // recuadro AR que encierra lo que estás mirando
   updateAR() {
-    const P = this.play, t = P.target, cam = P.app.engine.camera;
+    const P = this.play, t = P.target, cam = P.app.engine.gameCam;
     // solo marca cosas relevantes (no paredes ni suelos)
     const relevant = t && (t.enemy || t.usable || t.brain || t.d.type === 'objeto' || t.d.type === 'pickup' || t.g.userData.body || t.d.events?.length);
     if (!relevant || t.dist > 28 || !P.showRay) { this.ar.classList.remove('on'); return; }

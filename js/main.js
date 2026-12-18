@@ -43,12 +43,13 @@ import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.8';
+export const VERSION = '3.9';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
   constructor() {
     this.engine = new Engine(document.getElementById('viewport'));
+    this.engine.app = this;   // para avisar si se pierde el contexto gráfico
     this.world = new World(this.engine);
     this.env = new EnvLight(this);   // reflejos del cielo o de estudio, mapeo de tonos, sombras
     this.shading = new ViewShading(this);   // modos de vista Sólido / Material / Render
@@ -468,6 +469,25 @@ class App {
   }
 
   // ---------------- editor ↔ juego ----------------
+  /** Escena o Juego, como las pestañas de Unity: el juego sigue corriendo
+   *  mientras miras la escena, porque cada vista tiene su propia cámara. */
+  setView(v) {
+    if (!this.playing || this.view === v) return;
+    this.view = v;
+    const juego = v === 'juego';
+    this.engine.gameView = juego;
+    const tabs = document.getElementById('viewtabs');
+    for (const b of tabs.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === v);
+    tabs.classList.toggle('enescena', !juego);
+    document.getElementById('play-ui').classList.toggle('hidden', !juego);
+    document.getElementById('editor-ui').classList.toggle('hidden', juego);
+    document.body.classList.toggle('editing', !juego);
+    this.editor.setEnabled(!juego);
+    if (this.play?.input) this.play.input.enabled = juego;
+    if (!juego) { this.editor.orbit.update(); this.ui?.toast?.('Vista Escena: el juego sigue corriendo'); }
+    this.engine.resize();
+  }
+
   async startPlay(fromStart = false) {
     if (this.playing || !this.proj) return;
     this.shading?.restoreAll();
@@ -479,6 +499,10 @@ class App {
     this._editorCam = { pos: this.engine.camera.position.clone(), target: this.editor.orbit.target.clone() };
     this.select(null); this.ui.close();
     this.playing = true;
+    this.view = 'juego';
+    this.engine.gameView = true;
+    const tabs0 = document.getElementById('viewtabs');
+    if (tabs0) { tabs0.classList.remove('hidden', 'enescena'); for (const b of tabs0.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === 'juego'); }
     this.editor.setEnabled(false);
     document.getElementById('editor-ui').classList.add('hidden');
     document.getElementById('play-ui').classList.remove('hidden');
@@ -501,6 +525,10 @@ class App {
     if (this.player) return this.quitGame();
     this.play.stop();
     this.playing = false;
+    this.view = 'escena';
+    this.engine.gameView = false;
+    if (this.play?.input) this.play.input.enabled = true;   // listo para la próxima vez
+    document.getElementById('viewtabs')?.classList.add('hidden');
     this._consolePause = false;
     this.playSceneId = this.sceneId;
     document.getElementById('scene-fade')?.classList.remove('on'); this._going = false;
