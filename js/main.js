@@ -1,6 +1,7 @@
 // NEXTCO ENGINE — "siguiente río": motor 3D hecho en el celular, para el celular. Punto de entrada.
 import { migrateStorage } from './core/migrate.js';   // primero: pasa los datos antiguos a los nombres de Nextco
-import { bindLibrary } from './core/materials.js';
+import { bindLibrary, setSombreado } from './core/materials.js';
+import { sombreadoEnUso } from './core/gpu.js';
 import { EnvLight, RENDER_DEFAULTS } from './core/envlight.js';
 import { ViewShading } from './editor/shading.js';
 import { Workspaces } from './editor/workspaces.js';
@@ -44,7 +45,7 @@ import { registerFonts } from './ui/canvas.js';
 import { CajaNegra, cajaNegra } from './core/cajanegra.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.10';
+export const VERSION = '3.10.1';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -61,7 +62,10 @@ class App {
     this.env = new EnvLight(this);   // reflejos del cielo o de estudio, mapeo de tonos, sombras
     this.shading = new ViewShading(this);   // modos de vista Sólido / Material / Render
     this.particles = new ParticleManager(this.engine);
-    this.history = new History(this);
+    this.history = new History(this, this.engine.pol?.deshacer || 60);
+    // el sombreado se decide antes de crear el primer material del proyecto
+    setSombreado(sombreadoEnUso(this.engine.pol));
+    cajaNegra.anota('sombreado', sombreadoEnUso(this.engine.pol));
     this.tree = new SceneTree(this);
     this.version = VERSION;
     this.objects = new Map();

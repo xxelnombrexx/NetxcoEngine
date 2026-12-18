@@ -198,7 +198,7 @@ class PaintDoc {
     if (x1 <= x0 || y1 <= y0) return;
     const w = x1 - x0, hh = y1 - y0, before = canvas(w, hh), after = canvas(w, hh);
     before.getContext('2d').drawImage(this.snap, x0, y0, w, hh, 0, 0, w, hh); after.getContext('2d').drawImage(L.cv, x0, y0, w, hh, 0, 0, w, hh);
-    this.undo.push({ L, x: x0, y: y0, before, after }); if (this.undo.length > 30) this.undo.shift(); this.redo.length = 0;
+    this.undo.push({ L, x: x0, y: y0, before, after }); if (this.undo.length > (window.app?.engine?.pol?.pinturaDeshacer || 30)) this.undo.shift(); this.redo.length = 0;
   }
   undoStep(redo = false) {
     const st = (redo ? this.redo : this.undo).pop(); if (!st) return false;

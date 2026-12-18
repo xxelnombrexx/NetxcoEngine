@@ -23,10 +23,11 @@ export const NIVELES = {
   // sombraMax: tamaño máximo del mapa de sombra · sombrasPunto: luces puntuales con sombra
   // prMax: resolución máxima respecto de la pantalla · aDemanda: el editor dibuja solo si algo cambió
   // bakeGPU: hornear leyendo píxeles de la GPU · vistaPrevia: esfera del material en el inspector
-  alto:   { etiqueta: 'Alto',   pmrem: true,  sombraMax: 2048, sombrasPunto: true,  prMax: 2,    aDemanda: false, bakeGPU: true,  vistaPrevia: 'entorno' },
-  medio:  { etiqueta: 'Medio',  pmrem: true,  sombraMax: 1024, sombrasPunto: false, prMax: 1.5,  aDemanda: true,  bakeGPU: false, vistaPrevia: 'entorno' },
-  bajo:   { etiqueta: 'Bajo',   pmrem: false, sombraMax: 512,  sombrasPunto: false, prMax: 1,    aDemanda: true,  bakeGPU: false, vistaPrevia: 'luces' },
-  seguro: { etiqueta: 'Seguro', pmrem: false, sombraMax: 0,    sombrasPunto: false, prMax: 0.75, aDemanda: true,  bakeGPU: false, vistaPrevia: 'ninguna' },
+  // sombreado: 'pbr' (físico) o 'simple' (Phong) · deshacer: copias de la escena · pinturaDeshacer: pasos del pincel
+  alto:   { etiqueta: 'Alto',   pmrem: true,  sombraMax: 2048, sombrasPunto: true,  prMax: 2,    aDemanda: false, bakeGPU: true,  vistaPrevia: 'entorno', sombreado: 'pbr',    deshacer: 60, pinturaDeshacer: 30 },
+  medio:  { etiqueta: 'Medio',  pmrem: true,  sombraMax: 1024, sombrasPunto: false, prMax: 1.5,  aDemanda: true,  bakeGPU: false, vistaPrevia: 'entorno', sombreado: 'pbr',    deshacer: 30, pinturaDeshacer: 16 },
+  bajo:   { etiqueta: 'Bajo',   pmrem: false, sombraMax: 512,  sombrasPunto: false, prMax: 1,    aDemanda: true,  bakeGPU: false, vistaPrevia: 'luces',   sombreado: 'simple', deshacer: 20, pinturaDeshacer: 10 },
+  seguro: { etiqueta: 'Seguro', pmrem: false, sombraMax: 0,    sombrasPunto: false, prMax: 0.75, aDemanda: true,  bakeGPU: false, vistaPrevia: 'ninguna', sombreado: 'simple', deshacer: 10, pinturaDeshacer: 6 },
 };
 
 /** Mira el aparato. No crea nada en la GPU: solo pregunta. */
@@ -77,6 +78,12 @@ export function forzarNivel(nivel) {
   else localStorage.removeItem(CLAVE_FORZADO);
 }
 export function nivelForzado() { return localStorage.getItem(CLAVE_FORZADO) || ''; }
+
+// el sombreado también se puede fijar a mano, aparte del nivel
+const CLAVE_SOMBREADO = 'nextco_sombreado';
+export function sombreadoForzado() { return localStorage.getItem(CLAVE_SOMBREADO) || ''; }
+export function forzarSombreado(v) { if (v === 'pbr' || v === 'simple') localStorage.setItem(CLAVE_SOMBREADO, v); else localStorage.removeItem(CLAVE_SOMBREADO); }
+export function sombreadoEnUso(pol) { return sombreadoForzado() || pol?.sombreado || 'pbr'; }
 
 export function resumenGPU(info) {
   if (!info) return 'sin datos';

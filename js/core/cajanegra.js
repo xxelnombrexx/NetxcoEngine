@@ -15,6 +15,29 @@ class CajaNegra {
     this.sucio = false;
     this.info = null;
     this.nivel = '';
+    this.memoria = [];   // una muestra cada 10 s; las últimas 18 (3 minutos)
+  }
+
+  /** cuánta memoria ocupa el motor ahora: lo que el informe necesita para saber qué llenó el celular */
+  medir() {
+    try {
+      const a = window.app, r = a?.engine?.renderer, i = r?.info;
+      const pm = performance.memory;
+      const hist = a?.history?.stack || [];
+      let histKB = 0; for (const x of hist) histKB += (x?.length || 0) * 2 / 1024;
+      const pin = a?.worldEd?.tp?.doc?.undo || a?.texPaint?.doc?.undo || [];
+      let pinKB = 0; for (const u of pin) pinKB += ((u.before?.data?.length || 0) + (u.after?.data?.length || 0)) / 1024;
+      const m = {
+        s: Math.round((Date.now() - this.t0) / 1000),
+        heap: pm ? Math.round(pm.usedJSHeapSize / 1048576) : null,
+        tope: pm ? Math.round(pm.jsHeapSizeLimit / 1048576) : null,
+        geo: i?.memory.geometries ?? null, tex: i?.memory.textures ?? null, prog: i?.programs?.length ?? null,
+        hist: hist.length, histMB: Math.round(histKB / 102.4) / 10, pinturaMB: Math.round(pinKB / 102.4) / 10,
+        obj: a?.objects?.size ?? null,
+      };
+      this.memoria.push(m); if (this.memoria.length > 18) this.memoria.shift();
+      this.sucio = true;
+    } catch { /* medir nunca debe romper nada */ }
   }
 
   /** anota una operación; si repite la anterior, suma en vez de duplicar */
@@ -33,12 +56,14 @@ class CajaNegra {
     // el próximo arranque lo nota porque el último latido dice "visible"
     const latir = () => {
       try {
-        localStorage.setItem(K_LATIDO, JSON.stringify({ t: Date.now(), vis: document.visibilityState === 'visible' }));
-        if (this.sucio) { localStorage.setItem('nextco_ops', JSON.stringify(this.ops)); this.sucio = false; }
+        localStorage.setItem(K_LATIDO, JSON.stringify({ t: Date.now(), vis: document.visibilityState === 'visible', gpu: info?.gpu || '', familia: info?.familia || '', nivel }));
+        if (this.sucio) { localStorage.setItem('nextco_ops', JSON.stringify({ ops: this.ops, memoria: this.memoria })); this.sucio = false; }
       } catch { /* sin espacio: no es grave */ }
     };
     latir();
     this._lat = setInterval(latir, 2000);
+    this.medir();
+    this._med = setInterval(() => this.medir(), 10000);
     document.addEventListener('visibilitychange', latir);
     addEventListener('pagehide', () => { try { localStorage.setItem(K_LATIDO, JSON.stringify({ t: Date.now(), vis: false, fin: true })); } catch { /* */ } });
   }
@@ -47,7 +72,8 @@ class CajaNegra {
   caida(motivo) {
     this.anota('CAÍDA', motivo);
     try {
-      localStorage.setItem(K_CAIDA, JSON.stringify({ fecha: Date.now(), motivo, nivel: this.nivel, gpu: this.info?.gpu || '', familia: this.info?.familia || '', ua: navigator.userAgent, ops: this.ops }));
+      this.medir();
+      localStorage.setItem(K_CAIDA, JSON.stringify({ fecha: Date.now(), motivo, nivel: this.nivel, gpu: this.info?.gpu || '', familia: this.info?.familia || '', ua: navigator.userAgent, ops: this.ops, memoria: this.memoria }));
     } catch { /* */ }
   }
 
@@ -60,8 +86,9 @@ class CajaNegra {
     try {
       const l = JSON.parse(localStorage.getItem(K_LATIDO) || 'null');
       if (l && l.vis && !l.fin && Date.now() - l.t < 10 * 60 * 1000) {
-        const ops = JSON.parse(localStorage.getItem('nextco_ops') || '[]');
-        return { fecha: l.t, motivo: 'la página se cerró de golpe mientras se usaba', ops, silenciosa: true };
+        const g = JSON.parse(localStorage.getItem('nextco_ops') || '[]');
+        const ops = Array.isArray(g) ? g : (g.ops || []), memoria = Array.isArray(g) ? [] : (g.memoria || []);
+        return { fecha: l.t, motivo: 'la página se cerró de golpe mientras se usaba', ops, memoria, gpu: l.gpu, familia: l.familia, nivel: l.nivel, ua: navigator.userAgent, silenciosa: true };
       }
     } catch { /* */ }
     return null;
@@ -74,6 +101,10 @@ class CajaNegra {
     const l = [`Nextco — informe de caída (${new Date(c.fecha).toLocaleString('es-CL')})`, `Motivo: ${c.motivo}`];
     if (c.gpu) l.push(`GPU: ${c.gpu} (${c.familia}) · nivel ${c.nivel}`);
     if (c.ua) l.push(c.ua);
+    if (c.memoria?.length) {
+      l.push('', 'Memoria (cada 10 s): JS usado/tope MB · geometrías · texturas · sombreadores · deshacer · pintura');
+      for (const m of c.memoria.slice(-12)) l.push(`  ${String(m.s).padStart(5)} s  ${m.heap ?? '?'}/${m.tope ?? '?'} MB · geo ${m.geo} · tex ${m.tex} · prog ${m.prog} · deshacer ${m.hist} (${m.histMB} MB) · pintura ${m.pinturaMB} MB`);
+    }
     l.push('', 'Últimas operaciones (segundos desde el arranque):');
     for (const o of (c.ops || []).slice(-25)) l.push(`  ${String(o.s).padStart(6)} s  ${o.op}${o.det ? ' · ' + o.det : ''}${o.n > 1 ? `  ×${o.n}` : ''}`);
     return l.join('\n');

@@ -149,11 +149,16 @@ export class World {
     } else if (!b.skyImage) { if (!(sc.background?.isColor)) sc.background = new THREE.Color(); sc.background.copy(this._sky); }
     // niebla
     const dens = this.editorView || this.orthoView || this.solidView ? 0 : Math.max(b.fogDensity, m.fog * (this.fogScale ?? 1));
+    // La niebla NUNCA se quita de la escena: se deja con densidad cero. Quitarla
+    // cambia el sombreador de todos los materiales, así que el editor (sin niebla)
+    // y el juego (con niebla) tenían cada uno su juego completo de sombreadores,
+    // y cada cambio de vista o cada Jugar compilaba decenas de golpe. En una GPU
+    // de celular eso pesa; una niebla de densidad cero cuesta un par de sumas.
+    if (!sc.fog) sc.fog = new THREE.FogExp2(0, 0);
+    sc.fog.density = dens;
     if (dens > 0) {
-      if (!sc.fog) sc.fog = new THREE.FogExp2(0, dens);
-      sc.fog.density = dens;
       if (this.dayNight || m.gray > 0.05 || sky.usesSphere) sc.fog.color.copy(this._sky); else sc.fog.color.set(b.fog);
-    } else sc.fog = null;
+    }
     // luces
     let amb = b.ambient * (this.dayNight ? 0.25 + 0.75 * df : 1) * (0.55 + 0.45 * m.light) + this.flash * 1.2;
     if (this.editorView) amb = Math.max(amb, 0.9);

@@ -49,6 +49,7 @@ export class Workspaces {
 
   // ---------------- cambiar de espacio ----------------
   async go(k) {
+    window.nxLog?.('espacio', k);
     const app = this.app;
     if (!app.proj && k !== 'escena') return this.ui.toast('Abre o crea un proyecto primero');
     if (k === 'jugar') { const back = this.cur; this.leave(this.cur); this.cur = 'escena'; this.renderBar(); this._afterPlay = back; return app.startPlay(); }

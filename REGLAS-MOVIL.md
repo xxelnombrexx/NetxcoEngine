@@ -43,7 +43,12 @@ Estas reglas salen de caídas reales (v3.8 a v3.10) y valen para toda función n
    celdas, triángulos) y respira entre tandas para que el sistema no la mate.
 9. **Encendida por el usuario, apagada por defecto.** Una técnica nueva entra
    desactivada en los proyectos viejos; así un proyecto que andaba sigue andando.
-10. **Que deje rastro.** Las operaciones caras se anotan en la caja negra
+10. **No cambiar la "forma" de la escena para apagar algo.** Quitar la niebla,
+    apagar `castShadow` o cambiar cuántas luces hay obliga a compilar de nuevo el
+    sombreador de TODOS los materiales, y three.js guarda cada variante. Para
+    apagar algo sin recompilar: niebla con densidad 0, sombra con `intensity = 0`,
+    luz con intensidad 0. (Así se llegó a 81 sombreadores en un celular, v3.10.1.)
+11. **Que deje rastro.** Las operaciones caras se anotan en la caja negra
     (`window.nxLog('qué', 'detalle')`): si el celular se cae, el siguiente arranque
     muestra qué fue lo último que se hizo.
 

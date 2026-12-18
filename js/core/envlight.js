@@ -117,7 +117,13 @@ export class EnvLight {
     // en el editor las sombras solo se calculan en la vista Render: en Material y Sólido la luz pareja las tapa
     // y dibujar el mapa de sombra costaba cuadros por segundo en el celular
     const live = play || (this.app.shading?.active ?? 'render') === 'render';
-    if (sun.castShadow !== live) sun.castShadow = live;
+    // Antes se apagaba con castShadow, y eso cambia el sombreador de TODOS los
+    // materiales: cada vez que se cambiaba de vista se compilaba un juego nuevo
+    // completo (así se llegaba a 80 en un celular). Ahora la sombra queda puesta
+    // con intensidad cero y el mapa deja de redibujarse: mismo sombreador.
+    if (!sun.castShadow) sun.castShadow = true;
+    sun.shadow.intensity = live ? 1 : 0;
+    r.shadowMap.autoUpdate = live;
     if (!live) return;
     const c = play ? cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(this.cfg.shadowDist * 0.4)) : this.app.editor?.orbit?.target?.clone() || new THREE.Vector3();
     const D = this.cfg.shadowDist, sc = sun.shadow.camera, size = sun.shadow.mapSize.x;

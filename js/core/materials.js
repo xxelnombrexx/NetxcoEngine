@@ -101,6 +101,16 @@ async function mapTex(key, m, isColor) {
 }
 export function forgetTexture(key) { for (const k of [...texCache.keys()]) if (k.startsWith(key + '|')) texCache.delete(k); }
 
+// ---------------- calidad del sombreado (v3.10.1) ----------------
+// 'pbr' = MeshPhysicalMaterial, el sombreador más grande de three.js.
+// 'simple' = MeshPhongMaterial: brillo especular clásico, sin el modelo físico.
+// En una GPU de celular de gama baja el físico tarda mucho más en compilarse y
+// cada variante ocupa memoria del controlador; el simple se ve casi igual en el
+// estilo retro del motor y se dibuja más rápido.
+let sombreado = 'pbr';
+export function setSombreado(modo) { sombreado = modo === 'simple' ? 'simple' : 'pbr'; }
+export function getSombreado() { return sombreado; }
+
 // ---------------- material de three ----------------
 const live = new Map();   // id → { canal: CanvasTexture } (pintura en curso: el editor pone su lienzo)
 export function setLiveMap(id, channel, tex) {
@@ -114,7 +124,7 @@ export function threeMaterial(id, opts = {}) {
   let c = cache.get(id);
   if (!c || c.unlit !== !!m.unlit) {
     if (c) c.mat.dispose();
-    const base = m.unlit ? new THREE.MeshBasicMaterial() : new THREE.MeshPhysicalMaterial();
+    const base = m.unlit ? new THREE.MeshBasicMaterial() : sombreado === 'simple' ? new THREE.MeshPhongMaterial() : new THREE.MeshPhysicalMaterial();
     const mat = opts.retro === false ? base : r32Material(base);
     mat.userData.sharedMat = id;
     c = { mat, unlit: !!m.unlit };
@@ -130,7 +140,17 @@ export function applyProps(mat, m) {
   mat.side = m.side === 'ambas' ? THREE.DoubleSide : THREE.FrontSide;
   mat.transparent = m.blend === 'mezcla'; mat.depthWrite = m.blend !== 'mezcla';
   mat.opacity = m.opacity; mat.alphaTest = m.blend === 'recorte' ? m.alphaCut : 0;
-  if (!m.unlit) {
+  if (!m.unlit && mat.isMeshPhongMaterial) {
+    // rugoso → brillo ancho y débil; liso → brillo chico e intenso; el metal tiñe el brillo con su color
+    const liso = 1 - Math.min(1, Math.max(0, m.rough));
+    mat.shininess = 4 + liso * liso * 120;
+    const spec = Math.min(1, (m.spec ?? 0.5) * 0.35 * liso + m.metal * 0.6 * liso);
+    mat.specular.set(m.color).lerp(new THREE.Color(1, 1, 1), 1 - Math.min(1, m.metal)).multiplyScalar(spec);
+    if (m.metal > 0.5) mat.color.set(m.color).multiplyScalar(1 - (m.metal - 0.5) * 0.8);   // el metal casi no tiene difuso
+    mat.flatShading = !!m.flat;
+    mat.emissive.set(m.emissive); mat.emissiveIntensity = m.emissiveStrength;
+    mat.normalScale.set(m.normalScale, m.normalScale); mat.aoMapIntensity = m.aoStrength;
+  } else if (!m.unlit) {
     mat.metalness = m.metal; mat.roughness = m.rough; mat.flatShading = !!m.flat;
     mat.emissive.set(m.emissive); mat.emissiveIntensity = m.emissiveStrength;
     mat.normalScale.set(m.normalScale, m.normalScale); mat.aoMapIntensity = m.aoStrength;
@@ -151,6 +171,7 @@ async function applyMaps(mat, m) {
   const got = {};
   for (const [slot, [key, isColor, ch]] of Object.entries(want)) {
     if (m.unlit && slot !== 'map') continue;
+    if (!(slot in mat)) continue;   // el Phong no tiene roughnessMap ni metalnessMap
     got[slot] = ch && L[ch] ? L[ch] : await mapTex(key, m, isColor);
   }
   if (mat.userData.mapTok !== tok) return;   // llegó otro cambio mientras cargaban las imágenes

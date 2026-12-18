@@ -9,7 +9,7 @@ import { SKY_MODES } from '../core/skybox.js';
 import { QUALITY } from '../core/engine.js';
 import { PERF_PRESETS, normalizePerf } from '../core/optimize.js';
 import { bakeOcclusion, bakeImpostors, bakeVertexLight, resumenBake } from '../core/bake.js';
-import { NIVELES, forzarNivel, nivelForzado, resumenGPU } from '../core/gpu.js';
+import { NIVELES, forzarNivel, nivelForzado, resumenGPU, sombreadoForzado, forzarSombreado, sombreadoEnUso } from '../core/gpu.js';
 import { cajaNegra, CajaNegra } from '../core/cajanegra.js';
 import { applyClip, setKey, snapshot } from '../core/animation.js';
 import { audio, SOUND_LABELS, AUDIO_DEFAULTS } from '../core/audio.js';
@@ -595,6 +595,8 @@ export class UI {
       h('div', { class: 'gf' }, `Nivel en uso: ${NIVELES[e.nivel]?.etiqueta || e.nivel}${window.__nxSeguro ? ' (modo seguro)' : ''} — ${(info.motivos || []).join('; ')}.`),
       cell('Nivel', select(opciones, forzado, (v) => { forzarNivel(v); toast('Se aplica al recargar', 2500); this.refresh(); })),
       h('div', { class: 'gf' }, 'Con este nivel: ' + limites.join(' · ') + '. El proyecto pide; el dispositivo pone el techo.'),
+      cell('Sombreado', select([{ value: '', label: `Automático (${sombreadoEnUso({ ...pol, sombreado: pol.sombreado }) === 'simple' && !sombreadoForzado() ? 'simple' : (pol.sombreado === 'simple' ? 'simple' : 'físico')})` }, { value: 'pbr', label: 'Físico (más fiel, más pesado)' }, { value: 'simple', label: 'Simple (liviano, para celulares)' }], sombreadoForzado(), (v) => { forzarSombreado(v); toast('Se aplica al recargar', 2500); this.refresh(); })),
+      h('div', { class: 'gf' }, `En uso: ${sombreadoEnUso(pol) === 'simple' ? 'simple — brillo clásico, sin el modelo físico: compila y dibuja mucho más rápido en una GPU de celular' : 'físico — rugosidad y metal reales, el sombreador más pesado de la biblioteca'}.`),
       cell('Dibujar siempre', chk(e.siempre, (v) => { e.siempre = v; localStorage.setItem('nextco_dibujar_siempre', v ? '1' : '0'); })),
       h('div', { class: 'gf' }, 'Apagado, el editor quieto dibuja 4 veces por segundo en vez de 90: el celular no se calienta. Al jugar siempre dibuja a todo ritmo.'),
       bar(
