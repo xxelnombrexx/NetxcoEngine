@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.9.1",
+ "version": "3.10",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -112,6 +112,9 @@
   "tools/demo2/construir.html",
   "tools/demo2/props.html",
   "js/core/optimize.js",
-  "js/core/bake.js"
+  "js/core/bake.js",
+  "js/core/gpu.js",
+  "js/core/cajanegra.js",
+  "js/core/oclusion.worker.js"
  ]
 }

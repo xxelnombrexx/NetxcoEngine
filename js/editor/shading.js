@@ -29,6 +29,7 @@ export class ViewShading {
   save() { try { localStorage.setItem('nextco_shading', JSON.stringify({ mode: this.mode, color: this.solidColor })); } catch { /* */ } }
   get active() { return this.app.playing ? 'render' : this.mode; }
   set(mode) {
+    window.nxLog?.('vista', mode);
     if (mode === this.mode) return;
     this.mode = mode; this.save(); this.apply();
     this.app.ui?.toast({ solido: 'Vista Sólido: formas en gris, rápida para modelar', material: 'Vista Material: materiales con reflejos de estudio y luz pareja', render: 'Vista Render: luces, niebla y sombras como en el juego' }[mode]);

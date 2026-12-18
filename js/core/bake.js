@@ -30,7 +30,134 @@ function repartir(app) {
 // las seis direcciones con un render diminuto en el que cada objeto se pinta de
 // un color único; los colores que aparecen son los objetos que se ven desde ahí.
 // Al jugar basta con mirar en qué celda está el jugador y dibujar solo esa lista.
+// ¿La textura tiene píxeles transparentes de verdad? (se mira una vez por imagen)
+const _huecos = new WeakMap();
+function conHuecos(tex) {
+  const img = tex?.image;
+  if (!img || !(img.width > 0)) return false;
+  if (_huecos.has(img)) return _huecos.get(img);
+  let r = true;   // si no se puede mirar, se asume que tiene: más vale no tapar
+  try {
+    const w = Math.min(64, img.width), h = Math.min(64, img.height);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, w, h);
+    const a = x.getImageData(0, 0, w, h).data;
+    let n = 0; for (let i = 3; i < a.length; i += 4) if (a[i] < 128) n++;
+    r = n > (w * h) * 0.02;
+  } catch { r = true; }
+  _huecos.set(img, r);
+  return r;
+}
+
+// Elige el método según el dispositivo: en celulares, nunca leer de la GPU.
 export async function bakeOcclusion(app, opt = {}) {
+  const metodo = opt.metodo || (app.engine.pol?.bakeGPU === false ? 'cpu' : 'gpu');
+  return metodo === 'cpu' ? bakeOcclusionCPU(app, opt) : bakeOcclusionGPU(app, opt);
+}
+
+// ------------------------------------------------------------ oclusión en la CPU
+// Misma cuadrícula y mismo formato que la versión de GPU, así que al jugar no
+// cambia nada. El trabajo pesado corre en js/core/oclusion.worker.js.
+export async function bakeOcclusionCPU(app, opt = {}) {
+  window.nxLog?.('hornear', 'oclusión en la CPU');
+  const cell = Math.max(2, +opt.cell || 8);
+  const tope = Math.max(64, Math.min(20000, +opt.tope || 3000));
+  const avisar = opt.onProgress || nada;
+  const { estaticos } = repartir(app);
+  if (estaticos.length < 4) throw new Error('Hacen falta al menos 4 objetos estáticos para que la oclusión sirva de algo');
+
+  const cajas = estaticos.map(it => new THREE.Box3().setFromObject(it.g));
+  const huellas = cajas.map(b => { const t = b.getSize(new THREE.Vector3()); return Math.max(t.x, t.z); }).sort((a, b) => a - b);
+  const mediana = huellas[Math.floor(huellas.length / 2)] || 1;
+  const limite = Math.max(14, mediana * 6);
+  const caja = new THREE.Box3();
+  for (const b of cajas) { const t = b.getSize(new THREE.Vector3()); if (Math.max(t.x, t.z) <= limite) caja.union(b); }
+  if (caja.isEmpty()) for (const b of cajas) caja.union(b);
+  caja.expandByScalar(cell * 0.75);
+  let celda = cell, dims, total;
+  for (let i = 0; i < 12; i++) {
+    const tam = caja.getSize(new THREE.Vector3());
+    dims = [Math.max(1, Math.ceil(tam.x / celda)), Math.max(1, Math.ceil(tam.y / celda)), Math.max(1, Math.ceil(tam.z / celda))];
+    total = dims[0] * dims[1] * dims[2];
+    if (total <= tope) break;
+    celda = Math.ceil(celda * 1.4);
+  }
+  if (total > tope) throw new Error(`Ni con celdas de ${celda} m cabe la cuadrícula (${total} celdas).`);
+
+  // Solo TAPA lo que es opaco y grande: un muro, una casa, el cerro. Una caña de
+  // bambú, una reja o un vidrio no pueden esconder lo que hay detrás.
+  // El motor pone alphaTest a todo material con textura, tenga huecos o no: por
+  // eso se mira la imagen misma, una sola vez, para saber si de verdad los tiene.
+  // Se decide POR MATERIAL, no por objeto: en una casa las paredes tapan y el
+  // papel de las ventanas no. Un objeto muy delgado (caña, poste) no tapa nada.
+  const grande = (b) => { const t = b.getSize(new THREE.Vector3()), d = [t.x, t.y, t.z].sort((a, c) => c - a); return d[1] >= 1.0; };
+  const opaco = (x) => !!x && !x.transparent && x.opacity >= 0.99 && !(x.alphaTest > 0 && conHuecos(x.map));
+  const tri = [];
+  let nTri = 0;
+  const v = new THREE.Vector3();
+  estaticos.forEach((it, i) => {
+    if (!grande(cajas[i])) return;
+    for (const m of it.mallas) {
+      const g = m.geometry, pos = g.getAttribute('position'); if (!pos) continue;
+      const idx = g.getIndex(), n = idx ? idx.count : pos.count;
+      const mats = [].concat(m.material);
+      const grupos = g.groups.length ? g.groups : [{ start: 0, count: n, materialIndex: 0 }];
+      m.updateMatrixWorld(true);
+      for (const gr of grupos) {
+        if (!opaco(mats[gr.materialIndex ?? 0] ?? mats[0])) continue;
+        const fin = Math.min(n, gr.start + gr.count);
+        for (let k = gr.start; k + 2 < fin && nTri < 400000; k += 3) {
+          for (let j = 0; j < 3; j++) { v.fromBufferAttribute(pos, idx ? idx.getX(k + j) : k + j).applyMatrix4(m.matrixWorld); tri.push(v.x, v.y, v.z); }
+          nTri++;
+        }
+      }
+    }
+  });
+  // Tamaño del cubito. Cada cubito tocado por un triángulo cuenta como lleno, así
+  // que un muro de 20 cm "engorda" hasta el tamaño del cubito: cubitos grandes
+  // esconderían cosas que asoman por el borde. Fino, mientras quepa en memoria.
+  const tam = new THREE.Vector3(dims[0] * celda, dims[1] * celda, dims[2] * celda);
+  let vox = Math.min(0.8, Math.max(0.25, celda / 14));
+  while ((tam.x / vox) * (tam.y / vox) * (tam.z / vox) > 16e6) vox *= 1.2;
+
+  const cajasF = new Float32Array(estaticos.length * 6);
+  cajas.forEach((b, i) => cajasF.set([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], i * 6));
+  // hasta 28 puntos de la superficie de cada objeto, repartidos entre sus vértices
+  const pts = [], inicio = new Int32Array(estaticos.length + 1);
+  estaticos.forEach((it, i) => {
+    inicio[i] = pts.length / 3;
+    const todos = [];
+    for (const m of it.mallas) { const pos = m.geometry.getAttribute('position'); if (!pos) continue; m.updateMatrixWorld(true); for (let k = 0; k < pos.count; k++) todos.push([m, k]); }
+    const paso = Math.max(1, Math.floor(todos.length / 28));
+    for (let k = 0; k < todos.length && (pts.length / 3 - inicio[i]) < 28; k += paso) { const [m, j] = todos[k]; v.fromBufferAttribute(m.geometry.getAttribute('position'), j).applyMatrix4(m.matrixWorld); pts.push(v.x, v.y, v.z); }
+    const c = cajas[i].getCenter(new THREE.Vector3()); pts.push(c.x, c.y, c.z);
+  });
+  inicio[estaticos.length] = pts.length / 3;
+  const puntos = new Float32Array(pts);
+  const tris = new Float32Array(tri.length >= 9 ? tri.length - (tri.length % 9) : 0);
+  tris.set(tri.slice(0, tris.length));
+
+  const res = await new Promise((ok, mal) => {
+    const w = new Worker(new URL('./oclusion.worker.js', import.meta.url));
+    w.onmessage = (e) => {
+      if (e.data.progreso) { avisar(e.data.progreso[0], e.data.progreso[1]); return; }
+      if (e.data.listo) { w.terminate(); ok(e.data); }
+    };
+    w.onerror = (e) => { w.terminate(); mal(new Error('El hilo de la oclusión falló: ' + (e.message || 'sin detalle'))); };
+    w.postMessage({ tris, cajas: cajasF, puntos, inicio, min: [caja.min.x, caja.min.y, caja.min.z], dims, celda, vox }, [tris.buffer, cajasF.buffer, puntos.buffer, inicio.buffer]);
+  });
+  window.nxLog?.('hornear', `oclusión lista en ${res.stats.ms} ms · ${res.stats.rayos} rayos`);
+  const ids = estaticos.map(it => it.d.id);
+  const llenas = Object.keys(res.celdas).length;
+  const prom = llenas ? Object.values(res.celdas).reduce((a, l) => a + l.length, 0) / llenas : 0;
+  return {
+    pvs: { cell: celda, min: [caja.min.x, caja.min.y, caja.min.z], dims, ids, celdas: res.celdas },
+    info: { metodo: 'cpu', celdas: total, celda, conDatos: llenas, objetos: ids.length, promedio: Math.round(prom), ahorro: ids.length ? Math.round(100 - (prom / ids.length) * 100) : 0, ms: res.stats.ms, rayos: res.stats.rayos, enterradas: res.stats.enterradas, tapan: nTri, vox: +vox.toFixed(2) },
+  };
+}
+
+export async function bakeOcclusionGPU(app, opt = {}) {
+  window.nxLog?.('hornear', 'oclusión en la GPU');
   const cell = Math.max(2, +opt.cell || 8);
   const res = Math.max(24, Math.min(96, +opt.res || 32));
   let muestras = Math.max(1, Math.min(9, +opt.muestras || 9));
@@ -184,6 +311,7 @@ export async function bakeOcclusion(app, opt = {}) {
 // Cada objeto se fotografía de frente, solo, sobre fondo transparente. De lejos
 // ese plano con la foto pasa por el objeto entero: un polígono en vez de miles.
 export async function bakeImpostors(app, opt = {}) {
+  window.nxLog?.('hornear', 'carteles');
   const res = Math.max(32, Math.min(256, +opt.res || 128));
   const minTris = Math.max(0, +opt.minTris || 60);
   const avisar = opt.onProgress || nada;
@@ -266,6 +394,7 @@ export async function bakeImpostors(app, opt = {}) {
 // La sombra se resuelve con una rejilla de ocupación recorrida paso a paso, que
 // es miles de veces más rápido que lanzar rayos contra cada triángulo.
 export async function bakeVertexLight(app, opt = {}) {
+  window.nxLog?.('hornear', 'luz en vértices');
   const vox = Math.max(0.2, +opt.voxel || 0.6);
   const avisar = opt.onProgress || nada;
   const { estaticos } = repartir(app);

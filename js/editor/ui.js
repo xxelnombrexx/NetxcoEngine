@@ -9,6 +9,8 @@ import { SKY_MODES } from '../core/skybox.js';
 import { QUALITY } from '../core/engine.js';
 import { PERF_PRESETS, normalizePerf } from '../core/optimize.js';
 import { bakeOcclusion, bakeImpostors, bakeVertexLight, resumenBake } from '../core/bake.js';
+import { NIVELES, forzarNivel, nivelForzado, resumenGPU } from '../core/gpu.js';
+import { cajaNegra, CajaNegra } from '../core/cajanegra.js';
 import { applyClip, setKey, snapshot } from '../core/animation.js';
 import { audio, SOUND_LABELS, AUDIO_DEFAULTS } from '../core/audio.js';
 import { h, cell, group, footer, btn, bar, select, num, chk, txt, color, range, fmtSize, fmtDate, stripExt } from './dom.js';
@@ -268,6 +270,7 @@ export class UI {
     this.open(act);
   }
   open(name) {
+    window.nxLog?.('panel', name);
     if (name === 'inspector' || name === 'hierarchy') { this.toggleDock(name === 'inspector' ? 'right' : 'left', true); if (name === 'inspector') this.renderInspector(true); return; }
     this.leave(); this.stack = [name]; this.show();
   }
@@ -526,6 +529,7 @@ export class UI {
         cell('Mostrar FPS', chk(s.showFps, (v) => set('showFps', v))),
         cell('Distancia de dibujo', ...range(s.drawDistance || 600, 200, 3000, 100, (v, fin) => { s.drawDistance = v; if (fin) { app.applySettings(); app.changed(); } }, (v) => Math.round(v) + ' m')),
         h('div', { class: 'gf' }, 'Gama baja: menos resolución, 40% de partículas y física a 30 Hz. En mapas grandes usa 1500–2000 m: la niebla y la camanchaca esconden el borde.')),
+      this.dispositivoGroup(),
       this.perfGroup(),
       group('🕹 Estilo retro 32 bits',
         cell('Activo', chk(s.r32.on, (v) => { s.r32.on = v; app.changed(); })),
@@ -571,6 +575,64 @@ export class UI {
         h('textarea', { rows: 4, placeholder: '// un comando por línea\nweather niebla\ntime 6', value: gm.autoexec || '', onchange: (e) => setG('autoexec', e.target.value) })));
   }
 
+
+  // Lo que este aparato se permite hacer. Es del DISPOSITIVO, no del proyecto:
+  // el mismo proyecto abierto en un computador y en el celular tiene niveles distintos.
+  dispositivoGroup() {
+    const app = this.app, e = app.engine, info = e.gpuInfo || {}, pol = e.pol || {};
+    const forzado = nivelForzado();
+    const opciones = [{ value: '', label: `Automático (${NIVELES[info.nivelDetectado]?.etiqueta || '?'})` },
+      ...Object.entries(NIVELES).map(([k, n]) => ({ value: k, label: n.etiqueta }))];
+    const limites = [
+      pol.pmrem ? 'entornos filtrados sí' : 'sin entornos filtrados (luz del cielo en armónicos esféricos)',
+      pol.sombraMax ? `sombras hasta ${pol.sombraMax} px` : 'sin sombras',
+      pol.sombrasPunto ? 'luces puntuales con sombra' : 'luces puntuales sin sombra',
+      `resolución hasta ${pol.prMax}×`,
+      pol.aDemanda ? 'el editor dibuja solo cuando algo cambia' : 'el editor dibuja siempre',
+    ];
+    return group('📱 Dispositivo',
+      h('div', { class: 'gf' }, resumenGPU(info)),
+      h('div', { class: 'gf' }, `Nivel en uso: ${NIVELES[e.nivel]?.etiqueta || e.nivel}${window.__nxSeguro ? ' (modo seguro)' : ''} — ${(info.motivos || []).join('; ')}.`),
+      cell('Nivel', select(opciones, forzado, (v) => { forzarNivel(v); toast('Se aplica al recargar', 2500); this.refresh(); })),
+      h('div', { class: 'gf' }, 'Con este nivel: ' + limites.join(' · ') + '. El proyecto pide; el dispositivo pone el techo.'),
+      cell('Dibujar siempre', chk(e.siempre, (v) => { e.siempre = v; localStorage.setItem('nextco_dibujar_siempre', v ? '1' : '0'); })),
+      h('div', { class: 'gf' }, 'Apagado, el editor quieto dibuja 4 veces por segundo en vez de 90: el celular no se calienta. Al jugar siempre dibuja a todo ritmo.'),
+      bar(
+        (forzado || window.__nxSeguro) ? btn('Recargar ahora', () => location.reload()) : null,
+        window.__nxSeguro ? btn('Salir del modo seguro', () => { sessionStorage.removeItem('nx_seguro_sesion'); sessionStorage.removeItem('nx_safe'); location.reload(); }) : null,
+        btn('Ver la caja negra', () => this.verCajaNegra(), 'mini')));
+  }
+
+  /** ventana simple con texto y botones, sin depender de la GPU */
+  dialogo(titulo, texto, botones) {
+    document.querySelector('.nx-dialogo')?.remove();
+    const pre = h('pre', {}, texto);
+    const caja = h('div', { class: 'nx-dialogo' }, h('div', { class: 'nx-dialogo-c' },
+      h('b', {}, titulo), pre,
+      h('div', { class: 'bar' }, ...botones.map(([t, fn]) => btn(t, () => { if (fn?.() !== false) caja.remove(); })))));
+    document.body.appendChild(caja);
+    return caja;
+  }
+
+  verCajaNegra() {
+    const c = { fecha: Date.now(), motivo: 'consulta manual (no hubo caída)', nivel: this.app.engine.nivel, gpu: this.app.engine.gpuInfo?.gpu, familia: this.app.engine.gpuInfo?.familia, ua: navigator.userAgent, ops: cajaNegra.ops };
+    const t = CajaNegra.informe(c);
+    this.dialogo('Caja negra: últimas operaciones de la GPU', t, [
+      ['Copiar', () => { navigator.clipboard?.writeText(t).then(() => toast('Copiado')).catch(() => toast('No se pudo copiar')); return false; }],
+      ['Cerrar']]);
+  }
+
+  /** al arrancar, si la sesión anterior se cayó */
+  informeCaida(c) {
+    const t = CajaNegra.informe(c);
+    this.dialogo('La sesión anterior perdió el contexto gráfico',
+      'Abrí en MODO SEGURO: sin sombras, sin entornos y a menor resolución, para no repetir lo que la tumbó.\n\n' + t +
+      '\n\nSi me mandas este informe puedo ver qué operación fue la última antes de la caída.', [
+      ['Copiar informe', () => { navigator.clipboard?.writeText(t).then(() => toast('Informe copiado')).catch(() => toast('No se pudo copiar')); return false; }],
+      ['Seguir en modo seguro'],
+      ['Volver al modo normal', () => { sessionStorage.removeItem('nx_seguro_sesion'); location.reload(); }]]);
+  }
+
   // ⚡ Optimización para Android: las técnicas clásicas de los motores 3D, cada
   // una con su interruptor y, las que necesitan precálculo, con su botón.
   perfGroup() {
@@ -608,7 +670,7 @@ export class UI {
       cell('Tamaño de celda', ...range(p.cell || 8, 3, 25, 1, live('cell'), (v) => Math.round(v) + ' m')),
       bar(btn(res.oclusion ? 'Volver a hornear la oclusión' : 'Hornear la oclusión…', bake('Oclusión', async (av) => {
         const { pvs, info } = await bakeOcclusion(app, { cell: p.cell || 8, onProgress: av });
-        return { datos: { pvs }, msg: `Oclusión lista: celdas de ${info.celda} m, ${info.conDatos} con datos, ${info.promedio} de ${info.objetos} objetos visibles por celda (${info.ahorro}% menos)` };
+        return { datos: { pvs }, msg: `Oclusión lista (${info.metodo === 'cpu' ? 'en la CPU' : 'en la GPU'}): celdas de ${info.celda} m, ${info.conDatos} con datos, ${info.promedio} de ${info.objetos} objetos visibles por celda (${info.ahorro}% menos)` };
       }))),
       h('div', { class: 'gf' }, res.oclusion ? `Horneado: ${res.oclusion}.` : 'Sin hornear. El motor mira desde el centro de cada celda en las seis direcciones y anota qué objetos se ven; al jugar dibuja solo esa lista. Es lo que más ahorra en interiores y en cerros.'),
 

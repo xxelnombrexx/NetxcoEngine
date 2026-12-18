@@ -62,7 +62,7 @@ export class StatusBar {
       out.push(`Objetos ${app.objects.size}`);
       const sel = app.objects.get(app.selected)?.userData.entity; if (sel) out.push(`▸ ${sel.name}`);
     }
-    if (prefs.statusStats) out.push(`${app.engine.fps || 0} FPS`, `Nextco ${app.version || ''}`);
+    if (prefs.statusStats) out.push(app.engine.reposo ? 'en reposo' : `${app.engine.fps || 0} FPS`, `Nextco ${app.version || ''}`);
     return out.filter(Boolean).join('  |  ');
   }
 

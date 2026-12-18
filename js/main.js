@@ -41,13 +41,20 @@ import { normalizeUI, UI_TEMPLATES } from './ui/model.js';
 import { UIEditor } from './editor/uieditor.js';
 import { ProjectHub } from './editor/hub.js';
 import { registerFonts } from './ui/canvas.js';
+import { CajaNegra, cajaNegra } from './core/cajanegra.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.9.1';
+export const VERSION = '3.10';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
   constructor() {
+    // ¿la sesión anterior se cayó? Entonces esta arranca en modo seguro, ANTES de
+    // pedir el contexto gráfico, para no repetir lo mismo que la tumbó.
+    this.caidaAnterior = CajaNegra.revisarAnterior();
+    if (this.caidaAnterior) { sessionStorage.setItem('nx_seguro_sesion', '1'); CajaNegra.olvidarCaida(); }
+    if (sessionStorage.getItem('nx_safe') === '1') sessionStorage.setItem('nx_seguro_sesion', '1');
+    window.__nxSeguro = sessionStorage.getItem('nx_seguro_sesion') === '1';
     this.engine = new Engine(document.getElementById('viewport'));
     this.engine.app = this;   // para avisar si se pierde el contexto gráfico
     this.world = new World(this.engine);
@@ -172,6 +179,8 @@ class App {
     document.getElementById('boot').remove();
     sessionStorage.removeItem('nx_rec');
     if (safe) toast('Modo seguro: elige un proyecto en el Hub');
+    if (this.caidaAnterior) this.ui.informeCaida?.(this.caidaAnterior);
+    else if (window.__nxSeguro) toast('Modo seguro: sin sombras, sin entornos y a menor resolución. Sal desde Mundo y cielo › Dispositivo.', 6000);
     watchUpdates();
   }
 
@@ -392,11 +401,14 @@ class App {
     g.traverse(o => { if (o.userData.editorOnly) o.visible = !this.playing; });
   }
   select(id) {
+    this.engine.invalidate();
     this.selected = id && this.objects.has(id) ? id : null;
+    if (this.selected) cajaNegra.anota('seleccionar', this.objects.get(this.selected)?.userData.entity?.name || '');
     this.editor?.attach(this.selected ? this.objects.get(this.selected) : null);
     this.emit('select', this.selected);
   }
   async applySettings() {
+    cajaNegra.anota('aplicar ajustes del mundo', '');
     const s = this.settings, sc = this.engine.scene, sky = s.skybox;
     this.engine.setQuality(s.quality);
     CITY_CFG.quality = s.quality;
@@ -429,6 +441,7 @@ class App {
 
   // ---------------- guardado ----------------
   changed() {
+    this.engine.invalidate();
     if (this.playing) return;
     clearTimeout(this._saveT); this._saveT = setTimeout(() => this.saveLocal(true), 800);
     this.history.schedule();
@@ -489,6 +502,7 @@ class App {
   }
 
   async startPlay(fromStart = false) {
+    cajaNegra.anota('jugar', this.sceneName || '');
     if (this.playing || !this.proj) return;
     this.shading?.restoreAll();
     if (this.uiEd?.active) this.uiEd.close();
@@ -521,6 +535,7 @@ class App {
     this.world.configure(this.settings, this.settings.game);
   }
   async stopPlay() {
+    cajaNegra.anota('parar', '');
     if (!this.playing) return;
     if (this.player) return this.quitGame();
     this.play.stop();

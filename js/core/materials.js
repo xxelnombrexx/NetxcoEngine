@@ -180,6 +180,17 @@ export function objectMaterials(d) {
 
 // ---------------- vista previa (esfera) ----------------
 let prev = null;
+/** esfera pintada con el contexto 2D: cero GPU, para el modo seguro */
+function previewPlano(m, size) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = size;
+  const x = cv.getContext('2d'), r = size * 0.39, c = size / 2;
+  x.fillStyle = '#7a7a7a'; x.fillRect(0, 0, size, size);
+  const g = x.createRadialGradient(c - r * 0.35, c - r * 0.4, r * 0.1, c, c, r);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.18, m.color || '#cccccc'); g.addColorStop(1, '#111111');
+  x.fillStyle = g; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.fill();
+  return cv.toDataURL();
+}
+
 export function previewMaterial(renderer, id, size = 96) {
   if (!prev) {
     const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 10); cam.position.set(0, 0, 3.4);
@@ -196,8 +207,24 @@ export function previewMaterial(renderer, id, size = 96) {
     prev.out.width = prev.out.height = size;
   }
   const m = lib[id]; if (!m) return null;
-  prev.sph.material = threeMaterial(id);
-  if (!prev.sc.environment) prev.sc.environment = renderer.__nxStudioEnv || null;
+  const modo = renderer.__nxPol?.vistaPrevia || 'entorno';
+  // modo seguro: ni siquiera la GPU; una esfera pintada en 2D con el color base
+  if (modo === 'ninguna') return previewPlano(m, size);
+  if (modo === 'luces') {
+    // Nivel bajo: un material Lambert que copia color, textura y emisión. Su
+    // sombreador es diminuto y solo existe en dos variantes (con o sin textura),
+    // así que tocar objetos no compila un sombreador nuevo por cada material.
+    const t = threeMaterial(id), b = prev.barato || (prev.barato = new THREE.MeshLambertMaterial());
+    const conMapa = !!t.map;
+    if (b.userData.conMapa !== conMapa) { b.userData.conMapa = conMapa; b.needsUpdate = true; }
+    b.color.copy(t.color); b.map = t.map || null; b.emissive.copy(t.emissive || new THREE.Color(0)); b.emissiveIntensity = t.emissiveIntensity ?? 1;
+    b.transparent = t.transparent; b.opacity = t.opacity; b.side = THREE.FrontSide;
+    prev.sph.material = b;
+    prev.sc.environment = null;
+  } else {
+    prev.sph.material = threeMaterial(id);
+    if (!prev.sc.environment) prev.sc.environment = renderer.__nxStudioEnv || null;
+  }
   const old = renderer.getRenderTarget();
   renderer.setRenderTarget(prev.rt); renderer.render(prev.sc, prev.cam); renderer.setRenderTarget(old);
   const px = new Uint8Array(prev.size * prev.size * 4); renderer.readRenderTargetPixels(prev.rt, 0, 0, prev.size, prev.size, px);

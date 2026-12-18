@@ -1,0 +1,86 @@
+// Nextco Engine — caja negra (v3.10)
+// Anota las últimas operaciones caras de la GPU y lo que hizo el usuario justo
+// antes. Se guarda en localStorage cada pocos segundos y en el instante en que se
+// pierde el contexto gráfico, así que sobrevive a la caída. En el siguiente
+// arranque el motor la lee, abre en modo seguro y muestra el informe para copiarlo.
+
+const K_CAIDA = 'nextco_caida';
+const K_LATIDO = 'nextco_latido';
+const MAX = 50;
+
+class CajaNegra {
+  constructor() {
+    this.ops = [];
+    this.t0 = Date.now();
+    this.sucio = false;
+    this.info = null;
+    this.nivel = '';
+  }
+
+  /** anota una operación; si repite la anterior, suma en vez de duplicar */
+  anota(op, det = '') {
+    const ult = this.ops[this.ops.length - 1];
+    const s = Math.round((Date.now() - this.t0) / 100) / 10;
+    if (ult && ult.op === op && ult.det === det) { ult.n++; ult.s = s; }
+    else { this.ops.push({ s, op, det: String(det).slice(0, 90), n: 1 }); if (this.ops.length > MAX) this.ops.shift(); }
+    this.sucio = true;
+  }
+
+  iniciar(info, nivel) {
+    this.info = info; this.nivel = nivel;
+    this.anota('arranque', `nivel ${nivel} · ${info?.gpu || '?'}`);
+    // latido: si la página muere DE GOLPE mientras se ve (no en segundo plano),
+    // el próximo arranque lo nota porque el último latido dice "visible"
+    const latir = () => {
+      try {
+        localStorage.setItem(K_LATIDO, JSON.stringify({ t: Date.now(), vis: document.visibilityState === 'visible' }));
+        if (this.sucio) { localStorage.setItem('nextco_ops', JSON.stringify(this.ops)); this.sucio = false; }
+      } catch { /* sin espacio: no es grave */ }
+    };
+    latir();
+    this._lat = setInterval(latir, 2000);
+    document.addEventListener('visibilitychange', latir);
+    addEventListener('pagehide', () => { try { localStorage.setItem(K_LATIDO, JSON.stringify({ t: Date.now(), vis: false, fin: true })); } catch { /* */ } });
+  }
+
+  /** la GPU se cayó: guardar TODO ahora, sin esperar al latido */
+  caida(motivo) {
+    this.anota('CAÍDA', motivo);
+    try {
+      localStorage.setItem(K_CAIDA, JSON.stringify({ fecha: Date.now(), motivo, nivel: this.nivel, gpu: this.info?.gpu || '', familia: this.info?.familia || '', ua: navigator.userAgent, ops: this.ops }));
+    } catch { /* */ }
+  }
+
+  /** al arrancar: ¿la sesión anterior terminó mal? */
+  static revisarAnterior() {
+    let caida = null;
+    try { caida = JSON.parse(localStorage.getItem(K_CAIDA) || 'null'); } catch { caida = null; }
+    if (caida) return caida;
+    // muerte silenciosa: el último latido fue con la página a la vista, hace poco, y sin cierre limpio
+    try {
+      const l = JSON.parse(localStorage.getItem(K_LATIDO) || 'null');
+      if (l && l.vis && !l.fin && Date.now() - l.t < 10 * 60 * 1000) {
+        const ops = JSON.parse(localStorage.getItem('nextco_ops') || '[]');
+        return { fecha: l.t, motivo: 'la página se cerró de golpe mientras se usaba', ops, silenciosa: true };
+      }
+    } catch { /* */ }
+    return null;
+  }
+
+  static olvidarCaida() { try { localStorage.removeItem(K_CAIDA); localStorage.removeItem(K_LATIDO); } catch { /* */ } }
+
+  static informe(c) {
+    if (!c) return '';
+    const l = [`Nextco — informe de caída (${new Date(c.fecha).toLocaleString('es-CL')})`, `Motivo: ${c.motivo}`];
+    if (c.gpu) l.push(`GPU: ${c.gpu} (${c.familia}) · nivel ${c.nivel}`);
+    if (c.ua) l.push(c.ua);
+    l.push('', 'Últimas operaciones (segundos desde el arranque):');
+    for (const o of (c.ops || []).slice(-25)) l.push(`  ${String(o.s).padStart(6)} s  ${o.op}${o.det ? ' · ' + o.det : ''}${o.n > 1 ? `  ×${o.n}` : ''}`);
+    return l.join('\n');
+  }
+}
+
+export const cajaNegra = new CajaNegra();
+export { CajaNegra };
+// atajo global para anotar desde cualquier módulo sin importar nada
+window.nxLog = (op, det) => cajaNegra.anota(op, det);

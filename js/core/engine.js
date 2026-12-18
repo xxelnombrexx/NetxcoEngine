@@ -1,5 +1,7 @@
 // Nextco Engine — núcleo de render y bucle principal
 import * as THREE from 'three';
+import { sondear, decidirNivel, NIVELES } from './gpu.js';
+import { cajaNegra } from './cajanegra.js';
 
 // Perfiles de rendimiento: resolución, partículas y frecuencia de física
 export const QUALITY = {
@@ -11,9 +13,39 @@ export const QUALITY = {
 export class Engine {
   constructor(container) {
     this.container = container;
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    // Pedir el contexto gráfico de a poco: si Chrome lo niega con las opciones de
+    // alto rendimiento (pasa después de varias caídas), se pide en modo ahorro.
+    const seguro = !!window.__nxSeguro;
+    const intentos = [
+      { antialias: false, powerPreference: seguro ? 'low-power' : 'high-performance' },
+      { antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false },
+      { antialias: false, powerPreference: 'low-power', stencil: false, alpha: false, failIfMajorPerformanceCaveat: false },
+    ];
+    let r = null, ultimoError = null;
+    for (const o of intentos) { try { r = new THREE.WebGLRenderer(o); break; } catch (e) { ultimoError = e; } }
+    if (!r) {
+      // lo recoge la pantalla de arranque, que explica qué hacer
+      const e = new Error('NX_SIN_WEBGL · ' + (ultimoError?.message || 'Chrome no entregó el contexto WebGL'));
+      e.nxSinWebgl = true;
+      throw e;
+    }
+    this.renderer = r;
     r.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(r.domElement);
+
+    // ¿qué aparato es? decide lo que el motor se permite hacer aquí
+    this.gpuInfo = sondear(r);
+    this.nivel = decidirNivel(this.gpuInfo, { seguro });
+    this.pol = NIVELES[this.nivel];
+    r.__nxPol = this.pol;   // la vista previa de materiales lo consulta
+    cajaNegra.iniciar(this.gpuInfo, this.nivel);
+    this.instrumentar();
+
+    // dibujo a demanda: el editor dibuja solo si algo cambió o el usuario está tocando
+    this._sucio = true; this._ultInput = performance.now(); this._ultDibujo = 0; this.reposo = false;
+    this.siempre = localStorage.getItem('nextco_dibujar_siempre') === '1';
+    const marcar = () => { this._ultInput = performance.now(); };
+    for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart', 'touchmove']) addEventListener(ev, marcar, { passive: true, capture: true });
 
     // Si el procesador gráfico se queda sin memoria (un mapa muy grande, muchas
     // texturas) el navegador corta el contexto: el lienzo queda EN BLANCO y el
@@ -23,6 +55,7 @@ export class Engine {
       e.preventDefault();        // sin esto el navegador ni siquiera intenta devolverlo
       this.contextLost = true;
       console.error('[Nextco] contexto WebGL perdido');
+      cajaNegra.caida('contexto WebGL perdido');
       // lo primero es no perder el trabajo
       try { this.app?.saveLocal?.(true); } catch (err) { console.warn(err); }
       const av = document.getElementById('gpu-aviso');
@@ -37,7 +70,7 @@ export class Engine {
       // hay que rehacer lo que vivía en la tarjeta: entornos y cámaras fijas
       try {
         const env = this.app?.env;
-        if (env) { env._sig = ''; env.studioRT = null; env.rt = null; env.update?.(1); }
+        if (env) { env._sig = ''; env.studioRT = null; env.rt = null; env.pmrem = null; env.update?.(1); }
         this.app?.play?.fixed?.invalidate?.();
         this.app?.env?.configure?.(this.app.settings?.render);
         this.resize();
@@ -84,6 +117,25 @@ export class Engine {
     r.setAnimationLoop((t) => this.tick(t));
   }
 
+  /** pide un cuadro nuevo (el editor dibuja a demanda) */
+  invalidate() { this._sucio = true; }
+
+  // Envuelve las operaciones caras del renderer para anotarlas en la caja negra.
+  // No cambia lo que hacen: solo deja constancia.
+  instrumentar() {
+    const r = this.renderer, vistos = new WeakSet();
+    const tipo = (t) => ({ 1009: 'u8', 1016: 'media precisión', 1015: 'flotante' })[t] || String(t);
+    const sRT = r.setRenderTarget.bind(r);
+    r.setRenderTarget = (rt, ...a) => {
+      if (rt && !vistos.has(rt)) { vistos.add(rt); cajaNegra.anota('render target nuevo', `${rt.width}x${rt.height} ${tipo(rt.texture?.type)}${rt.isWebGLCubeRenderTarget ? ' cúbico' : ''}`); }
+      return sRT(rt, ...a);
+    };
+    const rp = r.readRenderTargetPixels.bind(r);
+    r.readRenderTargetPixels = (...a) => { cajaNegra.anota('leer píxeles de la GPU', `${a[3]}x${a[4]}`); return rp(...a); };
+    this._progs = r.info.programs?.length || 0;
+    this._texs = r.info.memory.textures;
+  }
+
   // tope de cuadros del PROYECTO (el del editor vive en prefs). 0 = libre.
   /** la cámara que se está dibujando: la del juego o la del editor */
   activeCam() { return this.gameView ? this.gameCam : this.camera; }
@@ -110,7 +162,7 @@ export class Engine {
     const h = this.container.clientHeight || window.innerHeight;
     // Modo retro: resolución interna ~360 px en el lado largo (estilo FPS de los 90)
     const Q = QUALITY[this.quality] || QUALITY.media;
-    const pr = this.retro ? Math.max(0.2, Q.retroPx / Math.max(w, h)) : Math.min(window.devicePixelRatio || 1, Q.maxPr) * (document.body.classList.contains('editing') ? (window.nxPrefs?.res ?? 100) / 100 : 1);
+    const pr = this.retro ? Math.max(0.2, Q.retroPx / Math.max(w, h)) : Math.min(window.devicePixelRatio || 1, Q.maxPr, this.pol?.prMax ?? 9) * (document.body.classList.contains('editing') ? (window.nxPrefs?.res ?? 100) / 100 : 1);
     this.renderer.setPixelRatio(pr * (this.resFactor || 1));
     this.renderer.setSize(w, h, true);
     this.camera.aspect = w / h;
@@ -132,8 +184,23 @@ export class Engine {
       try { fn(dt); } catch (e) { console.error(e); }
     }
     if (this.contextLost) return;
+    // Editor quieto: sin cambios ni dedos encima, un cuadro cada 250 ms basta.
+    // Un celular dibujando 90 veces por segundo una escena que no cambia se
+    // calienta, baja su velocidad y gasta batería por nada.
+    if (this.pol?.aDemanda && !this.gameView && !this.app?.playing && !this.siempre) {
+      const activo = this._sucio || now - this._ultInput < 1600;
+      this.reposo = !activo;
+      if (!activo && now - this._ultDibujo < 250) return;
+    } else this.reposo = false;
+    this._sucio = false; this._ultDibujo = now;
+    const t0 = performance.now();
     try {
       this.renderer.render(this.scene, this.activeCam());
+      const dur = performance.now() - t0, info = this.renderer.info;
+      const np = info.programs?.length || 0;
+      if (np !== this._progs) { cajaNegra.anota('sombreadores compilados', `${np - this._progs > 0 ? '+' : ''}${np - this._progs} (total ${np})`); this._progs = np; }
+      if (info.memory.textures !== this._texs) { cajaNegra.anota('texturas en memoria', String(info.memory.textures)); this._texs = info.memory.textures; }
+      if (dur > 150) cajaNegra.anota('cuadro lento', `${Math.round(dur)} ms`);
     } catch (err) {
       if (!this._renderErr) {
         this._renderErr = true;

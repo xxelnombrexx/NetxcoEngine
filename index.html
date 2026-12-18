@@ -203,8 +203,28 @@
     };
     b.querySelector('.boot-box').appendChild(d);
   }
+  // Chrome no entregó el contexto 3D. Pasa cuando la GPU se cayó varias veces: Chrome
+  // bloquea WebGL para la página hasta que se cierra por completo. Recargar NO sirve,
+  // así que aquí no se limpia el caché ni se recarga solo: se explica qué hacer.
+  function sinWebgl(msg) {
+    try { localStorage.setItem('nextco_caida', JSON.stringify({ fecha: Date.now(), motivo: 'Chrome no entregó el contexto WebGL al arrancar', ops: [], ua: navigator.userAgent })); } catch (_) {}
+    var b = boot(); if (!b || b.querySelector('.boot-fail')) return;
+    var d = document.createElement('div'); d.className = 'boot-fail';
+    d.innerHTML = '<b>Chrome bloqueó los gráficos 3D de esta página</b>' +
+      '<small>Suele pasar después de que la GPU del celular se cayó varias veces seguidas: Chrome deja de entregar WebGL a la página y recargar no lo arregla.<br><br>' +
+      '<b style="font-size:13px">Qué hacer:</b> 1) Cierra Chrome por completo: Ajustes del teléfono › Apps › Chrome › <i>Forzar detención</i> (si usas Nextco instalado como app, ciérrala también). ' +
+      '2) Vuelve a abrir Nextco. Arrancará en <b>modo seguro</b> y te mostrará qué estaba haciendo antes de la caída.</small>' +
+      '<button data-a="r">🔄 Reintentar</button><button data-a="c">📋 Copiar el error</button>';
+    d.onclick = function (e) {
+      var a = e.target.getAttribute('data-a');
+      if (a === 'r') location.reload();
+      if (a === 'c') { try { navigator.clipboard.writeText('Sin WebGL\n' + msg + '\n' + navigator.userAgent); e.target.textContent = '✓ Copiado'; } catch (_) {} }
+    };
+    b.querySelector('.boot-box').appendChild(d);
+  }
   window.nxBootFail = function (msg) {
     if (!boot()) return;
+    if (/NX_SIN_WEBGL|creating WebGL context|WebGL context/i.test(String(msg))) { sinWebgl(String(msg)); return; }
     if (!sessionStorage.getItem('nx_rec')) { sessionStorage.setItem('nx_rec', '1'); clean().then(function () { location.reload(); }); return; }
     panel('Nextco no pudo arrancar', msg);
   };
