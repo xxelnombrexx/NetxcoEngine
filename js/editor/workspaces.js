@@ -12,11 +12,16 @@ import { eventsToLogic, emptyLogic } from '../core/logic.js';
 
 const LKEY = 'nextco_wslayouts';
 const MESH_WS = ['malla', 'uv', 'pintura'];
+// espacio(s) dueños de cada herramienta: fuera de ellos, la herramienta se cierra
+const DUENO = { malla: MESH_WS, uv: ['uv'], pintura: ['pintura'], material: ['material'], logica: ['logica'], lienzo: ['lienzo'], mapa: ['mapas'] };
+const ESPACIO_DE = { mapa: 'mapas', lienzo: 'lienzo', logica: 'logica', material: 'material' };
+// espacios con la pantalla partida (editor 2D + vista 3D)
+const SPLIT = { uv: 'uv', pintura: 'tp', material: 'ne' };
 const readJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 
 export class Workspaces {
   constructor(app) {
-    this.app = app; this.ui = app.ui; this.cur = 'escena';
+    this.app = app; this.ui = app.ui; this.cur = 'escena'; this._tok = 0;
     this.layouts = readJ(LKEY, {});
     this.prefsWin = new PrefsWindow(app);
     this.bar = h('nav', { id: 'wsbar', 'aria-label': 'Espacios de trabajo' });
@@ -48,57 +53,95 @@ export class Workspaces {
   }
 
   // ---------------- cambiar de espacio ----------------
+  // Regla única (v3.12): cada herramienta tiene un espacio dueño (DUENO). Al entrar
+  // a un espacio se cierra TODO lo que no le pertenece, venga de donde venga y la
+  // haya abierto quien la haya abierto (barra, menú, atajo, botón ✕). Antes solo se
+  // limpiaba el espacio del que se salía, y lo abierto por otro camino quedaba
+  // pegado (el mapa en Escena, la lógica encima de la malla, el panel de malla en
+  // el inspector).
   async go(k) {
     window.nxLog?.('espacio', k);
     const app = this.app;
     if (!app.proj && k !== 'escena') return this.ui.toast('Abre o crea un proyecto primero');
-    if (k === 'jugar') { const back = this.cur; this.leave(this.cur); this.cur = 'escena'; this.renderBar(); this._afterPlay = back; return app.startPlay(); }
-    if (k === this.cur) { if (k === 'uv' && !this.app.worldEd.uv?.open) this.app.worldEd.uv.toggle(true); return; }
+    if (k === 'jugar') { const back = this.cur; this.limpiar('escena'); this.cur = 'escena'; this.renderBar(); this._afterPlay = back; return app.startPlay(); }
+    const tok = ++this._tok;
+    if (k === this.cur && !this._busy) {   // tocar el espacio actual lo deja en orden (y Escena siempre vuelve limpia)
+      this.limpiar(k);
+      if (k === 'uv' && !this.app.worldEd.uv?.open) this.app.worldEd.uv.toggle(true);
+      return;
+    }
     this.rememberLayout();
-    const from = this.cur;
-    this.leave(from, k);
     this.cur = k; this._busy = true;
+    this.limpiar(k);
     this.restoreLayout(k);
     document.body.classList.add('ws-switch'); clearTimeout(this._swT); this._swT = setTimeout(() => document.body.classList.remove('ws-switch'), 220);
-    try { await this.enter(k, from); } finally { this._busy = false; }
+    try { await this.enter(k, tok); }
+    catch (e) { console.error(e); this.ui.toast('No se pudo abrir ' + (WS_INFO[k]?.label || k)); }
+    finally {
+      if (tok === this._tok) this._busy = false;
+      // si mientras se abría llegó otro cambio, lo que abrió este quedó sobrando
+      this.limpiar(this.cur);
+    }
+    if (tok !== this._tok) return;
+    this._prev = this.estado();
     this.renderBar();
   }
-  leave(k, next) {
+  /** qué herramientas están abiertas ahora */
+  estado() {
     const app = this.app, w = app.worldEd;
-    const keepMesh = MESH_WS.includes(k) && MESH_WS.includes(next);
-    if (k === 'uv' || k === 'pintura' || k === 'material') this.setSplit(false);
-    if (k === 'material') { this.nodes.close(); if (this._shadeBefore && app.shading.mode === 'material') { app.shading.mode = this._shadeBefore; app.shading.save(); app.shading.apply(); } this._shadeBefore = null; }
-    if (k === 'pintura') w.tp?.close();
-    if (MESH_WS.includes(k) && !keepMesh && w.active) w.close();
-    if (k === 'lienzo' && app.uiEd?.active) app.uiEd.close();
-    if (k === 'mapas' && this.ui.current === 'mapa') this.ui.close();
-    if (k === 'logica') this.logic.close();
+    return { malla: !!w.active, lienzo: !!app.uiEd?.active, mapa: this.ui.stack.includes('mapa'), logica: !!this.logic.isOpen, material: !!this.nodes.isOpen };
   }
-  async enter(k) {
+  /** cierra todo lo que no pertenece al espacio k y deja la pantalla en orden */
+  limpiar(k) {
+    const app = this.app, w = app.worldEd, D = DUENO;
+    if (!D.pintura.includes(k) && w.tp?.isOpen) w.tp.close();
+    if (!D.uv.includes(k) && w.uv?.open) w.uv.toggle(false);
+    if (!D.malla.includes(k) && w.active) w.close();
+    if (!D.material.includes(k)) {
+      if (this.nodes.isOpen) this.nodes.close();
+      if (this._shadeBefore) { if (app.shading.mode === 'material') { app.shading.mode = this._shadeBefore; app.shading.save(); app.shading.apply(); } this._shadeBefore = null; }
+    }
+    if (!D.logica.includes(k) && this.logic.isOpen) this.logic.close();
+    if (!D.lienzo.includes(k) && app.uiEd?.active) app.uiEd.close();
+    if (!D.mapa.includes(k) && this.ui.stack.includes('mapa')) this.ui.close();
+    const split = SPLIT[k];
+    if (!split && this.split) this.setSplit(false);
+    // clases que deja cada herramienta: si su dueño no está, se quitan aunque la herramienta no las haya quitado
+    const b = document.body.classList;
+    if (!w.active) b.remove('world-on');
+    if (!w.uv?.open) b.remove('uv-on');
+    if (!w.tp?.isOpen) b.remove('tp-on');
+    if (!this.nodes.isOpen) b.remove('ne-on');
+    if (!this.logic.isOpen) b.remove('logic-on');
+    if (!split) { b.remove('ws-split', 'ws-uvsplit', 'ws-tpsplit', 'ws-nesplit', 'ws-split-v'); this._r?.setProperty('--uvw', '0px'); this._r?.setProperty('--uvh', '0px'); }
+    this.ui.layout(); this.ui.renderInspector(true);
+    requestAnimationFrame(() => { app.engine.resize(); app.engine.invalidate?.(); });
+  }
+  async enter(k, tok) {
     const app = this.app, w = app.worldEd;
-    if (k === 'escena') { if (w.active) w.close(); if (app.uiEd?.active) app.uiEd.close(); return; }
+    const vigente = () => tok === undefined || tok === this._tok;
+    if (k === 'escena') return;
     if (k === 'malla' || k === 'uv') {
-      if (!await this.ensureMesh()) return;
+      if (!await this.ensureMesh() || !vigente()) return;
       if (w.active && w.tab !== 'malla') w.setTab('malla'); else if (!w.active) w.open('malla');
       if (k === 'uv') { this.setSplit(true); if (!w.uv.open) w.uv.toggle(true); else w.uv.draw(); }
-      else if (w.uv?.open) w.uv.toggle(false);
       return;
     }
     if (k === 'pintura') {   // editor de texturas 2D a la izquierda, vista 3D a la derecha
-      if (!await this.ensureMesh()) return;
-      if (w.uv?.open) w.uv.toggle(false);
+      if (!await this.ensureMesh() || !vigente()) return;
       if (w.active) w.setTab('pintar'); else w.open('pintar');
-      this.setSplit(true, 'tp'); await w.tp.open(); w.applyNav();
+      this.setSplit(true, 'tp'); await w.tp.open(); if (!vigente()) return;
+      w.applyNav();
       return;
     }
-    if (k === 'lienzo') { if (w.active) w.close(); this.ui.close(); if (!app.uiEd.active) app.uiEd.open(); return; }
-    if (k === 'mapas') { if (w.active) w.close(); this.ui.open('mapa'); return; }
-    if (k === 'logica') { if (w.active) w.close(); this.logic.open(); }
+    if (k === 'lienzo') { this.ui.close(); if (!app.uiEd.active) app.uiEd.open(); return; }
+    if (k === 'mapas') { this.ui.open('mapa'); return; }
+    if (k === 'logica') { this.logic.open(); return; }
     if (k === 'material') {   // nodos a la izquierda, vista 3D en modo Material a la derecha
-      if (w.active) w.close();
       const sel = app.objects.get(app.selected)?.userData.entity;
-      if (!sel || !(Array.isArray(sel.mats) && sel.mats.length) && sel.type !== 'malla') await this.ensureMesh();
+      if (!sel || !(Array.isArray(sel.mats) && sel.mats.length) && sel.type !== 'malla') { await this.ensureMesh(); if (!vigente()) return; }
       const d = app.objects.get(app.selected)?.userData.entity; if (d) (await import('../core/materials.js')).ensureMats(d);
+      if (!vigente()) return;
       if (app.shading.mode !== 'material') { this._shadeBefore = app.shading.mode; app.shading.mode = 'material'; app.shading.apply(); }
       this.setSplit(true, 'ne'); this.nodes.open(); this._neSel = app.selected; app.ui.renderInspector(true);
     }
@@ -120,25 +163,37 @@ export class Workspaces {
     this.ui.toast('No había mallas editables: creé un cubo para empezar');
     return true;
   }
-  /** mantiene la barra al día si se entra o sale de una herramienta por otro camino */
+  /** Sigue lo que pasa por otros caminos (menús, Tab, ✕ del editor). Lo que se abrió
+   *  recién manda: su espacio pasa a ser el actual y todo lo demás se cierra. Si se
+   *  cerró la herramienta del espacio actual, se vuelve a Escena. */
   sync() {
     if (this._busy || this.app.playing) return;
-    const app = this.app, w = app.worldEd;
+    const app = this.app, w = app.worldEd, e = this.estado(), prev = this._prev || e;
+    this._prev = e;
+    const nuevo = ['mapa', 'lienzo', 'logica', 'material', 'malla'].find(t => e[t] && !prev[t]);
     let k = this.cur;
-    if (w.active) k = w.tab === 'pintar' ? 'pintura' : (this.cur === 'uv' && w.uv?.open ? 'uv' : (w.tab === 'malla' ? 'malla' : (MESH_WS.includes(this.cur) ? this.cur : 'malla')));
-    else if (app.uiEd?.active) k = 'lienzo';
-    else if (this.cur === 'logica' && this.logic.isOpen) k = 'logica';
-    else if (this.cur === 'material' && this.nodes.isOpen) k = 'material';
-    else if (this.ui.current === 'mapa' && this.cur === 'mapas') k = 'mapas';
-    else k = 'escena';
-    if (k !== this.cur) {
-      if (this.cur === 'uv' || this.cur === 'pintura') this.setSplit(false);
-      if (this.cur === 'pintura') w.tp?.close();
-      if (k === 'pintura' && w.mpActive?.()) { this.setSplit(true, 'tp'); w.tp.open(); }
-      this.cur = k; this.renderBar();
-    }
+    if (nuevo) k = nuevo === 'malla' ? (w.tab === 'pintar' ? 'pintura' : MESH_WS.includes(this.cur) ? this.cur : 'malla') : ESPACIO_DE[nuevo];
+    else if (w.active && MESH_WS.includes(this.cur) && w.tab === 'pintar' && this.cur !== 'pintura') k = 'pintura';
+    else if (w.active && this.cur === 'pintura' && w.tab !== 'pintar') k = 'malla';
+    else if (this.cur !== 'escena' && !this.propia(this.cur, e)) k = 'escena';
+    if (k !== this.cur) this.adoptar(k);
     if (this.cur === 'logica') this.logic.tick();
     if (this.cur === 'material' && this._neSel !== app.selected) { this._neSel = app.selected; this.nodes.open(); }
+  }
+  /** ¿sigue abierta la herramienta que define el espacio k? */
+  propia(k, e = this.estado()) {
+    if (MESH_WS.includes(k)) return e.malla;
+    return { lienzo: e.lienzo, mapas: e.mapa, logica: e.logica, material: e.material }[k] ?? true;
+  }
+  /** pasa a k sin reabrir nada: la herramienta ya está abierta, solo se ordena el resto */
+  adoptar(k) {
+    window.nxLog?.('espacio (por otro camino)', k);
+    const w = this.app.worldEd;
+    this.cur = k;
+    this.limpiar(k);
+    if (k === 'pintura' && w.mpActive?.()) { this.setSplit(true, 'tp'); w.tp.open(); }
+    this._prev = this.estado();
+    this.renderBar();
   }
 
   // ---------------- distribución de paneles por espacio ----------------

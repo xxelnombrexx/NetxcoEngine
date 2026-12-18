@@ -38,7 +38,9 @@ export class NodeEditor {
     const slot = this.app.ui._matSlot?.[d.id] ?? 0;
     this.load(d.mats[Math.min(slot, d.mats.length - 1)]);
   }
-  async close() { if (!this.isOpen) return; await this.commit(); this.isOpen = false; this.el.classList.add('hidden'); document.body.classList.remove('ne-on'); }
+  // se esconde al tiro y hornea después: si se esperaba al horneado, un cambio de
+  // espacio a mitad de camino dejaba el editor de nodos visible sobre la escena
+  async close() { if (!this.isOpen) return; this.isOpen = false; this.el.classList.add('hidden'); document.body.classList.remove('ne-on'); await this.commit(); }
   empty(msg) { this.matId = null; this.g = null; this.world.querySelectorAll('.ne-node').forEach(n => n.remove()); this.links.replaceChildren(); this.hint.textContent = msg; this.hint.classList.remove('hidden'); this.matSel.replaceChildren(); }
   async load(id) {
     if (this.matId && this.matId !== id) await this.commit();

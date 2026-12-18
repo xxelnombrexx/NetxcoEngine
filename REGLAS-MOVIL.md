@@ -56,6 +56,13 @@ Estas reglas salen de caídas reales (v3.8 a v3.10) y valen para toda función n
 13. **Que deje rastro.** Las operaciones caras se anotan en la caja negra
     (`window.nxLog('qué', 'detalle')`): si el celular se cae, el siguiente arranque
     muestra qué fue lo último que se hizo.
+14. **Cada herramienta tiene un espacio dueño.** Un panel o editor a pantalla completa
+    (malla, UV, pintura, nodos, lógica, lienzo, mapa) pertenece a un espacio de trabajo
+    (`DUENO` en `workspaces.js`). Al entrar a un espacio, `limpiar(k)` cierra todo lo que
+    no le pertenece, sin importar desde dónde se venía ni por qué camino se abrió. Una
+    herramienta nueva se agrega a `DUENO` y a `estado()`; nunca se cierra "a mano" solo
+    al salir de su espacio. Cerrar es inmediato (esconder primero, guardar después) y
+    una pregunta pendiente se cancela si su espacio se cierra.
 
 ## Antes de publicar una versión
 
@@ -64,5 +71,7 @@ Estas reglas salen de caídas reales (v3.8 a v3.10) y valen para toda función n
   escritorio, y contar operaciones: render targets nuevos, lecturas de píxeles,
   mapas de entorno, sombreadores compilados.
 - Recorrer las dos demos de punta a punta (Kagura y Camanchaca).
+- Correr la prueba de toques al azar entre espacios (`paneles.mjs`): al volver a
+  Escena no debe quedar nada abierto ni franjas vacías.
 - Si una función esconde o simplifica cosas, comprobar desde la cámara real que
   no esconde nada que se vea.

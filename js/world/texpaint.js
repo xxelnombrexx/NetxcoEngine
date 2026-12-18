@@ -290,9 +290,14 @@ export class TexPaint {
     const mm = MAT.getMat(mat), otros = MAT.usuariosEnProyecto(mat, this.app) - 1, ranura = d.mats.indexOf(mat);
     if (mm && ranura >= 0 && (mm.isDefault || otros > 0)) {
       let copiar = !!mm.isDefault;
-      if (!copiar) copiar = await new Promise((ok) => this.app.ui.dialogo('¿Pintar un material compartido?',
-        `El material «${mm.name}» lo usan otros ${otros} objeto(s). Si lo pintas, cambian todos.`,
-        [['Solo este objeto (copia)', () => ok(true)], ['Pintar el compartido', () => ok(false)]]));
+      if (!copiar) copiar = await new Promise((ok) => {
+        const caja = this.app.ui.dialogo('¿Pintar un material compartido?',
+          `El material «${mm.name}» lo usan otros ${otros} objeto(s). Si lo pintas, cambian todos.`,
+          [['Solo este objeto (copia)', () => ok(true)], ['Pintar el compartido', () => ok(false)]]);
+        this._pregunta = { caja, ok };   // si se sale de Pintura sin contestar, la pregunta se va con ella
+      });
+      this._pregunta = null;
+      if (copiar === null || !this.open_) return;   // se salió de Pintura sin contestar: no se toca nada
       if (copiar) {
         mat = MAT.materialPropio(this.app, d, ranura);
         await this.app.updateEntity(d.id, { rebuild: true });
@@ -306,7 +311,7 @@ export class TexPaint {
     this.g = g;
     await this.openTarget(mat, want?.ch || this.target?.ch || 'color');
   }
-  async close() { if (!this.open_) return; this.sheetTab(-1); await this.flush(); this.open_ = false; this.el.classList.add('hidden'); document.body.classList.remove('tp-on'); }
+  async close() { if (!this.open_) return; if (this._pregunta) { this._pregunta.caja.remove(); this._pregunta.ok(null); this._pregunta = null; } this.sheetTab(-1); this.open_ = false; this.el.classList.add('hidden'); document.body.classList.remove('tp-on'); await this.flush(); }
   async openTarget(matId, ch = 'color') {
     if (!matId) return;
     if (this.doc && this.target && (this.target.mat !== matId || this.target.ch !== ch)) { await this.flush(); MAT.setLiveMap(this.target.mat, this.target.ch, null); }
