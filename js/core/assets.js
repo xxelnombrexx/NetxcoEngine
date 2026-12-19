@@ -13,6 +13,8 @@ function extOf(name) { const m = /\.([a-z0-9]+)$/i.exec(name || ''); return m ? 
 export function kindOf(file) {
   const ext = extOf(file.name), t = file.type || '';
   if (/\.mapa\.json$/i.test(file.name || '')) return 'map';
+  if (/\.lienzo$/i.test(file.name || '')) return 'lienzo';    // documento de dibujo con capas (v3.15)
+  if (/\.fuente$/i.test(file.name || '')) return 'fuente';    // letras dibujadas (se exporta también como .ttf)
   if (['osm', 'kml', 'kmz', 'geojson'].includes(ext)) return 'geo';
   if (['ttf', 'otf', 'woff', 'woff2'].includes(ext) || t.startsWith('font/')) return 'font';
   if (['nextco', 'zip'].includes(ext)) return 'paquete';

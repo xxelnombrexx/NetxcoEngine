@@ -137,6 +137,7 @@ export class AnimEditor {
     if (this.id && !this.app.objects.has(this.id)) this.id = null;
     if (this.huesoSel && !this.huesos().has(this.huesoSel)) this.huesoSel = null;
     this.el.dataset.modo = this.modo;
+    if (this.modo === 'curvas' && this.clip) this.autoVisibles();
     this.barra(); this.propiedades(); this.listar(); this.dibujar();
   }
   btn(txt, fn, { t = '', on = false, cls = '', dis = false } = {}) {
@@ -314,7 +315,8 @@ export class AnimEditor {
     if (this.modo === 'huesos') {
       this.cabeza.append(h('span', {}, 'Huesos'));
       const hs = this.huesos();
-      if (!hs.size) return;
+      L.append(h('div', { class: 'ae-row ae-resumen', style: `height:${FILA}px;padding-left:4px` }, h('span', { class: 'ae-lab' }, 'Resumen')),
+        h('div', { class: 'ae-row ae-grupo' + (!this.huesoSel ? ' sel' : ''), style: `height:${FILA}px;padding-left:4px`, onclick: () => this.act(() => { this.huesoSel = null; this.quitarGizmoHueso(); this.render(); this.preview(); }) }, h('span', { class: 'ae-lab' }, '◆ ' + (this.d?.name || 'Objeto'))));
       const prof = (b) => { let n = 0; for (let p = b.parent; p && p.isBone; p = p.parent) n++; return n; };
       for (const [n, b] of hs) L.append(h('div', { class: 'ae-row' + (n === this.huesoSel ? ' sel' : ''), style: `height:${FILA}px;padding-left:${4 + prof(b) * 10}px`, onclick: () => this.act(() => { this.huesoSel = n === this.huesoSel ? null : n; if (this.gizmoHueso && this.huesoSel) this.alternarGizmoHueso(hs.get(this.huesoSel), true); this.render(); this.preview(); }) }, h('span', { class: 'ae-lab' }, '🦴 ' + n)));
       return;
@@ -339,8 +341,9 @@ export class AnimEditor {
   tDe(x) { return x / this.zoom + this.desde; }
   ajustarFrame(t) { return Math.round(t * this.fps) / this.fps; }
   ancho() { return Math.max(10, this.regla.clientWidth || 10); }
-  verTodo(valores = true) {
+  verTodo(valores = true, intento = 0) {
     const W = this.ancho(), dur = Math.max(0.2, this.dur);
+    if (W < 80 && intento < 20) { requestAnimationFrame(() => this.isOpen && this.verTodo(valores, intento + 1)); return; }
     this.zoom = clamp((W - 30) / (dur * 1.08), 4, 4000); this.desde = -dur * 0.03;
     if (valores) {
       let mn = Infinity, mx = -Infinity;
@@ -419,6 +422,9 @@ export class AnimEditor {
       const sub = paso >= 5 ? paso / 5 : 0;
       if (sub) for (let s = 1; s < 5; s++) { const sx = this.xDe((f + s * sub) / this.fps); x.fillStyle = '#3c3d42'; x.fillRect(Math.round(sx), REGLA - 4, 1, 4); }
     }
+    // claves del clip en la regla (se ven en cualquier modo, como en una línea de tiempo)
+    const tiempos = new Set(); for (const p of this.pistas()) for (const k of p.arr) tiempos.add(Math.round(k.t * 1000));
+    for (const ms of tiempos) { const px = this.xDe(ms / 1000); if (px < -6 || px > W + 6) continue; this.rombo(x, px, REGLA - 6, 4, '#ffcf3a', '#3a2a00'); }
   }
   dibujarTiempo() {
     if (!this.isOpen) return;
@@ -446,7 +452,12 @@ export class AnimEditor {
   /** en modo Huesos, una fila por hueso (igual que la lista de la izquierda) */
   filasHuesos() {
     const c = this.clip; if (!c) return [];
-    return [...this.huesos().keys()].map(n => ({ tipo: 'grupo', id: 'h:' + n, label: n, hueso: n, arrs: () => Object.values(c.huesos?.[n] || {}) }));
+    // el resumen y el objeto siempre a la vista: las claves del objeto también se graban en este modo
+    return [
+      { tipo: 'resumen', id: 'res', label: 'Resumen', arrs: () => this.pistas().map(p => p.arr) },
+      { tipo: 'grupo', id: 'o', label: this.d?.name || 'Objeto', arrs: () => Object.values(c.tracks || {}) },
+      ...[...this.huesos().keys()].map(n => ({ tipo: 'grupo', id: 'h:' + n, label: n, hueso: n, arrs: () => Object.values(c.huesos?.[n] || {}) })),
+    ];
   }
   dibujarHoja(W) {
     const F = this.filasVisibles = this.modo === 'huesos' ? this.filasHuesos() : this.canales();
@@ -491,7 +502,12 @@ export class AnimEditor {
       x.fillText(`${clip.name}${c.peso !== undefined && c.peso !== 1 ? ' · ' + (+c.peso).toFixed(2) : ''}${c.modo === 'sumar' ? ' · suma' : ''}`, Math.max(4, x0 + 5), y + FILA / 2);
     });
   }
+  autoVisibles() {
+    if ([...this.visibles].some(id => this.canales().some(f => f.id === id && f.arrs()[0]?.length))) return;
+    for (const f of this.canales()) if (f.tipo === 'eje' && f.arrs()[0]?.length) this.visibles.add(f.id);
+  }
   dibujarGrafo(W, Hpx) {
+    this.autoVisibles();
     const z = parseFloat(document.documentElement.style.zoom) || 1, H = Math.max(40, Hpx / z);
     const x = this.lienzo(this.grafo, W, H);
     this.grafoH = H;
@@ -665,6 +681,7 @@ export class AnimEditor {
     else if (que === 'visible') AN.setKey(c, 'visible', t, g.visible !== false);
     else AN.setKey(c, que, t, sn[que]);
     window.nxLog?.('clave', `${que} f${Math.round(t * this.fps)}`);
+    this.app.ui.toast(`◆ Clave en el fotograma ${Math.round(t * this.fps)} (${{ todo: 'posición, giro y escala', pos: 'posición', rot: 'giro', scl: 'escala', color: 'color', visible: 'visible' }[que] || que})`);
     this.cambio(); this.preview();
   }
   colorActual() { let col = this.d.color || '#ffffff'; this.g.traverse(o => { if (o.material?.color && !Array.isArray(o.material) && !o.userData.editorOnly && col === (this.d.color || '#ffffff')) col = '#' + o.material.color.getHexString(); }); return col; }
@@ -676,7 +693,7 @@ export class AnimEditor {
     const sn = AN.snapshotHueso(b);
     for (const k of qu) AN.setKeyHueso(c, this.huesoSel, k, this.t, sn[k]);
     this.app.changed();
-    if (redibujar) this.render(); else this.dibujar();
+    if (redibujar) { this.render(); this.app.ui.toast(`◆ Clave del hueso «${this.huesoSel}» en el fotograma ${Math.round(this.t * this.fps)}`); } else this.dibujar();
   }
   /** llamado por el editor cuando el gizmo mueve un objeto: con ● Auto graba claves y no toca la pose guardada */
   grabar(g) {
@@ -686,6 +703,8 @@ export class AnimEditor {
     for (const k of ['pos', 'rot', 'scl']) AN.setKey(c, k, this.t, sn[k]);
     this.app.changed();
     clearTimeout(this._recT); this._recT = setTimeout(() => this.isOpen && this.dibujar(), 120);
+    const f = Math.round(this.t * this.fps);
+    if (this._ultAviso !== f) { this._ultAviso = f; clearTimeout(this._avT); this._avT = setTimeout(() => this.app.ui.toast(`● Clave grabada en el fotograma ${f}`), 350); }
     return true;
   }
   grabando(g) { return this.isOpen && this.auto && g?.userData.entity?.id === this.id; }

@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.14",
+ "version": "3.15",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -121,6 +121,9 @@
     "js/editor/animeditor.js",
     "js/core/skeleton.js",
     "js/core/webm.js",
+    "js/core/ttf.js",
+    "js/core/lienzo.js",
+    "js/editor/lienzo2d.js",
     "js/core/render.js"
  ]
 }

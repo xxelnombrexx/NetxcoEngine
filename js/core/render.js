@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { guardarPoses, restaurarPoses, aplicarEscena, duracionEscena } from './animation.js';
 import { crearVideo } from './webm.js';
 import { writeZip } from './zip.js';
+import { abrirDoc, componer } from './lienzo.js';
 
 const CAPA = 30;   // capa de cámara reservada para el render
 const nada = () => {};
@@ -58,6 +59,7 @@ export const RENDER_DEFAULTS = {
   normalDX: false,            // mapa normal con el verde invertido
   vistas: 8,                  // vistas del giro (hoja de sprites)
   anim: { desde: 0, hasta: 47, fps: 24, paso: 1, formato: 'webm', camFija: true },   // animación (fotogramas)
+  lienzo: '',                 // id de un lienzo 2D que va encima (títulos, marcos); '' = ninguno
   cartel: { tipo: 'vertical', metodo: 'recorte', corte: 0.5, normal: 0.36, dobleCara: true, sinLuz: false, reemplazar: 'no' },
 };
 export const PASADAS = { color: 'Color', albedo: 'Albedo', normal: 'Normal', alfa: 'Alfa', profundidad: 'Profundidad' };
@@ -452,6 +454,11 @@ export async function renderizar(app, cfgIn, opt = {}) {
   if (imagenes.normal) { const d = imagenes.normal.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 0) { d[i] = 128; d[i + 1] = 128; d[i + 2] = 255; } }
   if (imagenes.color && cfg.cavidad && imagenes.normal) cavidad(imagenes.color, imagenes.normal, +cfg.cavidadFuerza || 1);
   if (imagenes.color && cfg.contorno) contorno(imagenes.color, cfg.contornoColor, Math.max(1, Math.min(8, +cfg.contornoAncho || 2)));
+  const avisosL = [];
+  if (imagenes.color && cfg.lienzo) {   // lienzo 2D encima (opt.lienzoDoc: ya abierto, para no leerlo en cada fotograma)
+    const doc = opt.lienzoDoc !== undefined ? opt.lienzoDoc : await abrirDoc(cfg.lienzo).catch(() => null);
+    if (doc) lienzoEncima(imagenes.color, doc, opt.t ?? null); else avisosL.push('No se encontró el lienzo que va encima (¿lo borraste?)');
+  }
   if (necesita.has('alfa')) {
     const fuente = imagenes.color || imagenes.albedo, a = new Uint8ClampedArray(W * H * 4);
     for (let i = 0; i < a.length; i += 4) { const v = fuente.data[i + 3]; a[i] = a[i + 1] = a[i + 2] = v; a[i + 3] = 255; }
@@ -463,7 +470,7 @@ export async function renderizar(app, cfgIn, opt = {}) {
   }
   for (const k of Object.keys(imagenes)) if (!pasadas.includes(k)) delete imagenes[k];
   const ms = Math.round(performance.now() - t0);
-  return { imagenes, W, H, s, ms, avisos: E.avisos, tam: E.tam, cfg, dir: E.dir, E };
+  return { imagenes, W, H, s, ms, avisos: avisosL.length ? [...E.avisos, ...avisosL] : E.avisos, tam: E.tam, cfg, dir: E.dir, E };
 }
 const cd0 = (c) => c.length === 6;
 
@@ -578,7 +585,7 @@ export async function renderizarGiro(app, cfgIn, opt = {}) {
   const cfg = cfgCompleta(cfgIn);
   const N = Math.max(2, Math.min(16, +cfg.vistas || 8));
   // mismo tamaño para todas: se encuadra con la esfera que envuelve al objeto
-  const c2 = { ...cfg, pasadas: { color: true }, proporcion: 'libre', cavidad: false, lente: cfg.lente === 'pano' ? 'orto' : cfg.lente };
+  const c2 = { ...cfg, pasadas: { color: true }, proporcion: 'libre', cavidad: false, lienzo: '', lente: cfg.lente === 'pano' ? 'orto' : cfg.lente };
   // el lado del cuadro es el mayor de todas las vistas (encuadre automático de cada una)
   let r = 0;
   for (let k = 0; k < N; k++) { const E = encuadre(app, { ...c2, auto: true, proporcion: 'libre', resX: 512, resY: 512 }, (k * 360) / N); r = Math.max(r, (E.tam?.w || 1) / 2, (E.tam?.h || 1) / 2); }
@@ -607,6 +614,13 @@ export function aCanvas(img) {
   c.getContext('2d').putImageData(new ImageData(img.data, img.w, img.h), 0, 0);
   return c;
 }
+/** compone un lienzo 2D sobre una imagen del render (t = segundo del video, o null = todas las capas) */
+export function lienzoEncima(img, doc, t = null) {
+  const cv = aCanvas(img);
+  componer(doc, { destino: cv, w: img.w, h: img.h, t, fondo: false, ajuste: 'contener' });
+  img.data = cv.getContext('2d').getImageData(0, 0, img.w, img.h).data;
+  return img;
+}
 export function aPNG(img) { return new Promise((ok, mal) => aCanvas(img).toBlob(b => b ? ok(b) : mal(new Error('No se pudo crear el PNG')), 'image/png')); }
 
 // ---------------------------------------------------------------- animación (fotogramas)
@@ -625,6 +639,8 @@ export async function renderizarAnimacion(app, cfgIn, opt = {}) {
   const cuadros = []; for (let f = f0; f <= f1; f += paso) cuadros.push(f);
   const tope = { alto: 2400, medio: 1200, bajo: 600, seguro: 240 }[app.engine.nivel || 'medio'] || 600;
   const avisos = [];
+  let lienzoDoc = null;
+  if (cfg.lienzo) { lienzoDoc = await abrirDoc(cfg.lienzo).catch(() => null); if (!lienzoDoc) avisos.push('No se encontró el lienzo que va encima'); }
   if (cuadros.length > tope) { cuadros.length = tope; avisos.push(`Se renderizan ${tope} fotogramas como máximo en este aparato`); }
   const solo = { ...cfg, pasadas: { color: true }, cavidad: cfg.cavidad, lente: cfg.lente === 'pano' ? 'persp' : cfg.lente };
   const t0 = performance.now();
@@ -649,7 +665,7 @@ export async function renderizarAnimacion(app, cfgIn, opt = {}) {
     for (let i = 0; i < cuadros.length; i++) {
       if (opt.cancelado?.()) { avisos.push('Render detenido: se guardó hasta el fotograma ' + cuadros[Math.max(0, i - 1)]); break; }
       aplicarEscena(app, cuadros[i] / fps);
-      const R = await renderizar(app, solo, { E: A.camFija ? (E || Ebase) : null });
+      const R = await renderizar(app, solo, { E: A.camFija ? (E || Ebase) : null, lienzoDoc, t: cuadros[i] / fps });
       if (A.camFija && !E) E = R.E;
       if (i === 0) avisos.push(...R.avisos);
       const img = R.imagenes.color; W = img.w; H = img.h;

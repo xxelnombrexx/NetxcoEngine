@@ -48,8 +48,8 @@ const BUILTIN = {
   'Integrado/Texturas': 'proctex', 'Integrado/Sprites': 'sprite', 'Integrado/Sonidos': 'sound', 'Integrado/Partículas': 'particle',
   'Integrado/Objetos': 'object', 'Integrado/Cielos': 'sky', 'Integrado/Efectos de pantalla': 'fx', 'Integrado/Movimiento': 'movement',
 };
-const KIND_ICON = { item: '◇', folder: '📁', image: '🖼', model: '🧊', audio: '♪', video: '🎬', prefab: '◈', proctex: '▦', sprite: '👾', sound: '♪', particle: '✺', object: '■', sky: '☁', fx: '◐', movement: '🏃', map: '🗺', geo: '🌐', font: '🔤', paquete: '📦' };
-const KIND_LABEL = { item: 'Objeto recogible', folder: 'Carpeta', image: 'Imagen', model: 'Modelo 3D', audio: 'Audio', video: 'Video', prefab: 'Prefab', proctex: 'Textura integrada', sprite: 'Sprite integrado', sound: 'Sonido integrado', particle: 'Partículas', object: 'Objeto', sky: 'Cielo', fx: 'Efecto de pantalla', movement: 'Perfil de movimiento', map: 'Mapa (OSM)', geo: 'Mapa vectorial (OSM/KML/GeoJSON)', font: 'Fuente (para el Lienzo UI)', paquete: 'Paquete .nextco o juego compilado (.zip)' };
+const KIND_ICON = { item: '◇', folder: '📁', image: '🖼', model: '🧊', audio: '♪', video: '🎬', prefab: '◈', proctex: '▦', sprite: '👾', sound: '♪', particle: '✺', object: '■', sky: '☁', fx: '◐', movement: '🏃', map: '🗺', geo: '🌐', font: '🔤', paquete: '📦', lienzo: '🎨', fuente: '🅰' };
+const KIND_LABEL = { item: 'Objeto recogible', folder: 'Carpeta', image: 'Imagen', model: 'Modelo 3D', audio: 'Audio', video: 'Video', prefab: 'Prefab', proctex: 'Textura integrada', sprite: 'Sprite integrado', sound: 'Sonido integrado', particle: 'Partículas', object: 'Objeto', sky: 'Cielo', fx: 'Efecto de pantalla', movement: 'Perfil de movimiento', map: 'Mapa (OSM)', geo: 'Mapa vectorial (OSM/KML/GeoJSON)', font: 'Fuente (para el Lienzo UI y los textos del Lienzo 2D)', paquete: 'Paquete .nextco o juego compilado (.zip)', lienzo: 'Lienzo 2D (dibujo con capas)', fuente: 'Letras dibujadas (se editan en Lienzo 2D › Fuente)' };
 
 // ---------------- miniaturas 3D (usa el renderer principal con un render target pequeño) ----------------
 class Thumbs {
@@ -286,6 +286,12 @@ export class ResourceBrowser {
         A.push(['▶ Probar', () => audio.play('asset:' + it.data.id, { volume: 0.9 })]);
         A.push(['＋ Fuente 3D', () => this.place(it.name, () => defaultData('vacio', { name: stripExt(it.name), tag: 'Audio', audio: { ...AUDIO_DEFAULTS, src: 'asset:' + it.data.id } })), 'blue']);
         A.push(['Música', () => { app.settings.audio.musicTrack = 'asset:' + it.data.id; app.changed(); ui.toast('Música del proyecto'); }]);
+        break;
+      case 'lienzo':
+        A.push(['✎ Abrir en Lienzo 2D', async () => { const L = app.lienzo2d; if (L.sucio && L.doc) await L.guardar(true); await L.abrir(it.data.id); L.modo = 'dibujo'; await ui.ws.go('dibujo'); L.render(); L.encajar(); }, 'blue']);
+        break;
+      case 'fuente':
+        A.push(['✎ Editar letras', async () => { const L = app.lienzo2d; if (L.fSucio && L.fuente) await L.guardarFuente(true); L.fuente = JSON.parse(new TextDecoder().decode(await assets.buffer(it.data.id))); L.fuenteId = it.data.id; L.fUndo = []; L.fSucio = false; await ui.ws.go('dibujo'); L.modo = 'fuente'; L.render(); }, 'blue']);
         break;
       case 'video': A.push(['＋ Pantalla', () => this.place(it.name, () => defaultData('video', { asset: it.data.id, name: stripExt(it.name) })), 'blue']); break;
       case 'prefab': A.push(['＋ Colocar', () => this.placePrefab(it.data), 'blue']); break;

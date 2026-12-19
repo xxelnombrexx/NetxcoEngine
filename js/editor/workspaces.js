@@ -9,13 +9,14 @@ import { StatusBar } from './statusbar.js';
 import { NodeEditor } from './nodeeditor.js';
 import { RenderPanel } from './renderpanel.js';
 import { AnimEditor } from './animeditor.js';
+import { Lienzo2D } from './lienzo2d.js';
 import { LogicGraph } from './logicgraph.js';
 import { eventsToLogic, emptyLogic } from '../core/logic.js';
 
 const LKEY = 'nextco_wslayouts';
 const MESH_WS = ['malla', 'uv', 'pintura'];
 // espacio(s) dueños de cada herramienta: fuera de ellos, la herramienta se cierra
-const DUENO = { malla: MESH_WS, uv: ['uv'], pintura: ['pintura'], material: ['material'], logica: ['logica'], lienzo: ['lienzo'], mapa: ['mapas'], render: ['render'], animacion: ['animacion'] };
+const DUENO = { malla: MESH_WS, uv: ['uv'], pintura: ['pintura'], material: ['material'], logica: ['logica'], lienzo: ['lienzo'], mapa: ['mapas'], render: ['render'], animacion: ['animacion'], dibujo: ['dibujo'] };
 const ESPACIO_DE = { mapa: 'mapas', lienzo: 'lienzo', logica: 'logica', material: 'material' };
 // espacios con la pantalla partida (editor 2D + vista 3D)
 const SPLIT = { uv: 'uv', pintura: 'tp', material: 'ne', render: 'rd' };
@@ -37,6 +38,7 @@ export class Workspaces {
     this.nodes = app.nodeEd = new NodeEditor(app);
     this.renderP = app.renderPanel = new RenderPanel(app);
     this.animEd = app.animEd = new AnimEditor(app);
+    this.dibujo = app.lienzo2d = new Lienzo2D(app);
     this.bindSplit();
     // F1…F8 cambian de espacio
     addEventListener('keydown', (e) => {
@@ -93,7 +95,7 @@ export class Workspaces {
   /** qué herramientas están abiertas ahora */
   estado() {
     const app = this.app, w = app.worldEd;
-    return { malla: !!w.active, lienzo: !!app.uiEd?.active, mapa: this.ui.stack.includes('mapa'), logica: !!this.logic.isOpen, material: !!this.nodes.isOpen, render: !!this.renderP?.isOpen, animacion: !!this.animEd?.isOpen };
+    return { malla: !!w.active, lienzo: !!app.uiEd?.active, mapa: this.ui.stack.includes('mapa'), logica: !!this.logic.isOpen, material: !!this.nodes.isOpen, render: !!this.renderP?.isOpen, animacion: !!this.animEd?.isOpen, dibujo: !!this.dibujo?.isOpen };
   }
   /** cierra todo lo que no pertenece al espacio k y deja la pantalla en orden */
   limpiar(k) {
@@ -108,6 +110,7 @@ export class Workspaces {
     if (!D.logica.includes(k) && this.logic.isOpen) this.logic.close();
     if (!D.render.includes(k) && this.renderP?.isOpen) this.renderP.close();
     if (!D.animacion.includes(k) && this.animEd?.isOpen) this.animEd.close();
+    if (!D.dibujo.includes(k) && this.dibujo?.isOpen) this.dibujo.close();
     if (!D.lienzo.includes(k) && app.uiEd?.active) app.uiEd.close();
     if (!D.mapa.includes(k) && this.ui.stack.includes('mapa')) this.ui.close();
     const split = SPLIT[k];
@@ -121,6 +124,7 @@ export class Workspaces {
     if (!this.logic.isOpen) b.remove('logic-on');
     if (!this.renderP?.isOpen) b.remove('rd-on');
     if (!this.animEd?.isOpen) b.remove('an-on', 'ws-ansplit');
+    if (!this.dibujo?.isOpen) b.remove('lz-on');
     if (!split) { b.remove('ws-split', 'ws-uvsplit', 'ws-tpsplit', 'ws-nesplit', 'ws-rdsplit', 'ws-split-v'); this._r?.setProperty('--uvw', '0px'); this._r?.setProperty('--uvh', '0px'); }
     this.ui.layout(); this.ui.renderInspector(true);
     requestAnimationFrame(() => { app.engine.resize(); app.engine.invalidate?.(); });
@@ -147,6 +151,7 @@ export class Workspaces {
     if (k === 'logica') { this.logic.open(); return; }
     if (k === 'render') { this.setSplit(true, 'rd'); this.renderP.open(); return; }
     if (k === 'animacion') { this.animEd.open(); return; }
+    if (k === 'dibujo') { await this.dibujo.open(); return; }
     if (k === 'material') {   // nodos a la izquierda, vista 3D en modo Material a la derecha
       const sel = app.objects.get(app.selected)?.userData.entity;
       if (!sel || !(Array.isArray(sel.mats) && sel.mats.length) && sel.type !== 'malla') { await this.ensureMesh(); if (!vigente()) return; }
@@ -193,7 +198,7 @@ export class Workspaces {
   /** ¿sigue abierta la herramienta que define el espacio k? */
   propia(k, e = this.estado()) {
     if (MESH_WS.includes(k)) return e.malla;
-    return { lienzo: e.lienzo, mapas: e.mapa, logica: e.logica, material: e.material, render: e.render, animacion: e.animacion }[k] ?? true;
+    return { lienzo: e.lienzo, mapas: e.mapa, logica: e.logica, material: e.material, render: e.render, animacion: e.animacion, dibujo: e.dibujo }[k] ?? true;
   }
   /** pasa a k sin reabrir nada: la herramienta ya está abierta, solo se ordena el resto */
   adoptar(k) {
@@ -215,7 +220,7 @@ export class Workspaces {
   restoreLayout(k) {
     const s = this.layouts[k], L = this.ui.L; if (!L) return;
     if (!s) {   // primera vez en Render: sin paneles a los lados, para que quepan el resultado y la vista 3D
-      if (k === 'render' || k === 'animacion') { L.lOpen = false; L.rOpen = false; this.ui.saveLayout(); this.ui.layout(); }
+      if (k === 'render' || k === 'animacion' || k === 'dibujo') { L.lOpen = false; L.rOpen = false; this.ui.saveLayout(); this.ui.layout(); }
       return;
     }
     Object.assign(L, { pos: { ...s.pos }, tab: { ...s.tab }, float: structuredClone(s.float || {}) });

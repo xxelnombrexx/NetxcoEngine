@@ -1320,3 +1320,80 @@ body.ws-ansplit #ctxbar{display:none}
 .rd-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:repeating-conic-gradient(#3a3a3e 0 25%,#2c2c30 0 50%) 0 0/20px 20px}
 .wsb{min-width:62px}
 body[data-icons=chico] .wsb{min-width:50px}
+/* ---------- Lienzo 2D (v3.15) ---------- */
+#lienzo2d{position:fixed;z-index:15;top:calc(var(--edtop) + var(--wst));left:var(--dlw);right:var(--drw);bottom:var(--wsb);display:flex;flex-direction:column;background:#26272b;color:#e8e8ea;font:12px system-ui,sans-serif;overflow:hidden}
+#lienzo2d.hidden{display:none}
+body.lz-on #vgizmo,body.lz-on #vg-tab,body.lz-on #ctxbar{display:none!important}
+/* la barra de herramientas 3D (mover, girar, ▶) no sirve para dibujar: el lienzo usa ese alto */
+body.lz-on{--edtop:calc(24px + var(--safe-top))}
+body.lz-on #toolbar{display:none}
+#lienzo2d button{font:inherit;color:#eee;background:#3a3b40;border:1px solid #111;border-radius:5px;padding:3px 8px;min-height:30px;min-width:30px;cursor:pointer;flex:none;white-space:nowrap}
+#lienzo2d button.on{background:#e8e8ea;color:#111}
+#lienzo2d button:disabled{opacity:.4}
+#lienzo2d button.lz-go{background:#ff9a1a;color:#111;font-weight:700;border-color:#7a4300}
+#lienzo2d select,#lienzo2d input[type=number],#lienzo2d input[type=text],#lienzo2d textarea{background:#1b1c1f;color:#fff;border:1px solid #111;border-radius:4px;padding:3px 5px;min-height:30px;font:inherit;max-width:100%;box-sizing:border-box}
+#lienzo2d input[type=range]{accent-color:#ff9a1a;flex:1;min-width:60px}
+#lienzo2d input[type=color]{width:38px;height:30px;padding:0;border:1px solid #111;border-radius:4px;background:none;flex:none}
+.lz-bar{display:flex;align-items:center;gap:4px;padding:4px 6px;overflow-x:auto;overflow-y:hidden;flex:none;background:#1d1e21;border-bottom:1px solid #000;scrollbar-width:thin}
+.lz-bar select{max-width:150px;flex:none}
+.lz-seg{display:flex;gap:2px;flex:none}
+.lz-sep{width:1px;align-self:stretch;background:#3a3b40;margin:0 3px;flex:none}
+.lz-main{flex:1;min-height:0;display:flex}
+.lz-tools{flex:none;width:44px;display:flex;flex-direction:column;gap:3px;padding:4px;overflow-y:auto;background:#1d1e21;border-right:1px solid #000;scrollbar-width:none}
+#lienzo2d .lz-tool{width:36px;height:34px;padding:0;font-size:16px}
+#lienzo2d .lz-color{width:36px;height:30px;padding:0;border:2px solid #e8e8ea;margin-top:4px}
+.lz-view{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden;background:#1b1c1f;display:flex;align-items:center;justify-content:center}
+.lz-cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;display:block}
+.lz-info{position:absolute;left:6px;bottom:4px;font-size:11px;opacity:.7;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}
+.lz-side{flex:none;width:238px;overflow-y:auto;overflow-x:hidden;background:#232428;border-left:1px solid #000;padding:2px 0 40px;-webkit-overflow-scrolling:touch}
+.lz-sec{border-bottom:1px solid #18191b;padding:2px 8px 6px}
+.lz-sec>summary{font-weight:700;padding:6px 0;cursor:pointer;list-style-position:inside;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lz-sec .lz-sec{padding:2px 0 4px;border:0}
+.lz-row{display:flex;align-items:center;gap:6px;margin:3px 0}
+.lz-row>label{width:72px;flex:none;opacity:.75;font-size:11px}
+.lz-ctl{flex:1;min-width:0;display:flex;align-items:center;gap:4px}
+.lz-ctl>select,.lz-ctl>input[type=text],.lz-ctl>input[type=number]{flex:1;min-width:0}
+.lz-ctl output{width:44px;flex:none;font-variant-numeric:tabular-nums;font-size:11px;text-align:right}
+.lz-chk{display:flex;align-items:center;gap:5px;margin:4px 0;min-height:26px}
+.lz-hint{opacity:.6;font-size:11px;margin:4px 0;line-height:1.35}
+.lz-colrow{display:flex;align-items:center;gap:8px}
+.lz-pal{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin-top:6px}
+#lienzo2d .lz-sw{min-width:0;min-height:0;height:24px;padding:0;border:1px solid #111;border-radius:4px}
+#lienzo2d .lz-sw.on{outline:2px solid #ff9a1a;outline-offset:1px}
+.lz-capas{display:flex;flex-direction:column;gap:2px;max-height:210px;overflow-y:auto;margin-bottom:4px}
+.lz-capa{display:flex;align-items:center;gap:5px;padding:2px 4px;border-radius:5px;background:#2b2c31;cursor:pointer;min-height:32px}
+.lz-capa.sel{background:#3d5f99}
+#lienzo2d .lz-ojo{min-width:28px;min-height:28px;padding:0;background:transparent;border-color:transparent}
+#lienzo2d .lz-ojo.off{opacity:.45}
+.lz-tipo{opacity:.7;font-size:11px;flex:none}
+.lz-nom{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lz-acts{display:flex;flex-wrap:wrap;gap:3px;margin:4px 0}
+.lz-texto{width:100%;resize:vertical;margin:4px 0}
+.lz-estilo{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:3px 0;border-top:1px solid #2e2f34}
+.lz-estilo .lz-chk{width:100%;margin:0}
+.lz-mini{display:flex;align-items:center;gap:3px;flex:1 1 100%}
+.lz-mini i{font-style:normal;width:62px;opacity:.7;font-size:11px;flex:none}
+/* modo Fuente */
+#lienzo2d[data-modo=fuente] .lz-tools{width:150px}
+.lz-chars{display:flex;flex-wrap:wrap;gap:2px;align-content:flex-start}
+.lz-chg{width:100%;font-size:10px;opacity:.6;margin:6px 0 1px;text-transform:uppercase}
+#lienzo2d .lz-ch{width:30px;min-width:30px;height:30px;padding:0;font:14px/1 monospace;opacity:.6}
+#lienzo2d .lz-ch.lleno{opacity:1;border-color:#5a6b8a}
+#lienzo2d .lz-ch.on{background:#ff9a1a;color:#111;opacity:1}
+.lz-grid{touch-action:none;cursor:crosshair;box-shadow:0 2px 10px #0008;image-rendering:pixelated}
+.lz-prueba{display:block;max-width:100%;image-rendering:pixelated;border-radius:4px;margin-top:4px}
+/* vertical (celular de pie): herramientas arriba, propiedades abajo */
+@media (max-aspect-ratio:1/1){
+  .lz-main{flex-direction:column}
+  .lz-tools{width:auto!important;height:auto;flex-direction:row;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid #000}
+  #lienzo2d[data-modo=fuente] .lz-tools{max-height:112px;overflow-y:auto}
+  #lienzo2d[data-modo=fuente] .lz-chars{flex-wrap:wrap}
+  .lz-side{width:auto;max-height:42%;border-left:0;border-top:1px solid #000}
+  #lienzo2d .lz-color{margin:0 0 0 4px}
+}
+/* celular acostado (poco alto): herramientas en dos columnas para que se vean todas */
+@media (max-height:520px) and (min-aspect-ratio:1/1){
+  #lienzo2d[data-modo=dibujo] .lz-tools{display:grid;grid-template-columns:repeat(2,34px);grid-auto-rows:31px;width:auto;gap:3px;align-content:start}
+  #lienzo2d[data-modo=dibujo] .lz-tool{width:34px;height:31px;min-height:0;font-size:15px}
+  #lienzo2d[data-modo=dibujo] .lz-color{grid-column:span 2;width:auto;height:26px;min-height:0;margin:0}
+}

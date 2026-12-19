@@ -127,7 +127,20 @@ export class RenderPanel {
         this.fila('Exposición', ...this.rango('exposicion', 0.1, 4, 0.05)),
         this.fila('Fondo', this.seg('fondo', [['transparente', 'Transparente'], ['mundo', 'Mundo'], ['color', 'Color']])),
         c.fondo === 'color' ? this.fila('Color de fondo', this.color('fondoColor')) : null,
-        this.fila('', this.chk('niebla', 'Con niebla'))));
+        this.fila('', this.chk('niebla', 'Con niebla'))),
+      this.seccionLienzo());
+  }
+  /** lienzo 2D encima del render (títulos, marcos, logos); en animación, cada capa con su tramo de tiempo */
+  seccionLienzo() {
+    const docs = assets.list('lienzo'), id = this.cfg.lienzo || '';
+    const existe = !id || docs.some(d => d.id === id);
+    return this.seccion('Lienzo encima',
+      this.fila('Lienzo', h('select', { onchange: (e) => this.set('lienzo', e.target.value, false) },
+        h('option', { value: '', selected: !id || null }, 'Ninguno'),
+        ...docs.map(d => h('option', { value: d.id, selected: d.id === id || null }, d.name.replace(/\.lienzo$/, ''))),
+        !existe ? h('option', { value: id, selected: true }, '(borrado)') : null)),
+      h('div', { class: 'rd-pre' }, h('button', { onclick: () => this.app.ui.ws?.go('dibujo') }, '✎ Abrir Lienzo 2D')),
+      h('p', { class: 'rd-hint' }, docs.length ? 'Se dibuja encima de la imagen y de cada fotograma de la animación, sin deformarse. Las capas con «Tiempo en video» aparecen solo en su tramo.' : 'Crea un lienzo en el espacio Lienzo 2D (títulos, marcos, logos) y elígelo aquí.'));
   }
   pag_sombreado() {
     const c = this.cfg;

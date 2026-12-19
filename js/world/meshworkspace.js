@@ -417,7 +417,7 @@ export const MeshWorkspace = {
       if (isTyping() || this.app.playing) return;
       const k = e.key.toLowerCase(), stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
       // Tab: entrar / salir del editor de malla
-      if (e.key === 'Tab' && !e.ctrlKey && !this.app.uiEd?.active) {
+      if (e.key === 'Tab' && !e.ctrlKey && !this.app.uiEd?.active && !this.app.lienzo2d?.isOpen) {   // en Lienzo 2D, Tab no abre la malla
         stop();
         if (this.active) return this.close();
         const sel = this.app.objects.get(this.app.selected)?.userData.entity;

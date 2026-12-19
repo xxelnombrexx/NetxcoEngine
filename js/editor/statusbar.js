@@ -82,6 +82,14 @@ export class StatusBar {
     }
     if (w?.active && w.radiusModal) return { title: w.radiusModal.what === 'radio' ? 'Radio del pincel' : 'Fuerza del pincel', hints: [['m:mover', 'Ajustar'], ['m:izq', 'Confirmar'], ['Esc', 'Cancelar']] };
     if (app.editor?.gizmo?.dragging) return { title: 'Transformando', hints: M ? [['m:izq', 'Soltar para confirmar'], ['Ctrl+Z', 'Deshacer']] : [['t:1', 'Suelta para confirmar'], ['t:2', 'Tocar con 2 dedos: deshacer']] };
+    // Lienzo 2D (dibujo y letras)
+    if (app.lienzo2d?.isOpen) {
+      const L = app.lienzo2d;
+      if (L.modo === 'fuente') return { title: 'Letras', hints: [[M ? 'm:izq' : 't:1', 'Pintar o borrar cuadros'], ['Ctrl+Z', 'Deshacer'], ['Ctrl+S', 'Guardar .ttf']] };
+      return { title: 'Lienzo 2D', hints: M
+        ? [['m:izq', 'Dibujar'], ['m:central', 'Mover la vista'], ['m:rueda', 'Zoom'], ['B P E G', 'Pincel, lápiz, borrador, relleno'], ['[ ]', 'Tamaño'], ['Ctrl+Z', 'Deshacer']]
+        : [['t:1', 'Dibujar'], ['t:2', 'Mover y zoom'], ['✋', 'Solo mover']] };
+    }
     // nodos de material (espacio Material)
     if (app.nodeEd?.isOpen && (this.zone === 'nodos' || (!M && ws === 'material'))) return { title: 'Nodos de material', hints: M
       ? [['m:izq', 'Arrastrar salida → entrada: unir'], ['m:izq', 'Título: mover el bloque'], ['m:izq', 'Fondo: mover la vista'], ['m:rueda', 'Zoom'], ['Mayús+A', 'Agregar nodo'], ['Supr', 'Borrar nodo'], ['F', 'Encuadrar']]

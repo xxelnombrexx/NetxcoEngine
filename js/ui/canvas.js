@@ -19,6 +19,13 @@ export async function registerFonts() {
     try { const u = await assets.url(a.id); const f = new FontFace('uf_' + a.id, `url(${u})`); await f.load(); document.fonts.add(f); } catch (e) { console.warn('Fuente', a.name, e); }
   }
 }
+/** vuelve a cargar una fuente cuyo archivo cambió con el mismo id (las letras dibujadas en Lienzo 2D) */
+export async function recargarFuente(id) {
+  const fam = 'uf_' + id;
+  for (const f of [...document.fonts]) if (f.family === fam || f.family === `"${fam}"`) document.fonts.delete(f);
+  loadedFonts.add(id);
+  const u = await assets.url(id); const f = new FontFace(fam, `url(${u})`); await f.load(); document.fonts.add(f);
+}
 export function fontOptions() {
   return [...BUILTIN_FONTS, ...assets.list('font').map(a => ({ value: `"uf_${a.id}"`, label: '🔤 ' + a.name.replace(/\.[^.]+$/, '') }))];
 }
