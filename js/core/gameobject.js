@@ -405,15 +405,23 @@ export async function buildVisual(g, d) {
       if (key.startsWith('q:')) tex = quadTexture(key.slice(2));
       else if (key.startsWith('img:')) { try { tex = await assets.texture(key.slice(4)); } catch { tex = null; } }
       else tex = getProcTexture(key);
-      const base = q.unlit ? new THREE.MeshBasicMaterial({ color: d.color || '#ffffff' }) : new THREE.MeshLambertMaterial({ color: d.color || '#ffffff' });
-      const mat = r32Material(base, { affine: false });
-      if (tex) { mat.map = tex; }
-      mat.alphaTest = q.cutout ?? 0.5; mat.side = THREE.DoubleSide;
+      let mat;
+      if (q.lib && d.mats?.[0]) mat = threeMaterial(d.mats[0]);   // cartel hecho en Render: material del proyecto (color + normal)
+      else {
+        const base = q.unlit ? new THREE.MeshBasicMaterial({ color: d.color || '#ffffff' }) : new THREE.MeshLambertMaterial({ color: d.color || '#ffffff' });
+        mat = r32Material(base, { affine: false });
+        if (tex) { mat.map = tex; }
+        mat.alphaTest = q.cutout ?? 0.5; mat.side = THREE.DoubleSide;
+      }
       const geo = new THREE.PlaneGeometry(1, 1); geo.translate(0, 0.5, 0);    // pivote abajo: crece desde el suelo
-      const mesh = new THREE.Mesh(geo, mat);
-      if (q.billboard === 'vertical') g.userData.billboardY = mesh;
-      else if (q.billboard === 'completo') g.userData.billboardFull = mesh;
-      g.add(mesh);
+      const planos = Math.max(1, Math.min(4, q.planos || 1));
+      for (let k = 0; k < planos; k++) {   // cruzado (2) o estrella (3): planos girados alrededor del eje vertical
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.y = (k * Math.PI) / planos;
+        if (planos === 1 && q.billboard === 'vertical') g.userData.billboardY = mesh;
+        else if (planos === 1 && q.billboard === 'completo') g.userData.billboardFull = mesh;
+        g.add(mesh);
+      }
       break;
     }
     case 'camara': {

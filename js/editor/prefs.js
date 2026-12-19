@@ -3,7 +3,7 @@
 import { h } from './dom.js';
 
 const KEY = 'nextco_prefs';
-export const WS_ALL = ['escena', 'malla', 'uv', 'pintura', 'material', 'lienzo', 'mapas', 'logica', 'jugar'];
+export const WS_ALL = ['escena', 'malla', 'uv', 'pintura', 'material', 'lienzo', 'mapas', 'logica', 'render', 'jugar'];
 export const PREF_DEFAULTS = {
   theme: 'claro', scale: 100, icons: 'grande', font: 'clasica', accent: '#000000', floatOpacity: 95, labels: true, anim: true,
   wsPos: 'abajo', panelW: 100, portraitBottom: true, statusBar: true, statusStats: true, ctxBar: true,
@@ -75,6 +75,7 @@ export const WS_INFO = {
   lienzo: { label: 'Lienzo UI', d: 'M3 5h18v14H3z M7 9h6 M7 13h10' },
   mapas: { label: 'Mapas', d: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14' },
   logica: { label: 'Lógica', d: 'M3 5h7v5H3z M14 14h7v5h-7z M10 7.5h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2' },
+  render: { label: 'Render', d: 'M3 8h4l2-3h6l2 3h4v11H3z M12 10a3.5 3.5 0 1 0 0.01 0z' },
   jugar: { label: 'Jugar', d: 'M7 4l13 8-13 8z' },
 };
 export const icon = (d, s = 22) => { const ns = 'http://www.w3.org/2000/svg', sv = document.createElementNS(ns, 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('width', s); sv.setAttribute('height', s); sv.setAttribute('aria-hidden', 'true'); sv.setAttribute('fill', 'none'); sv.setAttribute('stroke', 'currentColor'); sv.setAttribute('stroke-width', '1.8'); sv.setAttribute('stroke-linecap', 'round'); sv.setAttribute('stroke-linejoin', 'round'); const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); sv.append(p); return sv; };

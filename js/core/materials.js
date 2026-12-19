@@ -159,6 +159,7 @@ export function applyProps(mat, m) {
   mat.side = m.side === 'ambas' ? THREE.DoubleSide : THREE.FrontSide;
   mat.transparent = m.blend === 'mezcla'; mat.depthWrite = m.blend !== 'mezcla';
   mat.opacity = m.opacity; mat.alphaTest = m.blend === 'recorte' ? m.alphaCut : 0;
+  mat.alphaHash = m.blend === 'tramado';   // tramado: puntos opacos o vacíos según el alfa (sin ordenar, sin bordes duros)
   if (!m.unlit && mat.isMeshPhongMaterial) {
     // rugoso → brillo ancho y débil; liso → brillo chico e intenso; el metal tiñe el brillo con su color
     const liso = 1 - Math.min(1, Math.max(0, m.rough));

@@ -109,7 +109,7 @@ export function materialGroup(ui, g, d) {
     }, 'mini')) : null,
     cell('Emisión', color(m.emissive, (v) => set({ emissive: v })), paint('emissive')), R('  Fuerza', 'emissiveStrength', 0, 20, 0.1), M('  Mapa de emisión', 'emissiveMap', true),
     R('Alfa', 'opacity', 0, 1, 0.01, pct),
-    cell('Modo de alfa', select([{ value: 'opaco', label: 'Opaco' }, { value: 'recorte', label: 'Recorte (hojas, rejas)' }, { value: 'mezcla', label: 'Mezcla (vidrio, humo)' }], m.blend, (v) => set({ blend: v }, true))),
+    cell('Modo de alfa', select([{ value: 'opaco', label: 'Opaco' }, { value: 'recorte', label: 'Recorte (hojas, rejas)' }, { value: 'tramado', label: 'Tramado (carteles, pelo)' }, { value: 'mezcla', label: 'Mezcla (vidrio, humo)' }], m.blend, (v) => set({ blend: v }, true))),
     m.blend === 'recorte' ? R('  Umbral de recorte', 'alphaCut', 0, 1, 0.01) : null);
   const extras = group('✦ Más (capa transparente, tela, vidrio)',
     R('Capa transparente', 'clearcoat', 0, 1, 0.01), m.clearcoat > 0 ? R('  Rugosidad de la capa', 'clearcoatRough', 0, 1, 0.01) : null,
