@@ -94,7 +94,7 @@ export class Editor {
   onGizmoEnd() {
     const g = this.gizmo.object; if (!g) return;
     const d = g.userData.entity; if (!d) return;
-    if (this.app.ui?.anim?.recording) return;
+    if (this.app.ui?.anim?.recording || this.app.animEd?.grabando(g)) return;
     const rebuild = this.gizmo.mode === 'scale' && d.uvMundo && (d.type === 'cubo' || d.type === 'plano');
     this.app.updateEntity(d.id, { rebuild });
   }

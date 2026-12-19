@@ -272,9 +272,11 @@ export class UI {
   open(name) {
     window.nxLog?.('panel', name);
     if (name === 'inspector' || name === 'hierarchy') { this.toggleDock(name === 'inspector' ? 'right' : 'left', true); if (name === 'inspector') this.renderInspector(true); return; }
+    if (name === 'animation' && this.ws) { this.ws.go('animacion'); return; }   // v3.14: la animación tiene su propio espacio
     this.leave(); this.stack = [name]; this.show();
   }
   push(name) {
+    if (name === 'animation' && this.ws) { this.ws.go('animacion'); return; }
     if (!this.current) return this.open(name);
     this.leave(); this.stack.push(name); this.show();
   }
@@ -390,6 +392,7 @@ export class UI {
   }
   // llamado por el editor cuando el gizmo mueve un objeto: si se está grabando, crea claves y no toca la pose base
   animRecording(g) {
+    if (this.app.animEd?.isOpen) return this.app.animEd.grabar(g);   // el editor de animación nuevo manda
     const A = this.anim;
     if (!A.recording || this.current !== 'animation' || g.userData.entity.id !== A.id) return false;
     const clip = g.userData.entity.animator?.clips.find(c => c.name === A.clip);

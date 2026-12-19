@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.13",
+ "version": "3.14",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -118,6 +118,9 @@
   "js/core/oclusion.worker.js",
   "js/editor/monitor.js",
     "js/editor/renderpanel.js",
+    "js/editor/animeditor.js",
+    "js/core/skeleton.js",
+    "js/core/webm.js",
     "js/core/render.js"
  ]
 }

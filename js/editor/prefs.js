@@ -3,7 +3,7 @@
 import { h } from './dom.js';
 
 const KEY = 'nextco_prefs';
-export const WS_ALL = ['escena', 'malla', 'uv', 'pintura', 'material', 'lienzo', 'mapas', 'logica', 'render', 'jugar'];
+export const WS_ALL = ['escena', 'malla', 'uv', 'pintura', 'material', 'lienzo', 'mapas', 'logica', 'animacion', 'render', 'jugar'];
 export const PREF_DEFAULTS = {
   theme: 'claro', scale: 100, icons: 'grande', font: 'clasica', accent: '#000000', floatOpacity: 95, labels: true, anim: true,
   wsPos: 'abajo', panelW: 100, portraitBottom: true, statusBar: true, statusStats: true, ctxBar: true,
@@ -75,6 +75,7 @@ export const WS_INFO = {
   lienzo: { label: 'Lienzo UI', d: 'M3 5h18v14H3z M7 9h6 M7 13h10' },
   mapas: { label: 'Mapas', d: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14' },
   logica: { label: 'Lógica', d: 'M3 5h7v5H3z M14 14h7v5h-7z M10 7.5h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2' },
+  animacion: { label: 'Animación', d: 'M4 6h16v12H4z M4 9h16 M4 15h16 M8 6v3 M12 6v3 M16 6v3 M8 15v3 M12 15v3 M16 15v3 M10 11l4 1.5-4 1.5z' },
   render: { label: 'Render', d: 'M3 8h4l2-3h6l2 3h4v11H3z M12 10a3.5 3.5 0 1 0 0.01 0z' },
   jugar: { label: 'Jugar', d: 'M7 4l13 8-13 8z' },
 };

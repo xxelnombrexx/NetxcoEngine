@@ -18,6 +18,9 @@
 //    editor no las cuenta y no se recompila ningún sombreador suyo.
 //  · Si algo se recorta (muestras, resolución) se avisa en `avisos`.
 import * as THREE from 'three';
+import { guardarPoses, restaurarPoses, aplicarEscena, duracionEscena } from './animation.js';
+import { crearVideo } from './webm.js';
+import { writeZip } from './zip.js';
 
 const CAPA = 30;   // capa de cámara reservada para el render
 const nada = () => {};
@@ -54,6 +57,7 @@ export const RENDER_DEFAULTS = {
   pasadas: { color: true, albedo: false, normal: true, alfa: false, profundidad: false },
   normalDX: false,            // mapa normal con el verde invertido
   vistas: 8,                  // vistas del giro (hoja de sprites)
+  anim: { desde: 0, hasta: 47, fps: 24, paso: 1, formato: 'webm', camFija: true },   // animación (fotogramas)
   cartel: { tipo: 'vertical', metodo: 'recorte', corte: 0.5, normal: 0.36, dobleCara: true, sinLuz: false, reemplazar: 'no' },
 };
 export const PASADAS = { color: 'Color', albedo: 'Albedo', normal: 'Normal', alfa: 'Alfa', profundidad: 'Profundidad' };
@@ -65,7 +69,7 @@ const LADO_MAX = { alto: 8192, medio: 4096, bajo: 4096, seguro: 2048 };
 
 export function cfgCompleta(c = {}) {
   const d = structuredClone(RENDER_DEFAULTS);
-  return { ...d, ...c, pasadas: { ...d.pasadas, ...(c.pasadas || {}) }, cartel: { ...d.cartel, ...(c.cartel || {}) } };
+  return { ...d, ...c, pasadas: { ...d.pasadas, ...(c.pasadas || {}) }, cartel: { ...d.cartel, ...(c.cartel || {}) }, anim: { ...d.anim, ...(c.anim || {}) } };
 }
 
 // ---------------------------------------------------------------- MatCaps
@@ -247,7 +251,7 @@ function base(dir) {
 }
 
 /** Calcula la cámara y el cuadro sin dibujar nada (también sirve para el marco en la vista 3D). */
-export function encuadre(app, cfg, giroExtra = 0) {
+export function encuadre(app, cfg, giroExtra = 0, extra = null) {
   const avisos = [];
   const nivel = app.engine.nivel || 'medio';
   let W = Math.max(8, Math.round(+cfg.resX * (+cfg.pct || 100) / 100)), H = Math.max(8, Math.round(+cfg.resY * (+cfg.pct || 100) / 100));
@@ -256,6 +260,7 @@ export function encuadre(app, cfg, giroExtra = 0) {
   const grupos = vista || cfg.lente === 'pano' ? [...app.objects.values()].filter(g => g.visible) : objetivos(app, cfg);
   const mallas = mallasDe(grupos);
   const P = puntos(mallas);
+  if (extra?.length) P.push(...extra);   // puntos de otras poses (animación con cámara fija)
   let cam, dir, centro = new THREE.Vector3(), rect, tam = null;
 
   if (vista && cfg.lente !== 'pano') {   // la vista del editor tal cual
@@ -337,7 +342,7 @@ export async function renderizar(app, cfgIn, opt = {}) {
   const avisar = opt.onProgress || nada;
   window.nxLog?.('render', `${cfg.lente} ${cfg.resX}×${cfg.resY} ${cfg.muestras} m`);
   const t0 = performance.now();
-  const E = encuadre(app, cfg, opt.giro || 0);
+  const E = opt.E || encuadre(app, cfg, opt.giro || 0);   // opt.E: mismo cuadro para todos los fotogramas de una animación
   const { W, H, s, cam, rect, mallas } = E;
   const ren = app.engine.renderer, scene = app.engine.scene;
   let pasadas = Object.keys(PASADAS).filter(k => cfg.pasadas[k]);
@@ -458,7 +463,7 @@ export async function renderizar(app, cfgIn, opt = {}) {
   }
   for (const k of Object.keys(imagenes)) if (!pasadas.includes(k)) delete imagenes[k];
   const ms = Math.round(performance.now() - t0);
-  return { imagenes, W, H, s, ms, avisos: E.avisos, tam: E.tam, cfg, dir: E.dir };
+  return { imagenes, W, H, s, ms, avisos: E.avisos, tam: E.tam, cfg, dir: E.dir, E };
 }
 const cd0 = (c) => c.length === 6;
 
@@ -603,3 +608,76 @@ export function aCanvas(img) {
   return c;
 }
 export function aPNG(img) { return new Promise((ok, mal) => aCanvas(img).toBlob(b => b ? ok(b) : mal(new Error('No se pudo crear el PNG')), 'image/png')); }
+
+// ---------------------------------------------------------------- animación (fotogramas)
+export { duracionEscena };
+export const FORMATOS_ANIM = { webm: 'Video WebM', png: 'Secuencia PNG (.zip)', hoja: 'Hoja de sprites (PNG)' };
+/**
+ * Renderiza los fotogramas [desde, hasta] de la animación de la escena con la cámara de
+ * render y los guarda en el formato pedido. Cada fotograma se codifica al tiro (no se
+ * guardan todas las imágenes en memoria). Devuelve { blob, tipo, W, H, n, ms, avisos, primero }.
+ * opt.cancelado() → true para parar.
+ */
+export async function renderizarAnimacion(app, cfgIn, opt = {}) {
+  const cfg = cfgCompleta(cfgIn), A = cfg.anim;
+  const fps = Math.max(1, Math.min(60, +A.fps || 24)), paso = Math.max(1, Math.round(+A.paso || 1));
+  const f0 = Math.max(0, Math.round(+A.desde || 0)), f1 = Math.max(f0, Math.round(+A.hasta || 0));
+  const cuadros = []; for (let f = f0; f <= f1; f += paso) cuadros.push(f);
+  const tope = { alto: 2400, medio: 1200, bajo: 600, seguro: 240 }[app.engine.nivel || 'medio'] || 600;
+  const avisos = [];
+  if (cuadros.length > tope) { cuadros.length = tope; avisos.push(`Se renderizan ${tope} fotogramas como máximo en este aparato`); }
+  const solo = { ...cfg, pasadas: { color: true }, cavidad: cfg.cavidad, lente: cfg.lente === 'pano' ? 'persp' : cfg.lente };
+  const t0 = performance.now();
+  window.nxLog?.('render animación', `${cuadros.length} f ${A.formato}`);
+  const poses = guardarPoses(app);
+  // cámara fija con encuadre automático: el cuadro abarca todo el recorrido, no solo el primer fotograma
+  let Ebase = null;
+  if (A.camFija && solo.auto && solo.objetivo !== 'vista') {
+    try {
+      const extra = [], n = Math.min(16, cuadros.length);
+      for (let k = 0; k < n; k++) {
+        aplicarEscena(app, cuadros[Math.round((k * (cuadros.length - 1)) / Math.max(1, n - 1))] / fps);
+        const E0 = encuadre(app, solo), caja = new THREE.Box3().setFromPoints(puntos(E0.mallas));
+        if (!caja.isEmpty()) for (let i = 0; i < 8; i++) extra.push(new THREE.Vector3(i & 1 ? caja.max.x : caja.min.x, i & 2 ? caja.max.y : caja.min.y, i & 4 ? caja.max.z : caja.min.z));
+      }
+      aplicarEscena(app, cuadros[0] / fps);
+      Ebase = encuadre(app, solo, 0, extra);
+    } catch (e) { console.warn(e); Ebase = null; }
+  }
+  let video = null, zipF = [], hoja = null, hojaCx = null, cols = 1, lado = [0, 0], E = null, primero = null, W = 0, H = 0;
+  try {
+    for (let i = 0; i < cuadros.length; i++) {
+      if (opt.cancelado?.()) { avisos.push('Render detenido: se guardó hasta el fotograma ' + cuadros[Math.max(0, i - 1)]); break; }
+      aplicarEscena(app, cuadros[i] / fps);
+      const R = await renderizar(app, solo, { E: A.camFija ? (E || Ebase) : null });
+      if (A.camFija && !E) E = R.E;
+      if (i === 0) avisos.push(...R.avisos);
+      const img = R.imagenes.color; W = img.w; H = img.h;
+      const cv = aCanvas(img);
+      if (!primero) primero = img;
+      if (A.formato === 'webm') {
+        if (!video) { video = await crearVideo({ w: W, h: H, fps: fps / paso, alfa: cfg.fondo === 'transparente' }); if (cfg.fondo === 'transparente' && !video.conAlfa) avisos.push('Este navegador no guarda video con transparencia: el fondo sale de color'); }
+        await video.agregar(cv, cfg.fondo === 'color' ? cfg.fondoColor : '#000000');
+      } else if (A.formato === 'png') {
+        const b = await aPNG(img); zipF.push({ name: `fotograma_${String(cuadros[i]).padStart(4, '0')}.png`, data: b });
+      } else {
+        if (!hoja) {
+          const n = cuadros.length, max = { alto: 8192, medio: 4096, bajo: 4096, seguro: 2048 }[app.engine.nivel || 'medio'] || 4096;
+          cols = Math.ceil(Math.sqrt(n)); const filas = Math.ceil(n / cols);
+          const k = Math.min(1, max / (cols * W), max / (filas * H));
+          lado = [Math.max(1, Math.floor(W * k)), Math.max(1, Math.floor(H * k))];
+          if (k < 1) avisos.push(`Cada cuadro de la hoja se achicó a ${lado[0]}×${lado[1]} para no pasar de ${max} px`);
+          hoja = document.createElement('canvas'); hoja.width = cols * lado[0]; hoja.height = filas * lado[1]; hojaCx = hoja.getContext('2d');
+        }
+        hojaCx.drawImage(cv, (i % cols) * lado[0], Math.floor(i / cols) * lado[1], lado[0], lado[1]);
+      }
+      opt.onProgress?.(i + 1, cuadros.length, cuadros[i]);
+    }
+  } catch (e) { video?.cancelar(); throw e; }
+  finally { restaurarPoses(app, poses); app.engine.invalidate?.(); }
+  let blob = null, tipo = A.formato, extra = {};
+  if (A.formato === 'webm' && video) { blob = await video.cerrar(); extra.alfa = video.conAlfa; }
+  else if (A.formato === 'png' && zipF.length) blob = new Blob([await writeZip(zipF)], { type: 'application/zip' });
+  else if (hoja) { blob = await new Promise((ok) => hoja.toBlob(ok, 'image/png')); extra.hoja = { cols, filas: Math.ceil(cuadros.length / cols), lado, n: cuadros.length, fps: fps / paso }; }
+  return { blob, tipo, W, H, n: cuadros.length, fps: fps / paso, ms: Math.round(performance.now() - t0), avisos: [...new Set(avisos)], primero, ...extra };
+}

@@ -3,6 +3,7 @@ import { threeMaterial, ensureMats, objectMaterials } from './materials.js';
 import { buildVehicleMesh, VEHICLE_DEFAULTS } from '../game/vehicles.js';
 import { LIFE_DEFAULTS, MISSION_DEFAULTS } from '../play/citylife.js';
 import * as THREE from 'three';
+import { aplicarEsqueleto } from './skeleton.js';
 import { getProcTexture, getSprite, getSpriteSource } from './textures.js';
 import { presetConfig } from './particles.js';
 import { controllerFromPreset } from '../play/controller.js';
@@ -449,6 +450,9 @@ export async function buildVisual(g, d) {
       break;
     }
   }
+  // huesos propios (v3.14): las mallas pasan a tener piel atada al esqueleto
+  if (d.esqueleto?.huesos?.length) { try { aplicarEsqueleto(g, d); } catch (e) { console.warn('Esqueleto', e); window.nxLog?.('esqueleto falló', e.message); } }
+  else g.userData.huesos = null;
 }
 
 export function applyTransform(g, d) {
