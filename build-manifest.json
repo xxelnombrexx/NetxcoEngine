@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.15",
+ "version": "3.16",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -122,6 +122,10 @@
     "js/core/skeleton.js",
     "js/core/webm.js",
     "js/core/ttf.js",
+    "js/core/gamepad.js",
+    "js/ui/padui.js",
+    "js/editor/padeditor.js",
+    "js/play/padplay.js",
     "js/core/lienzo.js",
     "js/editor/lienzo2d.js",
     "js/core/render.js"

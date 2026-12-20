@@ -1397,3 +1397,46 @@ body.lz-on #toolbar{display:none}
   #lienzo2d[data-modo=dibujo] .lz-tool{width:34px;height:31px;min-height:0;font-size:15px}
   #lienzo2d[data-modo=dibujo] .lz-color{grid-column:span 2;width:auto;height:26px;min-height:0;margin:0}
 }
+/* ---------- Mando (v3.16) ---------- */
+.pad-ico{display:inline-block;vertical-align:middle;flex:none}
+#statusbar .pad-ico{height:14px;width:auto;margin-right:1px}
+.pad-k{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.pad-k .pad-ico{height:18px;width:auto}
+#pad-foco,#pad-foco-juego{position:fixed;z-index:990;pointer-events:none;border:2.5px solid #ff9a1a;border-radius:7px;box-shadow:0 0 0 2px #000a,0 0 14px #ff9a1a99;transition:left .09s,top .09s,width .09s,height .09s}
+#pad-foco.hidden,#pad-foco-juego.hidden,#pad-puntero.hidden,#pad-mira.hidden,#pad-rueda.hidden{display:none}
+#pad-puntero{position:fixed;left:0;top:0;z-index:991;pointer-events:none;filter:drop-shadow(0 1px 2px #000a);will-change:transform}
+#pad-mira{position:fixed;left:0;top:0;z-index:17;pointer-events:none;width:0;height:0}
+#pad-mira::before,#pad-mira::after{content:'';position:absolute;background:#fff;box-shadow:0 0 0 1px #000a}
+#pad-mira::before{left:-9px;top:-1px;width:18px;height:2px}
+#pad-mira::after{left:-1px;top:-9px;width:2px;height:18px}
+#pad-mira.manip::before,#pad-mira.manip::after{background:#ff9a1a}
+#pad-rueda{position:fixed;inset:0;z-index:985;display:flex;align-items:center;justify-content:center;background:#0006;pointer-events:none;font:12px system-ui,sans-serif;color:#fff}
+#pad-rueda .pr-disco{position:absolute;width:284px;height:284px;border-radius:50%;background:radial-gradient(circle,#2b2c31ee 0 34%,#1d1e22e6 35% 100%);box-shadow:0 6px 30px #000c;border:1px solid #000}
+#pad-rueda .pr-it{position:absolute;width:76px;margin-left:-38px;margin-top:-26px;left:50%;top:50%;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;line-height:1.1;opacity:.85}
+#pad-rueda .pr-it i{font-style:normal;font-size:19px;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:#3a3b40;border:1px solid #111}
+#pad-rueda .pr-it i.pr-color{border:2px solid #fff}
+#pad-rueda .pr-it span{font-size:10.5px;max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 2px #000}
+#pad-rueda .pr-it.sel{opacity:1}
+#pad-rueda .pr-it.sel i{background:#ff9a1a;color:#111;transform:scale(1.15);box-shadow:0 0 12px #ff9a1a}
+#pad-rueda .pr-it.off{opacity:.3}
+#pad-rueda .pr-centro{position:absolute;width:110px;text-align:center;display:flex;flex-direction:column;gap:3px;align-items:center}
+#pad-rueda .pr-centro b{font-size:13px}
+#pad-rueda .pr-centro small{opacity:.8;font-size:10px;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 6px}
+@media (max-height:420px){#pad-rueda{transform:scale(.82)}}
+#pad-opciones{position:fixed;inset:0;z-index:996;background:#0008;display:grid;place-items:center;padding:12px}
+#pad-opciones .po-panel{background:#2b2c31;color:#eee;border:1px solid #000;border-radius:10px;padding:10px;min-width:220px;max-width:min(420px,92vw);max-height:86vh;display:flex;flex-direction:column;gap:6px;font:13px system-ui,sans-serif;box-shadow:0 8px 30px #000a}
+#pad-opciones .po-lista{display:flex;flex-direction:column;gap:3px;overflow-y:auto;min-height:0}
+#pad-opciones button{font:inherit;color:#eee;background:#3a3b40;border:1px solid #111;border-radius:6px;padding:7px 10px;min-height:36px;text-align:left}
+#pad-opciones button.on{background:#e8e8ea;color:#111}
+#pad-opciones .po-x{text-align:center;margin-top:4px}
+/* en el juego: con mando no hacen falta los botones de la pantalla */
+body.pad-on #play-ui :is(#joy,#btn-fire,#btn-jump,#btn-sprint,#btn-crouch,#btn-use,#btn-inv,[class*="pid-btn-"]){display:none!important}
+#pad-leyenda{position:absolute;left:50%;bottom:calc(8px + var(--safe-bot,0px));transform:translateX(-50%);display:none;gap:4px 12px;flex-wrap:wrap;justify-content:center;max-width:92vw;padding:4px 10px;border-radius:14px;background:#0008;color:#fff;font:600 11px system-ui,sans-serif;pointer-events:none;z-index:6}
+body.pad-on #pad-leyenda{display:flex}
+#pad-aviso{position:absolute;left:50%;top:58%;transform:translateX(-50%);display:none;align-items:center;gap:6px;padding:5px 12px;border-radius:16px;background:#000a;color:#fff;font:700 13px system-ui,sans-serif;pointer-events:none;z-index:6}
+body.pad-on #pad-aviso.on{display:flex}
+#pad-aviso .pad-ico{height:22px;width:auto}
+#inv .inv-slot.padsel{outline:3px solid #ff9a1a;outline-offset:2px}
+.pf-padej{display:inline-flex;gap:6px;flex-wrap:wrap}.pf-padej .pad-ico{height:20px;width:auto}
+body.pad-on .sb-stats{flex:0 1 auto;min-width:0;max-width:24%;overflow:hidden;text-overflow:ellipsis}body.pad-on .sb-msg{max-width:22%}body.pad-on .sb-keys{gap:9px}
+#statusbar,#pad-leyenda,#pad-aviso{--padbg:#53575f}

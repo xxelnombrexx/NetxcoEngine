@@ -28,6 +28,8 @@ import { CityLife } from './citylife.js';
 import { applyHud, clearHud } from '../ui/hud.js';
 import { applyControls, clearControls, normalizeCtl } from '../ui/controls.js';
 import { JOY } from './input.js';
+import { PadJuego } from './padplay.js';
+import { mando } from '../core/gamepad.js';
 import { assets as _assets } from '../core/assets.js';
 import { itemIconURL } from '../game/items.js';
 import { audio as _audio } from '../core/audio.js';
@@ -79,6 +81,7 @@ export class PlayMode {
     this.flash = new THREE.PointLight(0xffd080, 0, 9, 1);
     this.cheats = { god: false, infStamina: false, infAmmo: false, noclip: false };
     this.showRay = true;
+    this.pad = new PadJuego(this);   // mando (v3.16)
   }
 
   get game() { return this.app.settings.game; }
@@ -438,7 +441,7 @@ export class PlayMode {
     this.events?.dispose();
     this.life?.dispose(); this.life = null;
     eng.updaters.delete(this._update);
-    this.input.detach();
+    this.input.detach(); this.pad?.foco.mostrar(false);
     eng.scene.remove(this.flash);
     for (const f of this.fx) { eng.scene.remove(f.obj); f.obj.material.dispose(); }
     this.fx = [];
@@ -650,7 +653,7 @@ export class PlayMode {
     this.hp = Math.max(0, this.hp - n);
     if (!this.hands.busy) this.hands.play('hurt');
     if (this.fsm.is('inventario')) this.toggleInventory(false);
-    this.dmgT = 0.35;
+    this.dmgT = 0.35; mando.vibrar(0.85, 0.5, 170);
     if (this.time - this.hurtSnd > 0.4) { this.hurtSnd = this.time; this.sfx('dolor', 0.7, 0.9 + Math.random() * 0.2); }
     this.land = Math.min(0.12, this.land + 0.05); this.shakeAdd(0.3);   // sacudida
     if (this.hp <= 0) this.fsm.go('muerto');
@@ -796,6 +799,7 @@ export class PlayMode {
     this.el.clock.textContent = `${this.app.world.clock()} · ${this.app.world.weather}`;
     this.opt?.update(dt);
     this.canvas.tick(dt);
+    this.pad.tick(dt);
   }
 
   stepGame(dt) {

@@ -1,5 +1,6 @@
-// Entrada unificada: joystick virtual + arrastre para mirar (táctil), WASD + ratón (PC)
+// Entrada unificada: joystick virtual + arrastre para mirar (táctil), WASD + ratón (PC) y mando (v3.16)
 import * as THREE from 'three';
+import { mando } from '../core/gamepad.js';
 
 // joystick configurable desde el Lienzo UI: flotante (aparece donde tocas) o fijo
 export const JOY = { mode: 'flotante', size: 110, zone: 0.45 };
@@ -73,6 +74,16 @@ export class Input {
     press(this.btnCrouch, () => { this._crouchBtn = true; }, () => { this._crouchBtn = false; });
     // sprint: toque = alternar (en el aire hace dash si el controlador lo permite)
     press(this.btnSprint, () => { this._sprintTapQ = true; }, () => {});
+    // mando: ✕ saltar · □ usar · ○ agacharse · R2 disparar · L2 correr · L3 alternar correr · R3 impulso · OPTIONS pausa
+    this.conduciendo = false;
+    mando.on('down', (n) => {
+      if (!this._bound || !this.enabled) return;
+      if (n === 'sur') this._jumpQ = true;
+      else if (n === 'oeste') this._useQ = true;
+      else if (n === 'r3') this._dashQ = true;
+      else if (n === 'l3') this._sprintTapQ = true;
+      else if (n === 'start') this._pauseQ = true;
+    });
   }
 
   attach() {
@@ -156,20 +167,26 @@ export class Input {
     const k = this._keys;
     const kx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
     const ky = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    // mando
+    const m = mando, now = performance.now(), dtp = Math.min(0.05, Math.max(0, (now - (this._tPad || now)) / 1000)); this._tPad = now;
+    const pad = this.enabled && this._bound && m.conectado && m.activo;
+    if (pad && (m.rx || m.ry)) { const k = 2.7 * m.prefs.sens * dtp; this.look.x += m.curva(m.rx) * k; this.look.y += m.curva(m.ry) * k * (m.prefs.invertirY ? -1 : 1); }
     if (kx || ky) this.move.set(kx, ky);
+    else if (pad && this.conduciendo && (m.v.r2 > 0.05 || m.v.l2 > 0.05)) this.move.set(m.lx, m.v.r2 - m.v.l2);
+    else if (pad && (m.lx || m.ly)) this.move.set(m.lx, -m.ly);
     else if (this._joy) {
       // zona muerta pequeña
       const jx = Math.abs(this._joy.x) < 0.12 ? 0 : this._joy.x, jy = Math.abs(this._joy.y) < 0.12 ? 0 : this._joy.y;
       this.move.set(jx, jy);
     } else this.move.set(0, 0);
     if (this.move.lengthSq() > 1) this.move.normalize();
-    this.fire = this._fireBtn || this._mouseFire || k.has('KeyF') || k.has('ControlLeft');
+    this.fire = this._fireBtn || this._mouseFire || k.has('KeyF') || k.has('ControlLeft') || (pad && (this.conduciendo ? m.b.este : m.v.r2 > 0.3));
     this.jump = this._jumpQ; this._jumpQ = false;
     this.use = this._useQ; this._useQ = false;
     this.pause = this._pauseQ; this._pauseQ = false;
-    this.sprintHeld = k.has('ShiftLeft') || k.has('ShiftRight');
+    this.sprintHeld = k.has('ShiftLeft') || k.has('ShiftRight') || (pad && !this.conduciendo && m.v.l2 > 0.3);
     this.sprintTap = this._sprintTapQ; this._sprintTapQ = false;
     this.dash = this._dashQ; this._dashQ = false;
-    this.crouch = this._crouchBtn || k.has('KeyC') || k.has('KeyX');
+    this.crouch = this._crouchBtn || k.has('KeyC') || k.has('KeyX') || (pad && !this.conduciendo && m.b.este);
   }
 }

@@ -5,6 +5,7 @@ import { sombreadoEnUso } from './core/gpu.js';
 import { EnvLight, RENDER_DEFAULTS } from './core/envlight.js';
 import { ViewShading } from './editor/shading.js';
 import { Workspaces } from './editor/workspaces.js';
+import { PadEditor } from './editor/padeditor.js';
 import { applyPrefs, frameGate } from './editor/prefs.js';
 import * as THREE from 'three';
 import { Engine } from './core/engine.js';
@@ -45,7 +46,7 @@ import { registerFonts } from './ui/canvas.js';
 import { CajaNegra, cajaNegra } from './core/cajanegra.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.15';
+export const VERSION = '3.16';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -119,6 +120,7 @@ class App {
     frameGate(this.engine);
     this.ui.ws = new Workspaces(this);
     this.hub = new ProjectHub(this);
+    this.pad = new PadEditor(this);   // mando (v3.16)
     registerFonts().catch(() => {});
     assets.onChange(() => registerFonts().catch(() => {}));
     registerCommands(this);
@@ -489,8 +491,8 @@ class App {
   /** Escena o Juego, como las pestañas de Unity: el juego sigue corriendo
    *  mientras miras la escena, porque cada vista tiene su propia cámara. */
   setView(v) {
-    if (!this.playing || this.view === v) return;
-    this.view = v;
+    if (!this.playing || this.vistaJuego === v) return;
+    this.vistaJuego = v;   // (no es this.view: ese es el orientador de vistas del editor)
     const juego = v === 'juego';
     this.engine.gameView = juego;
     const tabs = document.getElementById('viewtabs');
@@ -517,7 +519,7 @@ class App {
     this._editorCam = { pos: this.engine.camera.position.clone(), target: this.editor.orbit.target.clone() };
     this.select(null); this.ui.close();
     this.playing = true;
-    this.view = 'juego';
+    this.vistaJuego = 'juego';
     this.engine.gameView = true;
     const tabs0 = document.getElementById('viewtabs');
     if (tabs0) { tabs0.classList.remove('hidden', 'enescena'); for (const b of tabs0.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === 'juego'); }
@@ -544,7 +546,7 @@ class App {
     if (this.player) return this.quitGame();
     this.play.stop();
     this.playing = false;
-    this.view = 'escena';
+    this.vistaJuego = 'escena';
     this.engine.gameView = false;
     if (this.play?.input) this.play.input.enabled = true;   // listo para la próxima vez
     document.getElementById('viewtabs')?.classList.add('hidden');

@@ -1,5 +1,6 @@
 // Jugabilidad de objetos: recoger, inventario (rueda), usar/equipar/soltar, combate cuerpo a cuerpo,
 // arrojadizos, linterna y potenciadores. Se mezcla dentro de PlayMode.
+import { mando } from '../core/gamepad.js';
 import * as THREE from 'three';
 import { ITEMS, CATEGORIES, itemDef, itemTexture } from '../game/items.js';
 import { Inventory } from '../game/inventory.js';
@@ -251,12 +252,12 @@ export const ItemPlay = {
     const w = this.inventory.weapon, inv = this.inventory, power = inv.mult('fuerza');
     if (!w) {
       this.hands.play('punch', { onHit: () => this.melee({ dmg: 0.5 * power, range: 1.45, knock: 2, anim: 'punch' }, eye) });
-      this.sfx('salto', 0.35, 1.6); this.fireCd = 0.3; return;
+      this.sfx('salto', 0.35, 1.6); this.fireCd = 0.3; mando.vibrar(0.1, 0.3, 50); return;
     }
     if (w.w.anim === 'shoot') {
       if (!this.cheats.infAmmo && inv.count('cartuchos') <= 0) { this.hudG.note('SIN CARTUCHOS', 'cartuchos', '#ff8a6a'); this.sfx('error', 0.5); this.fireCd = 0.5; return; }
       if (!this.cheats.infAmmo) inv.consume('cartuchos', 1);
-      this.hands.play('shoot'); this.shoot(eye); this.fireCd = w.w.cd; return;
+      this.hands.play('shoot'); this.shoot(eye); this.fireCd = w.w.cd; mando.vibrar(0.55, 0.8, 90); return;
     }
     this.hands.play(w.w.anim, { onHit: () => this.melee({ ...w.w, dmg: w.w.dmg * power }, eye) });
     this.sfx('salto', 0.4, 0.9 + Math.random() * 0.2);

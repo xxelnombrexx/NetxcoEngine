@@ -1,6 +1,8 @@
 // Ajustes de la interfaz del editor (⚙ en la barra de arriba).
 // Se guardan en el dispositivo (no en el proyecto): cada persona deja Nextco a su gusto.
 import { h } from './dom.js';
+import { mando } from '../core/gamepad.js';
+import { iconoPad } from '../ui/padui.js';
 
 const KEY = 'nextco_prefs';
 export const WS_ALL = ['escena', 'malla', 'uv', 'pintura', 'material', 'lienzo', 'dibujo', 'mapas', 'logica', 'animacion', 'render', 'jugar'];
@@ -65,7 +67,7 @@ export function frameGate(engine) {
 }
 
 // ---------------- ventana de ajustes ----------------
-const CATS = [['apariencia', 'Apariencia'], ['paneles', 'Paneles y barras'], ['espacios', 'Espacios de trabajo'], ['entrada', 'Gestos y entrada'], ['vista', 'Vista 3D'], ['rendimiento', 'Rendimiento'], ['atajos', 'Atajos de teclado']];
+const CATS = [['apariencia', 'Apariencia'], ['paneles', 'Paneles y barras'], ['espacios', 'Espacios de trabajo'], ['entrada', 'Gestos y entrada'], ['mando', 'Mando'], ['vista', 'Vista 3D'], ['rendimiento', 'Rendimiento'], ['atajos', 'Atajos de teclado']];
 export const WS_INFO = {
   escena: { label: 'Escena', d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5' },
   malla: { label: 'Malla', d: 'M4 18L12 4l8 14z M8 11h8 M12 4v14 M4 18l8-7 8 7' },
@@ -157,6 +159,21 @@ export class PrefsWindow {
         row('Teclado y ratón', seg('kbm', [['auto', 'Detectar'], ['si', 'Siempre'], ['no', 'Nunca']]), 'Muestra la barra de atajos en el editor de malla'),
         row('Gestos de borde', check('edgeSwipe', 'Deslizar desde el borde abre los paneles')),
       ]; break;
+      case 'mando': {
+        const M = mando.prefs, SM = (k, v) => { mando.ponerPref(k, v); this.render(); };
+        const segM = (k, opts) => h('span', { class: 'pf-seg' }, ...opts.map(([v, l]) => h('button', { class: M[k] === v ? 'on' : '', onclick: () => SM(k, v) }, l)));
+        const ej = h('span', { class: 'pf-padej' }, ...['sur', 'este', 'oeste', 'norte', 'l1', 'r2', 'start', 'panel'].map(n => iconoPad(n)));
+        rows = [
+          row('Estado', h('span', {}, mando.conectado ? '🎮 Conectado: ' + mando.id.slice(0, 48) : 'Sin mando. Conéctalo y aprieta cualquier botón.')),
+          row('Íconos', segM('iconos', [['auto', 'Según el mando'], ['simbolos', 'Símbolos'], ['letras', 'Letras']]), 'Cómo se dibujan los botones en la barra de estado y en el juego'),
+          row('Vista previa', ej),
+          row('Sensibilidad', h('span', { class: 'pf-sl' }, h('input', { type: 'range', min: 0.4, max: 2.5, step: 0.1, value: M.sens, oninput: (e) => { mando.prefs.sens = +e.target.value; e.target.nextSibling.textContent = (+e.target.value).toFixed(1) + '×'; }, onchange: (e) => SM('sens', +e.target.value) }), h('span', { class: 'pf-val' }, (+M.sens).toFixed(1) + '×'))),
+          row('Zona muerta', h('span', { class: 'pf-sl' }, h('input', { type: 'range', min: 0.05, max: 0.4, step: 0.01, value: M.zona, oninput: (e) => { mando.prefs.zona = +e.target.value; e.target.nextSibling.textContent = Math.round(e.target.value * 100) + ' %'; }, onchange: (e) => SM('zona', +e.target.value) }), h('span', { class: 'pf-val' }, Math.round(M.zona * 100) + ' %')), 'Súbela si la cámara se mueve sola'),
+          row('Palanca derecha', h('label', { class: 'pf-chk' }, h('input', { type: 'checkbox', checked: M.invertirY, onchange: (e) => SM('invertirY', e.target.checked) }), 'Invertir arriba y abajo')),
+          row('Vibración', h('label', { class: 'pf-chk' }, h('input', { type: 'checkbox', checked: M.vibrar, onchange: (e) => { SM('vibrar', e.target.checked); if (e.target.checked) mando.vibrar(0.5, 0.5, 150); } }), 'Al recibir daño, disparar o cambiar de arma')),
+          row('Cómo se usa', h('small', {}, `Vista: palancas mueven la cámara, ${mando.etiqueta('sur')} elige lo que está en la mira, ${mando.etiqueta('r1')} mantenido mueve el objeto. ${mando.etiqueta('start')}: paneles (cruceta para elegir, ${mando.etiqueta('sur')} tocar, ${mando.etiqueta('este')} volver). ${mando.etiqueta('panel')} o ${mando.etiqueta('select')}: puntero libre. ${mando.etiqueta('norte')}: menú rápido. La barra de estado muestra siempre qué hace cada botón.`)),
+        ]; break;
+      }
       case 'vista': rows = [
         row('Campo de visión', slider('fov', 35, 100, 1, v => v + '°')),
         row('Cuadrícula', check('grid', 'Mostrar la cuadrícula del suelo')),

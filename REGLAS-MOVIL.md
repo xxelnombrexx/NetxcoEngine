@@ -63,6 +63,11 @@ Estas reglas salen de caídas reales (v3.8 a v3.10) y valen para toda función n
     herramienta nueva se agrega a `DUENO` y a `estado()`; nunca se cierra "a mano" solo
     al salir de su espacio. Cerrar es inmediato (esconder primero, guardar después) y
     una pregunta pendiente se cancela si su espacio se cierra.
+15. **Todo se puede hacer con mando.** Cada herramienta nueva debe funcionar con uno de los tres
+    modos del mando (Vista, Paneles o Puntero) o tener su propia manera, y decir en la barra de estado qué
+    hace cada botón (`app.pad.hints()`). Los botones de la pantalla deben ser `button` o tener `tabindex`
+    para que la cruceta los alcance. Los íconos de los botones son dibujos propios (`iconoPad`), nunca
+    logos ni nombres de marcas.
 
 ## Antes de publicar una versión
 
@@ -73,5 +78,6 @@ Estas reglas salen de caídas reales (v3.8 a v3.10) y valen para toda función n
 - Recorrer las dos demos de punta a punta (Kagura y Camanchaca).
 - Correr la prueba de toques al azar entre espacios (`paneles.mjs`): al volver a
   Escena no debe quedar nada abierto ni franjas vacías.
+- Correr las pruebas con mando simulado (`mando1-4.mjs`, `mandofuzz.mjs`).
 - Si una función esconde o simplifica cosas, comprobar desde la cámara real que
   no esconde nada que se vea.

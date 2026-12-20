@@ -3,6 +3,7 @@
 import { h } from './dom.js';
 import { prefs } from './prefs.js';
 import { Monitor } from './monitor.js';
+import { iconoPad } from '../ui/padui.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 /** ícono de ratón con el botón resaltado: 'izq' | 'der' | 'central' | 'rueda' | 'mover' */
@@ -28,7 +29,7 @@ export class StatusBar {
     this.stats.setAttribute('role', 'button'); this.stats.setAttribute('tabindex', '0'); this.stats.title = 'Monitor de rendimiento';
     this.stats.addEventListener('click', () => this.monitor.toggle());
     // ¿ratón o dedo? (lo último que se usó; los Ajustes pueden fijarlo)
-    addEventListener('pointerdown', (e) => { const t = e.pointerType === 'mouse' ? 'mouse' : 'touch'; if (t !== this.input) { this.input = t; this._key = ''; } }, true);
+    addEventListener('pointerdown', (e) => { if (e.nxPad) return; const t = e.pointerType === 'mouse' ? 'mouse' : 'touch'; if (t !== this.input) { this.input = t; this._key = ''; } }, true);
     addEventListener('keydown', () => { if (this.input !== 'mouse') { this.input = 'mouse'; this._key = ''; } }, true);
     // qué hay bajo el ratón (editor UV, Lógica, vista 3D…)
     addEventListener('pointerover', (e) => { const z = e.target.closest?.('#nodeed') ? 'nodos' : e.target.closest?.('#tpaint') ? 'tpaint' : e.target.closest?.('#uved') ? 'uv' : e.target.closest?.('#logic') ? 'logica' : e.target.closest?.('.dock,#sheet') ? 'panel' : 'vista'; if (z !== this.zone) { this.zone = z; this._key = ''; } }, true);
@@ -51,7 +52,8 @@ export class StatusBar {
     for (const [how, what] of hints) {
       const parts = [];
       for (const tok of [].concat(how)) {
-        if (tok.startsWith('m:')) parts.push(mouseIcon(tok.slice(2)));
+        if (tok.startsWith('p:')) parts.push(iconoPad(tok.slice(2)));
+        else if (tok.startsWith('m:')) parts.push(mouseIcon(tok.slice(2)));
         else if (tok.startsWith('t:')) parts.push(finger(tok === 't:2' ? 2 : tok === 't:hold' ? 'hold' : 1));
         else parts.push(h('kbd', {}, tok));
       }
@@ -74,6 +76,7 @@ export class StatusBar {
   // ---------------- qué mostrar según el contexto ----------------
   context() {
     const app = this.app, w = app.worldEd, M = this.mode() === 'mouse', ws = app.ui.ws?.cur;
+    if (app.pad?.activo) return app.pad.hints();   // con mando: los íconos de sus botones
     const nav = M ? [['m:central', 'Girar vista'], [['Mayús', 'm:central'], 'Desplazar'], ['m:rueda', 'Zoom']] : [['t:1', 'Girar'], ['t:2', 'Mover y zoom']];
     // operaciones en curso (mandan sobre todo lo demás)
     if (w?.active && w.modal) {

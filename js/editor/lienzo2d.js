@@ -7,7 +7,8 @@
 import { h } from './dom.js';
 import { assets } from '../core/assets.js';
 import * as LZ from '../core/lienzo.js';
-import { crearTTF, fuenteNueva, desdeFuente, JUEGOS } from '../core/ttf.js';
+import { crearTTF, fuenteNueva, desdeFuente, JUEGOS, TODOS } from '../core/ttf.js';
+import { mando } from '../core/gamepad.js';
 import { BUILTIN_FONTS } from '../ui/model.js';
 import { registerFonts, fontOptions, recargarFuente } from '../ui/canvas.js';
 import { aCanvas } from '../core/render.js';
@@ -17,6 +18,7 @@ const PALETA = ['#000000', '#ffffff', '#7f7f7f', '#c3c3c3', '#e0383e', '#ff9a1a'
 const KEY = 'nextco_lienzo2d';
 const MEM_DESHACER = { alto: 96e6, medio: 64e6, bajo: 32e6, seguro: 12e6 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const H0 = (T) => T.herr;
 const pref = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 
 export class Lienzo2D {
@@ -250,7 +252,14 @@ export class Lienzo2D {
       // caja de la capa de texto elegida
       const c = this.capa;
       if (c?.tipo === 'texto' && c.visible) { const b = LZ.cajaTexto(c); x.setLineDash([4, 3]); x.strokeStyle = '#ff9a1a'; x.strokeRect(this.ox + b.x * this.zoom - 2, this.oy + b.y * this.zoom - 2, b.w * this.zoom + 4, b.h * this.zoom + 4); x.setLineDash([]); }
-      if (this.cursor && ['lapiz', 'pincel', 'borrador'].includes(this.herr)) { x.strokeStyle = 'rgba(255,255,255,.8)'; x.beginPath(); x.arc(this.cursor[0], this.cursor[1], Math.max(2, this.op.tam * this.zoom / 2), 0, 7); x.stroke(); }
+      if (this.padVisible()) {   // pincel del mando
+        const P = this.pc, sx = this.ox + P.x * this.zoom, sy = this.oy + P.y * this.zoom, herr = this.trazo?.herr || this.herr;
+        const r = ['lapiz', 'pincel', 'borrador'].includes(herr) ? Math.max(3, this.op.tam * this.zoom / 2 * (this.trazo?.presion ?? 1)) : 6;
+        x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.65)'; x.beginPath(); x.arc(sx, sy, r, 0, 7); x.stroke();
+        x.lineWidth = 1.5; x.strokeStyle = herr === 'borrador' ? '#ff6f6f' : '#fff'; x.beginPath(); x.arc(sx, sy, r, 0, 7); x.stroke();
+        x.beginPath(); x.moveTo(sx - 5, sy); x.lineTo(sx + 5, sy); x.moveTo(sx, sy - 5); x.lineTo(sx, sy + 5); x.stroke();
+        if (herr !== 'borrador' && herr !== 'mano' && herr !== 'mover') { x.fillStyle = this.color; x.strokeStyle = '#000'; x.lineWidth = 1; x.beginPath(); x.arc(sx + r + 7, sy - r - 7, 4.5, 0, 7); x.fill(); x.stroke(); }
+      } else if (this.cursor && ['lapiz', 'pincel', 'borrador'].includes(this.herr)) { x.strokeStyle = 'rgba(255,255,255,.8)'; x.beginPath(); x.arc(this.cursor[0], this.cursor[1], Math.max(2, this.op.tam * this.zoom / 2), 0, 7); x.stroke(); }
       this.info.textContent = `${this.doc.w}×${this.doc.h} · ${Math.round(this.zoom * 100)} %${this.pos ? ` · ${this.pos[0]}, ${this.pos[1]}` : ''}`;
     });
   }
@@ -331,7 +340,7 @@ export class Lienzo2D {
   }
   /** pinta del punto a al punto b (lápiz cuadrado, pincel/borrador suave) */
   punto(ax, ay, bx, by) {
-    const T = this.trazo, s = Math.max(1, this.op.tam), H = T.herr;
+    const T = this.trazo, s = Math.max(1, this.op.tam * (H0(T) === 'lapiz' ? 1 : (T.presion ?? 1))), H = T.herr;
     const ctx = H === 'borrador' ? T.capa.cv.getContext('2d') : T.buffer.getContext('2d');
     ctx.save();
     if (H === 'borrador') { ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = this.op.opacidad; }
@@ -521,6 +530,152 @@ export class Lienzo2D {
     this.ref = aCanvas(img); this.render();
   }
 
+  // ------------------------------------------------------------ mando (v3.16)
+  padVisible() { return mando.activo && performance.now() - (this._padT || 0) < 400; }
+  /** coordenadas de pantalla del pincel del mando, como si fuera un dedo */
+  padEv() {
+    const r = this.cv.getBoundingClientRect(), z = parseFloat(document.documentElement.style.zoom) || 1;
+    return { clientX: r.left + (this.ox + this.pc.x * this.zoom) * z, clientY: r.top + (this.oy + this.pc.y * this.zoom) * z, button: 0 };
+  }
+  padIniciar() { if (!this.pc && this.doc) this.pc = { x: this.doc.w / 2, y: this.doc.h / 2 }; if (!this.fc) this.fc = { i: 2, y: 2 }; }
+  padTick(dt) {
+    if (!this.isOpen) return;
+    this._padT = performance.now(); this.padIniciar();
+    const m = mando;
+    if (this.modo === 'fuente') {   // la palanca salta de cuadro en cuadro
+      const g = this.filasDe(this.glifo), now = performance.now();
+      const dx = Math.abs(m.lx) > 0.5 ? Math.sign(m.lx) : 0, dy = Math.abs(m.ly) > 0.5 ? Math.sign(m.ly) : 0;
+      if ((dx || dy) && now >= (this._fcRep || 0)) { this._fcRep = now + (this._fcMov ? 90 : 230); this._fcMov = true; this.padCelda(dx, dy); }
+      if (!dx && !dy) this._fcMov = false;
+      if (this._fPint && (m.b.sur || m.b.r2 || m.b.oeste)) this.padPintarCelda(this._fPint.v);
+      if (!this._fcVisto) { this._fcVisto = true; this.pintarRejilla(); }
+      void g; return;
+    }
+    if (!this.doc) return;
+    // ¿dibujar? R2 (con presión), L2 (borrar) o ✕
+    const r2 = m.v.r2, l2 = m.v.l2, quiere = r2 > 0.15 || l2 > 0.15 || this._padX;
+    if (quiere && !this.trazo && !this._padEsperar) {
+      if (l2 > 0.15 && !this._padX) { this._herrAntes = this.herr; this.herr = 'borrador'; }
+      if (['lapiz', 'pincel', 'borrador', 'linea', 'rect', 'elipse', 'mover'].includes(this.herr)) { this.empezarTrazo(this.padEv()); this._padTrazo = !!this.trazo; }
+      else { this._padEsperar = true; if (this.herr !== 'mano') this.empezarTrazo(this.padEv()); }
+    }
+    if (this.trazo && this._padTrazo) this.trazo.presion = this.trazo.herr === 'lapiz' || this._padX && r2 < 0.15 ? 1 : Math.max(0.25, Math.max(r2, l2));
+    if (!quiere) { this._padEsperar = false; if (this.trazo && this._padTrazo) this.padTerminar(); }
+    // mover el pincel con la palanca izquierda (en píxeles de pantalla, más lento con zoom)
+    const v = 480 * m.prefs.sens, ax = m.curva(m.lx) * v * dt, ay = m.curva(m.ly) * v * dt;
+    if (ax || ay) {
+      this.pc.x = clamp(this.pc.x + ax / this.zoom, 0, this.doc.w); this.pc.y = clamp(this.pc.y + ay / this.zoom, 0, this.doc.h);
+      if (this.trazo) this.seguirTrazo(this.padEv());
+      // la vista sigue al pincel si se acerca al borde
+      const [W, H] = this.medidas(), sx = this.ox + this.pc.x * this.zoom, sy = this.oy + this.pc.y * this.zoom, mg = 36;
+      if (sx < mg) this.ox += mg - sx; else if (sx > W - mg) this.ox -= sx - (W - mg);
+      if (sy < mg) this.oy += mg - sy; else if (sy > H - mg) this.oy -= sy - (H - mg);
+      this.pos = [Math.floor(this.pc.x), Math.floor(this.pc.y)];
+    }
+    // palanca derecha: mover la vista
+    if (m.rx || m.ry) { this.ox -= m.curva(m.rx) * 700 * dt; this.oy -= m.curva(m.ry) * 700 * dt; }
+    this.pintarVista();
+  }
+  padTerminar() {
+    this.terminarTrazo(); this._padTrazo = false;
+    if (this._herrAntes) { this.herr = this._herrAntes; this._herrAntes = null; this.herramientas(); }
+  }
+  padSoltar() { this._padX = false; if (this.trazo) this.act(() => this.padTerminar()); this._fPint = null; this._padT = 0; this.pintarVista(); }
+  padBoton(n, down) {
+    if (!this.isOpen) return;
+    this.padIniciar();
+    this.act(() => {
+      if (this.modo === 'fuente') return this.padBotonFuente(n, down);
+      if (n === 'sur') { this._padX = down; if (!down && this.trazo && this._padTrazo && mando.v.r2 < 0.15 && mando.v.l2 < 0.15) this.padTerminar(); return; }
+      if (!down) return;
+      if (n === 'este') { if (this.trazo) { this.cancelarTrazo(); this._padTrazo = false; if (this._herrAntes) { this.herr = this._herrAntes; this._herrAntes = null; } return; } this.deshacer(); this.app.ui.toast('↶ Deshecho'); return; }
+      if (n === 'oeste') { const h = this.herr; this.herr = 'gotero'; this.empezarTrazo(this.padEv()); this.herr = h; this.herramientas(); return; }
+      if (n === 'l1' || n === 'r1') { const i = HERR.findIndex(x => x[0] === this.herr), k = HERR[(i + (n === 'r1' ? 1 : -1) + HERR.length) % HERR.length]; this.herr = k[0]; this.guardarPref(); this.herramientas(); this.lateral(); this.app.ui.toast(k[1] + ' ' + k[2]); return; }
+      if (n === 'r3') { this.encajar(); return; }
+      if (n === 'l3') { this.pc = { x: this.doc.w / 2, y: this.doc.h / 2 }; return; }
+    });
+  }
+  padNav(dir, rep) {
+    this.act(() => {
+      if (this.modo === 'fuente') return this.padCelda(dir === 'izq' ? -1 : dir === 'der' ? 1 : 0, dir === 'arriba' ? -1 : dir === 'abajo' ? 1 : 0);
+      if (dir === 'arriba' || dir === 'abajo') { this.op.tam = clamp(Math.round(this.op.tam * (dir === 'arriba' ? 1.18 : 0.85) + (dir === 'arriba' ? 1 : -1) * 0.4), 1, 200); this.guardarPref(); if (!rep) this.lateral(); else clearTimeout(this._latT), this._latT = setTimeout(() => this.lateral(), 250); this.pintarVista(); return; }
+      const [W, H] = this.medidas(); void W; void H;
+      const sx = this.ox + (this.pc?.x ?? 0) * this.zoom, sy = this.oy + (this.pc?.y ?? 0) * this.zoom;
+      this.zoomPor(dir === 'der' ? 1.25 : 1 / 1.25, sx, sy);
+    });
+  }
+  padRueda() {
+    if (this.modo === 'fuente') return [
+      { icono: '💾', label: 'Guardar .ttf', fn: () => this.act(() => this.guardarFuente()) },
+      { icono: '✎', label: 'Calcar letras', fn: () => this.act(() => this.calcar()) },
+      { icono: '⟲', label: 'Limpiar letra', fn: () => this.act(() => { const g = this.filasDe(this.glifo); this.fEditar(() => ({ ancho: g.ancho, filas: g.filas.map(f => '0'.repeat(f.length)) })); }) },
+      { icono: '⧉', label: 'Copiar letra', fn: () => { this.clipG = structuredClone(this.filasDe(this.glifo)); this.app.ui.toast('Letra copiada'); } },
+      { icono: '📥', label: 'Pegar letra', off: !this.clipG, fn: () => this.act(() => this.fEditar(() => structuredClone(this.clipG))) },
+      { icono: '⇄', label: 'Espejo', fn: () => this.act(() => { const g = this.filasDe(this.glifo); this.fEditar(() => ({ ancho: g.ancho, filas: g.filas.map(f => [...f].reverse().join('')) })); }) },
+      { icono: '↔', label: 'Más ancha', fn: () => this.act(() => this.padAncho(1)) },
+      { icono: '↕', label: 'Más angosta', fn: () => this.act(() => this.padAncho(-1)) },
+      { icono: '↶', label: 'Deshacer', fn: () => this.act(() => this.fDeshacer()) },
+      { icono: '🎨', label: 'Volver a Dibujo', fn: () => this.act(() => { this.modo = 'dibujo'; this.render(); this.encajar(); }) },
+      { icono: '▦', label: 'Espacios', fn: () => setTimeout(() => this.app.pad?.ruedaEspacios(), 0) },
+    ];
+    const tools = HERR.filter(x => x[0] !== 'mano').map(([k, ic, t]) => ({ icono: ic, label: t.split(' (')[0], fn: () => { this.herr = k; this.guardarPref(); this.herramientas(); this.lateral(); this.pintarVista(); } }));
+    return [...tools, { icono: '🎨', label: 'Colores', fn: () => setTimeout(() => this.padColores(), 0) }, { icono: '⋯', label: 'Más', fn: () => setTimeout(() => this.padMas(), 0) }];
+  }
+  padColores() {
+    const cols = [...this.recientes.slice(0, 4), ...PALETA].filter((v, i, a) => a.indexOf(v) === i).slice(0, 12);
+    this.app.pad?.rueda.abrir(cols.map(c => ({ color: c, label: c, fn: () => this.act(() => this.ponerColor(c)) })), { titulo: 'Color' });
+  }
+  padMas() {
+    const c = this.capa, i = this.capaSel, n = this.doc?.capas.length || 0;
+    this.app.pad?.rueda.abrir([
+      { icono: '＋', label: 'Capa nueva', fn: () => this.act(() => this.nuevaCapa('pixel')) },
+      { icono: 'T', label: 'Texto nuevo', fn: () => this.act(() => this.nuevaCapa('texto')) },
+      { icono: '▲', label: 'Capa de arriba', off: i >= n - 1, fn: () => this.act(() => { this.capaSel = i + 1; this.lateral(); this.app.ui.toast('Capa: ' + this.capa.nombre); }) },
+      { icono: '▼', label: 'Capa de abajo', off: i <= 0, fn: () => this.act(() => { this.capaSel = i - 1; this.lateral(); this.app.ui.toast('Capa: ' + this.capa.nombre); }) },
+      { icono: c?.visible ? '●' : '○', label: c?.visible ? 'Ocultar capa' : 'Mostrar capa', off: !c, fn: () => this.act(() => { this.antesEstructura(); c.visible = !c.visible; this.marcar(); this.lateral(); }) },
+      { icono: '↷', label: 'Rehacer', off: !this.redo.length, fn: () => this.act(() => this.rehacer()) },
+      { icono: '💾', label: 'Guardar', fn: () => this.act(() => this.guardar()) },
+      { icono: '🖼', label: 'A Archivos', fn: () => this.act(() => this.exportar()) },
+      { icono: '＋', label: 'Lienzo nuevo', fn: () => { this.dialogoNuevo(); } },
+      { icono: 'Aa', label: 'Modo Fuente', fn: () => this.act(() => this.abrirModoFuente()) },
+      { icono: '⤢', label: 'Ver todo', fn: () => this.encajar() },
+      { icono: '▦', label: 'Espacios', fn: () => setTimeout(() => this.app.pad?.ruedaEspacios(), 0) },
+    ], { titulo: 'Más' });
+  }
+  padCelda(dx, dy) {
+    if (!this.fuente) return; this.padIniciar();
+    const g = this.filasDe(this.glifo);
+    this.fc.i = clamp(this.fc.i + dx, 0, g.ancho - 1); this.fc.y = clamp(this.fc.y + dy, 0, this.G - 1);
+    if (this._fPint) this.padPintarCelda(this._fPint.v);
+    this.pintarRejilla();
+  }
+  padPintarCelda(v) {
+    const g = this.filasDe(this.glifo), i = this.fc.i, y = this.fc.y;
+    if (i >= g.ancho || y >= this.G || g.filas[y][i] === v) return;
+    g.filas[y] = g.filas[y].slice(0, i) + v + g.filas[y].slice(i + 1);
+    this.ponerGlifo(this.glifo, g); this.pintarRejilla(); this.pintarPrueba();
+  }
+  padBotonFuente(n, down) {
+    if (n === 'sur' || n === 'r2' || n === 'oeste') {
+      if (down) {
+        const g = this.filasDe(this.glifo), cur = g.filas[this.fc.y]?.[this.fc.i];
+        this.fUndo.push({ c: this.glifo, g: structuredClone(g) }); if (this.fUndo.length > 80) this.fUndo.shift();
+        this._fPint = { v: n === 'oeste' ? '0' : cur === '1' ? '0' : '1' }; this.padPintarCelda(this._fPint.v);
+      } else if (this._fPint) { this._fPint = null; this.renderFuente(); }
+      return;
+    }
+    if (!down) return;
+    if (n === 'este') { this.fDeshacer(); return; }
+    if (n === 'l1' || n === 'r1') { const T = [...TODOS], i = T.indexOf(this.glifo), c = T[(i + (n === 'r1' ? 1 : -1) + T.length) % T.length]; this.glifo = c; this.renderFuente(); this.app.ui.toast('Letra «' + c + '»'); return; }
+  }
+  padAncho(d) { const g = this.filasDe(this.glifo), w = clamp(g.ancho + d, 1, this.G * 2); this.fEditar(() => ({ ancho: w, filas: g.filas.map(f => (f + '0'.repeat(64)).slice(0, w)) })); }
+  padHints() {
+    const t = '🎮 ' + (this.modo === 'fuente' ? 'Letras' : 'Dibujo');
+    if (this.modo === 'fuente') return { title: t + ' «' + this.glifo + '»', hints: [['p:ls', 'Mover el cuadro'], ['p:sur', 'Pintar o borrar'], ['p:oeste', 'Borrar'], [['p:l1', 'p:r1'], 'Letra'], ['p:este', 'Deshacer'], ['p:norte', 'Guardar y más'], ['p:start', 'Paneles']] };
+    const T = HERR.find(x => x[0] === this.herr)?.[2]?.split(' (')[0] || '';
+    return { title: t + ' · ' + T, hints: [['p:ls', 'Mover el pincel'], ['p:r2', 'Dibujar (presión)'], ['p:l2', 'Borrar'], ['p:sur', ['relleno', 'gotero', 'texto'].includes(this.herr) ? 'Usar' : 'Dibujar'], ['p:rs', 'Mover la vista'], ['p:dpadv', 'Tamaño'], ['p:dpadh', 'Zoom'], [['p:l1', 'p:r1'], 'Herramienta'], ['p:oeste', 'Tomar color'], ['p:este', 'Deshacer'], ['p:norte', 'Herramientas y colores'], ['p:start', 'Paneles']] };
+  }
+
   // ------------------------------------------------------------ modo Fuente
   async abrirModoFuente() {
     this.modo = 'fuente';
@@ -625,6 +780,7 @@ export class Lienzo2D {
     for (let y = 0; y <= G; y++) { x.moveTo(0, y * celda + 0.5); x.lineTo(cw, y * celda + 0.5); }
     x.stroke();
     x.strokeStyle = '#3d7bff'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, F.base * celda); x.lineTo(cw, F.base * celda); x.stroke();
+    if (this.padVisible() && this.fc) { const fi = clamp(this.fc.i, 0, g.ancho - 1), fy = clamp(this.fc.y, 0, G - 1); x.strokeStyle = '#ff9a1a'; x.lineWidth = 3; x.strokeRect(fi * celda + 1.5, fy * celda + 1.5, celda - 3, celda - 3); }
     this._celda = celda;
   }
   eventosRejilla() {
