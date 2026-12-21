@@ -1,6 +1,7 @@
 // Editor de malla: esculpir terreno, pintar texturas, editar mallas (vértices/aristas/caras) y arquitectura.
 // La pantalla completa, el teclado/ratón y la selección avanzada están en meshworkspace.js.
 // Un dedo = pincel; dos dedos = mover la cámara; ✋ = navegar con un dedo.
+import { mando } from '../core/gamepad.js';
 import { objectMaterials } from '../core/materials.js';
 import * as MAT from '../core/materials.js';
 import { materialGroup } from '../editor/matpanel.js';
@@ -511,6 +512,7 @@ export class WorldEditor {
         body.append(group('◇ ' + g.userData.entity.name,
           h('div', { class: 'wtools' }, ...[['vertice', '•', 'Vértice'], ['arista', '╱', 'Arista'], ['cara', '■', 'Cara']].map(([k, ic, nm]) => h('button', { class: 'wtool' + (M.mode === k ? ' on' : ''), onclick: () => this.setMeshMode(k) }, h('b', {}, ic), h('small', {}, nm)))),
           cell('Sumar a la selección', chk(M.add, (v) => { M.add = v; })),
+          cell('🎮 Panel táctil del mando: mover la vista', chk(!!mando.prefs.panelVista, (v) => { mando.ponerPref('panelVista', v); this.app.ui.toast(v ? 'Panel táctil: un dedo gira, dos dedos desplazan, tocar elige' : 'Panel táctil: mueve el puntero'); })),
           h('div', { class: 'gf' }, `${m.v.length / 3} vértices · ${m.f.length} caras · seleccionado: ${M.sel.size}. Toca para elegir; mueve, rota o escala con el gizmo (W/E/R).`),
           h('b', { class: 'wsub' }, 'Seleccionar'),
           h('div', { class: 'wops' }, ...[['todo', 'Todo (A)'], ['nada', 'Nada (Alt+A)'], ['invertir', 'Invertir (Ctrl+I)'], ['conectado', 'Conectado (L)']].map(([k, nm]) => btn(nm, () => this.meshOp(k))),

@@ -2,7 +2,7 @@
 // Se guardan en el dispositivo (no en el proyecto): cada persona deja Nextco a su gusto.
 import { h } from './dom.js';
 import { mando } from '../core/gamepad.js';
-import { iconoPad } from '../ui/padui.js';
+import { iconoPad, leyenda, COMANDOS } from '../ui/padui.js';
 
 const KEY = 'nextco_prefs';
 export const WS_ALL = ['escena', 'malla', 'uv', 'pintura', 'material', 'lienzo', 'dibujo', 'mapas', 'logica', 'animacion', 'render', 'jugar'];
@@ -170,8 +170,10 @@ export class PrefsWindow {
           row('Sensibilidad', h('span', { class: 'pf-sl' }, h('input', { type: 'range', min: 0.4, max: 2.5, step: 0.1, value: M.sens, oninput: (e) => { mando.prefs.sens = +e.target.value; e.target.nextSibling.textContent = (+e.target.value).toFixed(1) + '×'; }, onchange: (e) => SM('sens', +e.target.value) }), h('span', { class: 'pf-val' }, (+M.sens).toFixed(1) + '×'))),
           row('Zona muerta', h('span', { class: 'pf-sl' }, h('input', { type: 'range', min: 0.05, max: 0.4, step: 0.01, value: M.zona, oninput: (e) => { mando.prefs.zona = +e.target.value; e.target.nextSibling.textContent = Math.round(e.target.value * 100) + ' %'; }, onchange: (e) => SM('zona', +e.target.value) }), h('span', { class: 'pf-val' }, Math.round(M.zona * 100) + ' %')), 'Súbela si la cámara se mueve sola'),
           row('Palanca derecha', h('label', { class: 'pf-chk' }, h('input', { type: 'checkbox', checked: M.invertirY, onchange: (e) => SM('invertirY', e.target.checked) }), 'Invertir arriba y abajo')),
+          row('Panel táctil', segM('panelVista', [[false, 'Mueve el puntero'], [true, 'Mueve la vista']]), 'En Vista (Escena, Malla, Animación, Render): un dedo gira, dos dedos desplazan, tocar elige. También en el panel de Malla.'),
           row('Vibración', h('label', { class: 'pf-chk' }, h('input', { type: 'checkbox', checked: M.vibrar, onchange: (e) => { SM('vibrar', e.target.checked); if (e.target.checked) mando.vibrar(0.5, 0.5, 150); } }), 'Al recibir daño, disparar o cambiar de arma')),
-          row('Cómo se usa', h('small', {}, `Vista: palancas mueven la cámara, ${mando.etiqueta('sur')} elige lo que está en la mira, ${mando.etiqueta('r1')} mantenido mueve el objeto. ${mando.etiqueta('start')}: paneles (cruceta para elegir, ${mando.etiqueta('sur')} tocar, ${mando.etiqueta('este')} volver). ${mando.etiqueta('panel')} o ${mando.etiqueta('select')}: puntero libre. ${mando.etiqueta('norte')}: menú rápido. La barra de estado muestra siempre qué hace cada botón.`)),
+          ...COMANDOS.map(([t, pares]) => row(t, h('span', { class: 'pf-padcmd' }, leyenda(pares)))),
+          row('', h('small', {}, 'La barra de estado muestra siempre qué hace cada botón; al mantener L1, R1 o △ cambia a esos comandos.')),
         ]; break;
       }
       case 'vista': rows = [

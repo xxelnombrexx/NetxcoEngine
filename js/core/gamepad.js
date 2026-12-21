@@ -8,7 +8,7 @@
 const KEY = 'nextco_mando';
 export const BOTONES = ['sur', 'este', 'oeste', 'norte', 'l1', 'r1', 'l2', 'r2', 'select', 'start', 'l3', 'r3', 'arriba', 'abajo', 'izq', 'der', 'home', 'panel'];
 export const DIRS = ['arriba', 'abajo', 'izq', 'der'];
-export const PAD_DEF = { iconos: 'auto', sens: 1, invertirY: false, vibrar: true, zona: 0.18 };
+export const PAD_DEF = { iconos: 'auto', sens: 1, invertirY: false, vibrar: true, zona: 0.18, panelVista: false };
 const SIMBOLOS = { sur: '✕', este: '○', oeste: '□', norte: '△', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2', select: 'SHARE', start: 'OPTIONS', l3: 'L3', r3: 'R3', panel: 'Panel táctil', home: 'Inicio' };
 const LETRAS = { sur: 'A', este: 'B', oeste: 'X', norte: 'Y', l1: 'LB', r1: 'RB', l2: 'LT', r2: 'RT', select: 'Vista', start: 'Menú', l3: 'LS', r3: 'RS', panel: 'Panel', home: 'Inicio' };
 

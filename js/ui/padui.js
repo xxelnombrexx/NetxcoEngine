@@ -77,7 +77,10 @@ export function leyenda(pares) {
   const frag = document.createDocumentFragment();
   for (const [bs, txt] of pares) {
     const s = document.createElement('span'); s.className = 'pad-k';
-    for (const b of [].concat(bs)) s.append(iconoPad(b));
+    [].concat(bs).forEach((b, i) => {
+      if (i) { const o = document.createElement('i'); o.className = 'pad-o'; o.textContent = '/'; s.append(o); }
+      String(b).split('+').forEach((c, j) => { if (j) { const m = document.createElement('i'); m.className = 'pad-mas'; m.textContent = '+'; s.append(m); } s.append(iconoPad(c)); });
+    });
     const t = document.createElement('span'); t.textContent = txt; s.append(t); frag.append(s);
   }
   return frag;
@@ -92,8 +95,10 @@ if (typeof Element !== 'undefined' && !Element.prototype._nxPad) {
   P.hasPointerCapture = function (id) { if (id === PAD_ID) return capturas.get(id) === this; return has.call(this, id); };
   P._nxPad = true;
 }
+/** teclas modificadoras que acompañan a los toques del mando (R1 = Mayús para sumar a la selección) */
+export const modsPad = { shift: false, ctrl: false, alt: false };
 function ev(Clase, tipo, x, y, extra = {}) {
-  const e = new Clase(tipo, { clientX: x, clientY: y, screenX: x, screenY: y, bubbles: true, cancelable: true, composed: true, view: window, ...(Clase === PointerEvent ? { pointerId: PAD_ID, pointerType: 'mouse', isPrimary: true, width: 1, height: 1 } : {}), ...extra });
+  const e = new Clase(tipo, { clientX: x, clientY: y, screenX: x, screenY: y, bubbles: true, cancelable: true, composed: true, view: window, shiftKey: modsPad.shift, ctrlKey: modsPad.ctrl, altKey: modsPad.alt, ...(Clase === PointerEvent ? { pointerId: PAD_ID, pointerType: 'mouse', isPrimary: true, width: 1, height: 1 } : {}), ...extra });
   Object.defineProperty(e, 'nxPad', { value: true });
   return e;
 }
@@ -117,7 +122,7 @@ export function contenedorScroll(e, eje = 'y') { for (let p = e; p && p !== docu
 // ------------------------------------------------------------------ foco (cruceta entre controles)
 const SEL = 'button,[role=button],[role=tab],[role=menuitem],a[href],input:not([type=hidden]),select,textarea,summary,canvas,.mi,.mt,.wsb,.hrow,.h-eye,.h-tri,.lz-capa,.lz-ch,.ae-row,.tp-layer,.hub-card,.uroot,.ws-badge,.rd-chk,.sb-stats,.inv-slot,[tabindex]:not([tabindex="-1"])';
 // capas que se quedan con el foco mientras están abiertas (de la más importante a la menos)
-const CAPAS = ['#pad-opciones', '.nx-dialogo', '.nx-modal', '#menu-drop', '#hub', '#prefs', '#monitor', '#console', '.ae-pop', '#inv', '#pause-menu', '#overlay'];
+const CAPAS = ['#pad-opciones', '#pad-ayuda', '.nx-dialogo', '.nx-modal', '#menu-drop', '#hub', '#prefs', '#monitor', '#console', '.ae-pop', '#inv', '#pause-menu', '#overlay'];
 const visibleEl = (e) => e && e.isConnected && !e.classList.contains('hidden') && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && e.getClientRects().length > 0;
 function cortar(a, b) { const l = Math.max(a.left, b.left), t = Math.max(a.top, b.top), r = Math.min(a.right, b.right), bt = Math.min(a.bottom, b.bottom); return r > l && bt > t ? { left: l, top: t, right: r, bottom: bt, width: r - l, height: bt - t } : null; }
 
@@ -209,6 +214,19 @@ export class Foco {
     if (mejor) { this.poner(mejor); return true; }
     return false;
   }
+  /** control anterior/siguiente en orden de lectura dentro de un panel (como Tab) */
+  ordenados(cont, capa = this.capa()) {
+    const C = this.candidatos(capa).filter(c => !cont || cont.contains(c.e));
+    const fila = (r) => Math.round((r.top + r.bottom) / 2 / 14);
+    return C.sort((a, b) => (fila(a.r) - fila(b.r)) || (a.r.left - b.r.left));
+  }
+  siguiente(d, cont) {
+    const L = this.ordenados(cont); if (!L.length) return false;
+    const i = L.findIndex(c => c.e === this.actual);
+    const k = i < 0 ? (d > 0 ? 0 : L.length - 1) : Math.max(0, Math.min(L.length - 1, i + d));
+    if (L[k].e === this.actual) return false;
+    this.poner(L[k].e); return true;
+  }
   /** los deslizadores, listas y números cambian con izquierda/derecha */
   ajustable(e = this.actual) { return !!e && ((e.tagName === 'INPUT' && ['range', 'number'].includes(e.type)) || e.tagName === 'SELECT'); }
   ajustar(dir, rapido = false) {
@@ -291,8 +309,10 @@ export class Puntero {
     const k = z(); this.el.style.transform = `translate(${this.x / k}px,${this.y / k}px)`;
   }
   debajo() { return document.elementFromPoint(this.x, this.y); }
-  mover(dx, dy) {
-    if (!dx && !dy) return;
+  /** lleva el puntero a un lugar exacto (panel táctil, saltos entre controles) */
+  irA(x, y) { this.mover(x - this.x, y - this.y, true); }
+  mover(dx, dy, forzar = false) {
+    if (!dx && !dy && !forzar) return;
     this.colocar(this.x + dx, this.y + dy);
     if (this.slider) { this.arrastrarSlider(); return; }
     const t = capturas.get(PAD_ID) || this.debajo(); if (!t) return;
@@ -412,3 +432,12 @@ export function abrirOpciones(sel) {
   document.body.append(caja);
   return caja;
 }
+
+// la hoja de comandos (también se ve en Ajustes › Mando)
+export const COMANDOS = [
+  ['Siempre', [['select', 'Deshacer'], ['start', 'Rehacer'], ['start', 'Mantener: paneles'], ['select', 'Mantener: puntero'], ['panel', 'Deslizar: puntero (o la vista)'], ['norte', 'Menú rápido'], ['norte+l1', 'Espacio anterior'], ['norte+r1', 'Espacio siguiente'], ['norte+dpad', 'Vistas de cámara']]],
+  ['Vista', [['ls', 'Mover la cámara'], ['rs', 'Girar'], [['l2', 'r2'], 'Alejar/acercar'], ['sur', 'Elegir en la mira'], ['este', 'Soltar'], ['oeste', 'Mover/girar/escalar'], ['r1', 'Mantener: mover el objeto'], ['l1', 'Toque: siguiente objeto'], ['l1+sur', 'Duplicar'], ['l1+este', 'Borrar'], ['l1+oeste', 'Imán'], ['l1+norte', 'Crear'], ['dpadh', 'Objeto anterior/siguiente'], ['dpadv', 'Subir/bajar'], ['l3', 'Cámara rápida'], ['r3', 'Enfocar']]],
+  ['Malla', [['dpadh', 'Vértice/arista/cara'], ['r1+sur', 'Mover'], ['r1+oeste', 'Girar'], ['r1+norte', 'Escalar'], ['r1+este', 'Extruir'], ['izq', 'Eje X (al mover)'], ['arriba', 'Eje Y'], ['der', 'Eje Z'], ['l1+sur', 'Elegir todo'], ['l1+este', 'Nada'], ['l1+oeste', 'Invertir'], ['l1+norte', 'Conectado']]],
+  ['Paneles', [['dpad', 'Elegir'], ['sur', 'Tocar'], ['este', 'Volver'], [['l2', 'r2'], 'Control anterior/siguiente'], [['l1', 'r1'], 'Otro panel'], ['rs', 'Desplazar'], ['oeste', 'Puntero aquí']]],
+  ['Puntero', [['ls', 'Mover'], ['sur', 'Tocar/arrastrar'], ['este', 'Clic derecho'], ['oeste', 'Botón central'], ['r1', 'Mantener: Mayús (sumar)'], ['l1', 'Mantener: fino'], ['rs', 'Lienzos: mover la vista · 3D: girar · paneles: desplazar'], [['l2', 'r2'], 'Lienzos: zoom · paneles: control anterior/siguiente'], ['r3', 'Ver todo']]],
+];

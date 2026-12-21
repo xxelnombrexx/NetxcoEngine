@@ -1440,3 +1440,13 @@ body.pad-on #pad-aviso.on{display:flex}
 .pf-padej{display:inline-flex;gap:6px;flex-wrap:wrap}.pf-padej .pad-ico{height:20px;width:auto}
 body.pad-on .sb-stats{flex:0 1 auto;min-width:0;max-width:24%;overflow:hidden;text-overflow:ellipsis}body.pad-on .sb-msg{max-width:22%}body.pad-on .sb-keys{gap:9px}
 #statusbar,#pad-leyenda,#pad-aviso{--padbg:#53575f}
+/* v3.17: un solo cursor — el puntero del sistema (panel táctil) se esconde y manda el del motor */
+body.pad-on:not(.playing),body.pad-on:not(.playing) *{cursor:none!important}
+#pad-ayuda{position:fixed;inset:0;z-index:996;background:#0009;display:grid;place-items:center;padding:10px}
+#pad-ayuda .pa-panel{background:#2b2c31;color:#eee;border:1px solid #000;border-radius:10px;padding:10px 12px;max-width:min(720px,96vw);max-height:90vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font:12px system-ui,sans-serif;box-shadow:0 8px 30px #000a}
+#pad-ayuda section b{display:block;font-size:13px;margin-bottom:4px;color:#ff9a1a}
+#pad-ayuda .pa-l{display:flex;flex-wrap:wrap;gap:5px 14px}
+#pad-ayuda button{font:inherit;color:#eee;background:#3a3b40;border:1px solid #111;border-radius:6px;padding:7px 10px;min-height:36px}
+.pf-padcmd{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
+.pf-padcmd .pad-ico{height:16px;width:auto}
+#pad-ayuda,#prefs,#pad-rueda,#pad-opciones{--padbg:#53575f}.pad-k .pad-mas,.pad-k .pad-o{font-style:normal;opacity:.7;font-size:10px;margin:0 -1px}
