@@ -72,7 +72,7 @@ export const WS_INFO = {
   escena: { label: 'Escena', d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5' },
   malla: { label: 'Malla', d: 'M4 18L12 4l8 14z M8 11h8 M12 4v14 M4 18l8-7 8 7' },
   uv: { label: 'UV', d: 'M4 4h16v16H4z M4 12h16 M12 4v16' },
-  pintura: { label: 'Pintura', d: 'M15 4l5 5-8 8H7v-5z M4 20h7' },
+  pintura: { label: 'Texturas', d: 'M15 4l5 5-8 8H7v-5z M4 20h7' },
   material: { label: 'Material', d: 'M12 3a9 9 0 1 0 0.01 0z M7.5 9.5a5 5 0 0 1 4-3.5 M3 12h4 M17 12h4 M12 17v4' },
   lienzo: { label: 'Lienzo UI', d: 'M3 5h18v14H3z M7 9h6 M7 13h10' },
   dibujo: { label: 'Lienzo 2D', d: 'M4 20c3 0 4-1.5 4-3.5S9.5 13 11 13s2.5 1.2 2.5 2.5S12 20 4 20z M12.5 13.5L20 4 M18 3l3 3' },

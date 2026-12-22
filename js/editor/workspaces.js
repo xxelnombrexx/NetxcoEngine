@@ -170,7 +170,14 @@ export class Workspaces {
     return null;
   }
   async ensureMesh() {
-    const app = this.app, id = this.findMesh();
+    const app = this.app, sel = app.objects.get(app.selected);
+    // v3.21: si está elegida una figura (cubo, cilindro…), se convierte ESA en malla editable, en vez de saltar a otra
+    const MAT = await import('../core/materials.js');
+    if (sel && sel.userData.entity.type !== 'malla' && MAT.TIPOS_CON_MATERIAL.has(sel.userData.entity.type) && app.worldEd?.aMalla) {
+      const nom = sel.userData.entity.name;
+      if (await app.worldEd.aMalla(sel)) { this.ui.toast(`«${nom}» pasó a ser malla editable (conserva su material). Ctrl+Z lo deshace.`, 4500); return true; }
+    }
+    const id = this.findMesh();
     if (id) { if (app.selected !== id) app.select(id); return true; }
     const t = app.editor.orbit.target;
     const d = defaultData('malla', { name: 'Malla', pos: [+t.x.toFixed(2), 0, +t.z.toFixed(2)] });

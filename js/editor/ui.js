@@ -75,7 +75,7 @@ function memoriaTexto(app) {
     `pintura abierta       ${tp ? capas + ' capa(s) de ' + tp.res + '×' + tp.res : 'no (sus capas ya se soltaron)'}`,
     `deshacer              ${app.history?.stack?.length ?? 0} pasos`,
   ];
-  if (lz.mb > 160) L.push('', '⚠ Muchos lienzos 2D en memoria: en el celular comparten la memoria de video con la vista 3D. Cierra Pintura o el Lienzo 2D si no los usas.');
+  if (lz.mb > 160) L.push('', '⚠ Muchos lienzos 2D en memoria: en el celular comparten la memoria de video con la vista 3D. Cierra el editor de texturas o el Lienzo 2D si no los usas.');
   return L;
 }
 

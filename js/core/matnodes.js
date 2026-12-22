@@ -110,7 +110,7 @@ export function compile(g, images) {
       case 'valor': case 'color': f = NODE_TYPES[n.type].fn(n); break;
       case 'imagen': {
         const im = images.get(p.img), sc = I('Escala');
-        if (!im) { f = name === 'Alfa' ? () => 1 : () => [1, 0, 1]; break; }
+        if (!im) { f = p.pintura ? (name === 'Alfa' ? () => 0 : () => [0, 0, 0]) : name === 'Alfa' ? () => 1 : () => [1, 0, 1]; break; }   // la pintura aún sin guardar: transparente
         const { w, h: H, data } = im;
         const samp = (u, v) => { const x = Math.floor(fract(u) * w), y = Math.floor((1 - fract(v)) * H) % H, i = (y * w + x) * 4; return i; };
         f = name === 'Alfa' ? (u, v) => { const s = sc(u, v); return data[samp(u * s, v * s) + 3] / 255; } : (u, v) => { const s = sc(u, v), i = samp(u * s, v * s); return [data[i] / 255, data[i + 1] / 255, data[i + 2] / 255]; };

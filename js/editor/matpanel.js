@@ -124,7 +124,7 @@ export function materialGroup(ui, g, d) {
     cell('Sombreado plano', chk(m.flat, (v) => set({ flat: v }))),
     cell('Sin iluminación', chk(m.unlit, (v) => set({ unlit: v }, true))),
     m.nodes?.on ? h('div', { class: 'gf' }, 'Este material usa nodos: sus mapas se arman en el espacio Material (los valores sin conectar se editan también aquí).') : null,
-    m.paint ? h('div', { class: 'gf' }, `Mapas pintados: ${Object.keys(m.paint).map(k => MAT.CHANNELS[k]?.label || k).join(', ')}. Se editan en el espacio Pintura.`) : null);
+    m.paint ? h('div', { class: 'gf' }, `Mapas pintados: ${Object.keys(m.paint).map(k => MAT.CHANNELS[k]?.label || k).join(', ')}. Se editan en el espacio Texturas (editor de texturas).`) : null);
 
   const head = group('● Material',
     h('div', { class: 'mat-head' }, prevImg, h('div', { class: 'mat-headr' }, slots, picker, name)),

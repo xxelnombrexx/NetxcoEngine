@@ -6,7 +6,7 @@ import { objectMaterials } from '../core/materials.js';
 import * as MAT from '../core/materials.js';
 import { materialGroup } from '../editor/matpanel.js';
 import * as THREE from 'three';
-import { h, cell, group, btn, bar, select, num, chk, color, range } from '../editor/dom.js';
+import { h, cell, group, btn, bar, select, num, chk, color, range, txt } from '../editor/dom.js';
 import { SCULPT_TOOLS, FALLOFFS, PAINT_MATERIALS, materialURL, sculptDab, paintDab } from './brushes.js';
 import * as MD from './meshdata.js';
 import { defaultData } from '../core/gameobject.js';
@@ -353,6 +353,13 @@ export class WorldEditor {
     const app = this.app, g = app.objects.get(app.selected); if (!g) return app.ui.toast('Selecciona un objeto');
     const d = g.userData.entity;
     if (d.type === 'malla') return app.ui.toast('Ya es una malla editable');
+    const r = await this.aMalla(g); if (!r) return;
+    this.setTab('malla');
+    app.ui.toast(`Convertido: ${r.v} vértices · ${r.f} caras`);
+  }
+  /** convierte una figura en malla editable (el mismo objeto: conserva id, material, física, lógica e hijos) */
+  async aMalla(g) {
+    const app = this.app, d = g?.userData.entity; if (!d || d.type === 'malla') return null;
     g.updateWorldMatrix(true, true);
     const inv = g.matrixWorld.clone().invert(), out = { v: [], f: [] };
     g.traverse(o => {
@@ -362,7 +369,8 @@ export class WorldEditor {
       geo.scale(g.scale.x, g.scale.y, g.scale.z);
       const part = MD.fromGeometry(geo), off = out.v.length / 3; out.v.push(...part.v); out.f.push(...part.f.map(f => f.map(i => i + off))); geo.dispose();
     });
-    if (!out.f.length) return app.ui.toast('Este objeto no tiene caras que editar');
+    if (!out.f.length) { app.ui.toast('Este objeto no tiene caras que editar'); return null; }
+    try { MD.smartProject(out, out.f.map((_, i) => i)); } catch (e) { console.warn('UV automáticas', e); }   // v3.21: nace con UV (para pintarla o ajustarla en UV)
     // Se convierte EL MISMO objeto: conserva su id (la lógica y los cables que lo
     // nombran siguen funcionando), su material (antes se creaba uno nuevo en cada
     // conversión), su física, sus etiquetas, sus hijos y su lugar en la jerarquía.
@@ -375,12 +383,13 @@ export class WorldEditor {
     for (const k of Object.keys(d)) if (!(k in base) && !['id', 'name', 'parent', 'mats', 'physics', 'tags', 'logic', 'events', 'fsm', 'animator', 'shadow', 'visible', 'solid', 'pos', 'rot', 'scl', 'tag'].includes(k)) delete d[k];
     Object.assign(d, { type: 'malla', mesh: out, tile: d.tile ?? 1, texture: d.texture || '', solid: d.solid !== false });
     if (!tieneHijos) d.scl = [1, 1, 1];
+    if (!Array.isArray(d.mats) || !d.mats.length || d.mats.some(id => MAT.getMat(id)?.isDefault)) MAT.materialAlCrear(d);
     if (!Array.isArray(d.mats) || !d.mats.length) MAT.ensureMats(d);
+    d.texture = '';   // la textura ya vive en el material
     await app.updateEntity(d.id, { rebuild: true });
     app.select(d.id);
     window.nxLog?.('a malla', `${antes.type} → malla · ${d.name}`);
-    this.setTab('malla');
-    app.ui.toast(`Convertido: ${out.v.length / 3} vértices · ${out.f.length} caras`);
+    return { v: out.v.length / 3, f: out.f.length };
   }
 
   // ---------------- modificadores ----------------
@@ -416,6 +425,11 @@ export class WorldEditor {
     const at = this.A.point || app.editor.orbit.target.clone();
     if (app.editor.snap) { at.x = Math.round(at.x * 4) / 4; at.z = Math.round(at.z * 4) / 4; }
     const nd = defaultData('malla', { name: MD.ARCH[k].name, pos: [at.x, at.y, at.z].map(v => Math.round(v * 100) / 100), mesh: MD.ARCH[k].build(p), texture: ARCH_TEX[k] ?? '', color: ARCH_COL[k] || '#ffffff', solid: true });
+    if (k === 'fachada') {   // una ranura de material por parte: frente, costados, molduras, fierro y fondo de los vanos
+      const mk = (name, props) => MAT.newMat({ name, ...props }).id;
+      nd.mats = [mk('Fachada', { color: '#e9c46a', rough: 0.85 }), mk('Muro', { color: '#d8b45e', rough: 0.9 }), mk('Molduras', { color: '#efe8d8', rough: 0.7 }), mk('Hierro', { color: '#262626', metal: 0.6, rough: 0.5 }), mk('Vanos', { color: '#2c3440', rough: 0.3 })];
+      nd.texture = '';
+    }
     await app.addEntity(nd, { select: true });
     app.ui.toast(MD.ARCH[k].name + ' colocada: muévela con el gizmo o edítala en "Malla"');
   }
@@ -485,7 +499,7 @@ export class WorldEditor {
     }
     if (this.tab === 'pintar' && this.mpActive()) {   // pintura de texturas: pincel, color, capas (texpaint.js)
       if (!this.tp.isOpen || this.tp.g !== this.mpGroup()) this.mpEnsure();
-      body.append(...this.tp.panel());
+      body.append(h('div', { class: 'tp-side tp-endock' }, ...this.tp.secciones()));   // v3.21: con la forma del cajón del Lienzo 2D
       return;
     }
     if (this.tab === 'pintar') {
@@ -545,11 +559,13 @@ export class WorldEditor {
       } else {
         const k = A.kind, p = this.archParams(k), def = MD.ARCH[k];
         const fields = Object.entries(p).map(([key, val]) => {
-          const label = key.charAt(0).toUpperCase() + key.slice(1).replace(/([A-Z])/g, ' $1').toLowerCase().replace('vano', 'vano').replace('anchovano', 'ancho del vano');
+          const NOMBRES = { altoBajo: 'Alto del 1er piso', anchoVentana: 'Ancho de ventana', altoVentana: 'Alto de ventana', anchoArco: 'Ancho de arco', anchoPuerta: 'Ancho de la puerta', arranque: 'Arranque del arco', paraFoto: 'Frente para una foto', ejesArriba: 'Ejes arriba (m)', ejesAbajo: 'Ejes abajo (m)', local: 'Local bajo 2 arcos', puerta: 'Puerta en el último' };
+          const label = NOMBRES[key] || key.charAt(0).toUpperCase() + key.slice(1).replace(/([A-Z])/g, ' $1').toLowerCase().replace('anchovano', 'ancho del vano');
           if (typeof val === 'boolean') return cell(label, chk(val, (v) => { p[key] = v; }));
+          if (typeof val === 'string' && /^ejes/.test(key)) return cell(label, txt(val, (v) => { p[key] = v; }, 'parejos (ej.: 1.7, 4, 6.2)'));
           if (key === 'vano') return cell('Vano', select([{ value: 'ninguno', label: 'Ninguno' }, { value: 'puerta', label: 'Puerta' }, { value: 'ventana', label: 'Ventana' }], val, (v) => { p[key] = v; this.app.ui.renderInspector(); }));
           if (k === 'pared' && p.vano === 'ninguno' && /Vano|antepecho/.test(key)) return null;
-          return cell(label, num(val, (v) => { p[key] = Math.max(0.01, v); }, ['peldanos', 'lados', 'tramos'].includes(key) ? 1 : 0.05));
+          return cell(label, num(val, (v) => { p[key] = ['ventanas', 'arcos'].includes(key) ? Math.max(0, Math.round(v)) : Math.max(0.01, v); }, ['peldanos', 'lados', 'tramos', 'ventanas', 'arcos'].includes(key) ? 1 : 0.05));
         });
         body.append(group('🏛 Elementos',
           h('div', { class: 'wtools' }, ...Object.entries(MD.ARCH).map(([kk, a]) => h('button', { class: 'wtool' + (k === kk ? ' on' : ''), onclick: () => { A.kind = kk; this.app.ui.renderInspector(); } }, h('b', {}, a.icon), h('small', {}, a.name)))),

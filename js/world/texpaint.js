@@ -1,13 +1,17 @@
-// Pintura de texturas (v3.4): editor 2D de la imagen de un material, con capas y pinceles.
-// Se pinta solo sobre el plano 2D (la imagen con las UV encima); la vista 3D muestra el resultado en vivo.
+// Editor de texturas (v3.4, renombrado y rehecho en v3.21): pinta las imágenes de los materiales de los objetos 3D,
+// con capas, pinceles, paletas y clonar. (El Lienzo 2D es otra cosa: sprites, gráficos de UI e imágenes sueltas.)
+// Se pinta sobre el plano 2D (la imagen con las UV encima); la vista 3D muestra el resultado en vivo.
 // Cada material guarda, por canal (color, rugosidad, metálico, emisión, oclusión), sus capas como imágenes
 // en Recursos y una imagen final ya combinada, que es la que usan el juego, la exportación y el APK.
+// v3.21: si el material usa nodos, la pintura entra al grafo como un nodo «Pintura» encima de lo que arman
+// los nodos (matbake.js): se ve debajo mientras se pinta y al guardar se hornea todo junto en el material.
 import * as THREE from 'three';
 import { h, cell, group, btn, bar, select, chk, color, range } from '../editor/dom.js';
 import { assets } from '../core/assets.js';
 import { getProcTexture } from '../core/textures.js';
 import * as MAT from '../core/materials.js';
 import * as MD from './meshdata.js';
+import * as MB from '../core/matbake.js';
 
 // ---------------- pinceles ----------------
 export const BRUSHES = [
@@ -21,10 +25,33 @@ export const BRUSHES = [
   { id: 'seco', name: 'Pincel seco', hard: 0.7, spacing: 0.03, flow: 0.4, bristles: 26, rot: true },
   { id: 'esponja', name: 'Esponja', hard: 0.4, spacing: 0.2, flow: 0.75, grain: 1, grainScale: 2.6, rot: true, scatter: 0.15, sizeJitter: 0.25 },
   { id: 'spray', name: 'Salpicadura', hard: 1, spacing: 0.3, flow: 1, spray: 38 },
+  // v3.21
+  { id: 'rotulador', name: 'Rotulador', hard: 0.85, spacing: 0.04, flow: 0.35 },
+  { id: 'tinta', name: 'Tinta', hard: 1, spacing: 0.03, flow: 1, crisp: true, ink: true },
+  { id: 'oleo', name: 'Óleo', hard: 0.8, spacing: 0.04, flow: 0.9, bristles: 44, rot: true },
+  { id: 'estuco', name: 'Estuco (muro)', hard: 0.5, spacing: 0.12, flow: 0.9, grain: 0.7, grainScale: 3.4, rot: true, scatter: 0.04 },
+  { id: 'trama', name: 'Trama', hard: 1, spacing: 0.35, flow: 0.8, hatch: true },
+  { id: 'puntos', name: 'Puntillismo', hard: 1, spacing: 0.4, flow: 1, spray: 10, dots: true },
 ];
+// paletas (v3.21): se eligen en el cajón Color. «De la textura» saca los colores de la imagen abierta;
+// «Mis colores» guarda los que el usuario agrega.
+export const PALETAS = {
+  basica: ['Básica', ['#000000', '#ffffff', '#7f7f7f', '#c8c8c8', '#8b5a2b', '#c49a6c', '#3d2b1f', '#aa3333', '#e0503c', '#f0a030', '#f5d547', '#5a9e3a', '#2f6e4a', '#3a6fd0', '#7ab8e8', '#7a3fa0']],
+  valparaiso: ['Cerros de puerto', ['#f2c230', '#e9b44c', '#f08a24', '#d9534f', '#b03a2e', '#e57fa0', '#8e44ad', '#2e86c1', '#5dade2', '#45b39d', '#27ae60', '#f5e6c8', '#ded1b6', '#9c8b74', '#55524c', '#fdfdf8']],
+  tierra: ['Tierra y piedra', ['#3b2a1e', '#5c4033', '#7b5b3a', '#9c7a54', '#b8956a', '#d2b48c', '#e6d3b3', '#6b6b5a', '#8a8a78', '#a9a28f', '#4e5b31', '#6f7d45', '#8c7853', '#a0522d', '#c2b280', '#e8e0d0']],
+  pastel: ['Pastel', ['#ffd1dc', '#ffb7b2', '#ffdac1', '#fff1b8', '#e2f0cb', '#b5ead7', '#c7ceea', '#d5c6e0', '#f8e1f4', '#cce2cb', '#b6cfb6', '#97c1a9', '#fcb9aa', '#ffdbcc', '#ecd5e3', '#ffffff']],
+  oxido: ['Metal y óxido', ['#1c1c1c', '#3a3a3a', '#5e5e5e', '#8c8c8c', '#b5b5b5', '#d9d9d9', '#4f3a2b', '#7a3e1d', '#a0522d', '#c1692e', '#d98b4a', '#8a6d3b', '#b08d57', '#5a7a7a', '#3f5f5f', '#b87333']],
+  madera: ['Madera', ['#2b1a10', '#4a2c17', '#6b3f1f', '#8b5a2b', '#a0703f', '#b98953', '#d1a26a', '#e3c08f', '#5d4037', '#795548', '#8d6e63', '#a1887f', '#3e2723', '#c19a6b', '#deb887', '#f5deb3']],
+};
 export const BLENDS = { normal: ['Normal', 'source-over'], multiplicar: ['Multiplicar', 'multiply'], pantalla: ['Pantalla', 'screen'], superponer: ['Superponer', 'overlay'], 'luz-suave': ['Luz suave', 'soft-light'], oscurecer: ['Oscurecer', 'darken'], aclarar: ['Aclarar', 'lighten'], suma: ['Suma', 'lighter'], diferencia: ['Diferencia', 'difference'], color: ['Color', 'color'] };
-const PALETTE = ['#000000', '#ffffff', '#7f7f7f', '#c8c8c8', '#8b5a2b', '#c49a6c', '#3d2b1f', '#a33', '#e0503c', '#f0a030', '#f5d547', '#5a9e3a', '#2f6e4a', '#3a6fd0', '#7ab8e8', '#7a3fa0'];
 const canvas = (w, hh = w) => { const c = document.createElement('canvas'); c.width = w; c.height = hh; return c; };
+/** suelta la memoria de un documento que ya no se usa (cada capa es una imagen grande en la memoria de video) */
+function soltar(doc) {
+  try { doc.tex?.dispose?.(); } catch { /* */ }
+  for (const L of doc.layers || []) if (L.cv) { L.cv.width = 0; L.cv.height = 0; }
+  for (const k of ['comp', 'buf', 'tmp', 'snap']) if (doc[k]) { doc[k].width = 0; doc[k].height = 0; }
+  if (doc.under) { doc.under.width = 0; doc.under.height = 0; doc.under = null; }
+}
 // portapapeles de capas: se copia en una textura y se pega en otra (otro mapa, otro material u otra malla)
 let layerClip = null;
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -53,6 +80,10 @@ function brushMask(b, r, hard) {
   if (b.bristles) {
     seed = 11; x.fillStyle = '#fff';
     for (let i = 0; i < b.bristles; i++) { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * R * 0.85, rr = Math.max(0.6, R * (0.06 + rnd() * 0.1)); x.globalAlpha = 0.5 + rnd() * 0.5; x.beginPath(); x.arc(cx + Math.cos(a) * d, cx + Math.sin(a) * d, rr, 0, 7); x.fill(); }
+  } else if (b.hatch) {   // trama: líneas diagonales dentro del círculo
+    x.save(); x.beginPath(); x.arc(cx, cx, R, 0, 7); x.clip(); x.strokeStyle = '#fff'; x.lineWidth = Math.max(1, R * 0.13);
+    const paso = Math.max(2.5, R * 0.38); for (let k = -2 * R; k < 2 * R; k += paso) { x.beginPath(); x.moveTo(cx + k - R, cx - R); x.lineTo(cx + k + R, cx + R); x.stroke(); }
+    x.restore();
   } else if (b.crisp || R < 1.2) { x.fillStyle = '#fff'; x.beginPath(); x.arc(cx, cx, R, 0, 7); x.fill(); }
   else {
     const gr = x.createRadialGradient(cx, cx, 0, cx, cx, R);
@@ -81,14 +112,22 @@ class PaintDoc {
     this.dab = canvas(8); this.dctx = this.dab.getContext('2d');
     this.tex = new THREE.CanvasTexture(this.comp); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.wrapS = this.tex.wrapT = THREE.RepeatWrapping; this.tex.anisotropy = 4;
     this.undo = []; this.redo = []; this.stroke = null; this._texT = 0;
+    this.under = null;   // v3.21: lo que arman los nodos del material debajo de la pintura (solo se ve, no se guarda)
   }
   addLayer(name, at = this.layers.length) {
     const c = canvas(this.res), L = { id: 'l' + Math.random().toString(36).slice(2, 8), name, cv: c, ctx: c.getContext('2d', { willReadFrequently: false }), opacity: 1, blend: 'normal', visible: true, lockAlpha: false, dirty: true, asset: null };
     this.layers.splice(at, 0, L); return L;
   }
   get L() { return this.layers[this.active]; }
+  /** solo las capas, sin lo de los nodos (es lo que se guarda como pintura cuando el material usa nodos) */
+  soloCapas() {
+    const c = canvas(this.res), x = c.getContext('2d');
+    for (const L of this.layers) { if (!L.visible) continue; x.globalAlpha = L.opacity; x.globalCompositeOperation = BLENDS[L.blend]?.[1] || 'source-over'; x.drawImage(L.cv, 0, 0); }
+    x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; return c;
+  }
   composite(useTmp = false) {
     const x = this.cctx; x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, this.res, this.res);
+    if (this.under) { x.imageSmoothingEnabled = true; x.drawImage(this.under, 0, 0, this.res, this.res); }
     this.layers.forEach((L, i) => {
       if (!L.visible) return;
       x.globalAlpha = L.opacity; x.globalCompositeOperation = BLENDS[L.blend]?.[1] || 'source-over';
@@ -114,7 +153,9 @@ class PaintDoc {
   /** sigue el trazo hasta (x, y) en píxeles de la imagen, con presión 0..1 */
   to(x, y, p = 1) {
     const S = this.stroke; if (!S) return;
-    const o = S.opt, b = o.brush, size = Math.max(0.5, o.size * (o.pSize ? 0.25 + 0.75 * p : 1));
+    const o = S.opt, b = o.brush;
+    let size = Math.max(0.5, o.size * (o.pSize ? 0.25 + 0.75 * p : 1));
+    if (b.ink && S.last) { const v = Math.hypot(x - S.last[0], y - S.last[1]) / Math.max(1, o.size); S.inkK = (S.inkK ?? 1) * 0.7 + Math.max(0.35, 1 - v * 0.25) * 0.3; size *= S.inkK; }   // tinta: más fina cuanto más rápido
     if (!S.last) { S.last = [x, y]; this.dabAt(x, y, size, p); this.preview(); return; }
     const [lx, ly] = S.last, dx = x - lx, dy = y - ly, d = Math.hypot(dx, dy), step = Math.max(0.5, size * 2 * (S.tool === 'difuminar' ? 0.08 : b.spacing));
     let t = step - S.rest;
@@ -140,7 +181,7 @@ class PaintDoc {
     const ctx = this.bctx, clone = S.tool === 'clonar';
     if (b.spray && !clone) {
       ctx.fillStyle = S.tool === 'borrar' ? '#000' : o.color; ctx.globalAlpha = alpha;
-      for (let i = 0; i < b.spray; i++) { const a = Math.random() * 6.283, dd = r * Math.sqrt(Math.random()) * (0.4 + 0.6 * Math.random()), rr = Math.max(0.5, r * (0.025 + Math.random() * 0.05)); ctx.beginPath(); ctx.arc(x + Math.cos(a) * dd, y + Math.sin(a) * dd, rr, 0, 7); ctx.fill(); }
+      for (let i = 0; i < b.spray; i++) { const a = Math.random() * 6.283, dd = r * Math.sqrt(Math.random()) * (0.4 + 0.6 * Math.random()), rr = Math.max(0.5, r * (b.dots ? 0.07 + Math.random() * 0.06 : 0.025 + Math.random() * 0.05)); ctx.beginPath(); ctx.arc(x + Math.cos(a) * dd, y + Math.sin(a) * dd, rr, 0, 7); ctx.fill(); }
       ctx.globalAlpha = 1; this.grow(x, y, r); return;
     }
     let rr = r * (b.sizeJitter ? 1 - b.sizeJitter * Math.random() : 1);
@@ -245,43 +286,86 @@ export class TexPaint {
   }
   saveOpt() { try { localStorage.setItem('nextco_tpaint', JSON.stringify({ ...this.opt, brushId: this.brush.id })); } catch { /* */ } }
   build() {
+    // v3.21: misma forma que el Lienzo 2D (barra arriba, herramientas a la izquierda, cajón de opciones a la derecha),
+    // pero dentro de la mitad 2D: la otra mitad sigue siendo la vista 3D con el objeto.
     const tb = (ic, label, fn, key) => h('button', { class: 'tp-tool', title: label, 'aria-label': label, 'data-k': key || '', onclick: fn }, ic);
+    this.sw = h('button', { class: 'tp-swatch', title: 'Color del pincel (X cambia al segundo)', 'aria-label': 'Color del pincel', onclick: () => this.pickColor() });
+    this.sw2 = h('button', { class: 'tp-swatch tp-sw2', title: 'Segundo color: tócalo para cambiarlos (X)', 'aria-label': 'Segundo color', onclick: () => { [this.opt.color, this.opt.color2] = [this.opt.color2, this.opt.color]; this.saveOpt(); this.syncUI(); this.refreshPanel(); } });
     this.rail = h('div', { class: 'tp-rail' },
       tb('🖌', 'Pincel (B)', () => this.setTool('pincel'), 'pincel'), tb('⌫', 'Borrador (E)', () => this.setTool('borrar'), 'borrar'),
-      tb('💧', 'Difuminar (S)', () => this.setTool('difuminar'), 'difuminar'), tb('◎', 'Estampar: clonar desde un origen (C)', () => this.setTool('clonar'), 'clonar'),
+      tb('💧', 'Difuminar (S)', () => this.setTool('difuminar'), 'difuminar'), tb('⧉', 'Clonar: copia una parte de la imagen en otra (C; Ctrl/Alt + clic fija el origen)', () => this.setTool('clonar'), 'clonar'),
       tb('🪣', 'Rellenar (G)', () => this.setTool('rellenar'), 'rellenar'),
       tb('💉', 'Gotero (I)', () => this.setTool('gotero'), 'gotero'), tb('✋', 'Mover la vista (H o Espacio)', () => this.setTool('mano'), 'mano'),
-      h('i', { class: 'tp-sep' }), tb('↶', 'Deshacer (Ctrl+Z)', () => this.undoStep()), tb('↷', 'Rehacer (Ctrl+Mayús+Z)', () => this.undoStep(true)));
+      h('i', { class: 'tp-sep' }), tb('↶', 'Deshacer (Ctrl+Z)', () => this.undoStep()), tb('↷', 'Rehacer (Ctrl+Mayús+Z)', () => this.undoStep(true)),
+      h('i', { class: 'tp-sep' }), this.sw, this.sw2);
     this.cv = h('canvas', { class: 'tp-cv' });
-    this.sw = h('button', { class: 'tp-swatch', title: 'Color (X cambia al segundo)', 'aria-label': 'Color del pincel', onclick: () => this.pickColor() });
     this.sizeIn = h('input', { type: 'range', min: 1, max: 300, step: 1, value: this.opt.size, 'aria-label': 'Tamaño', oninput: (e) => { this.opt.size = +e.target.value; this.sizeOut.textContent = e.target.value + ' px'; this.draw(); }, onchange: () => this.saveOpt() });
     this.sizeOut = h('span', { class: 'tp-val' }, this.opt.size + ' px');
     this.opIn = h('input', { type: 'range', min: 0.02, max: 1, step: 0.01, value: this.opt.opacity, 'aria-label': 'Opacidad', oninput: (e) => { this.opt.opacity = +e.target.value; this.opOut.textContent = Math.round(e.target.value * 100) + ' %'; }, onchange: () => this.saveOpt() });
     this.opOut = h('span', { class: 'tp-val' }, Math.round(this.opt.opacity * 100) + ' %');
     this.chSel = h('select', { 'aria-label': 'Mapa que se pinta', onchange: (e) => this.openTarget(this.target?.mat, e.target.value) }, ...Object.entries(MAT.CHANNELS).map(([k, c]) => h('option', { value: k }, c.label)));
     this.saved = h('span', { class: 'tp-saved' }, '');
-    this.srcBtn = h('button', { class: 'tp-src hidden', title: 'Elegir el punto de origen del estampado (o Ctrl/Alt + clic)', onclick: () => this.armSource() }, '◎ Origen');
+    this.srcBtn = h('button', { class: 'tp-src hidden', title: 'Elegir el punto de origen de Clonar (o Ctrl/Alt + clic)', onclick: () => this.armSource() }, '◎ Origen');
     this.symBtn = h('button', { class: 'tp-sym', title: 'Simetría: pinta también reflejado (izquierda-derecha)', 'aria-label': 'Simetría', onclick: () => { this.opt.symX = !this.opt.symX; this.saveOpt(); this.syncUI(); this.refreshPanel(); this.draw(); } }, '⇹');
-    this.bar = h('div', { class: 'tp-bar' }, h('b', {}, 'Textura'), this.chSel, this.sw, h('span', { class: 'tp-sl' }, '⌀', this.sizeIn, this.sizeOut), h('span', { class: 'tp-sl' }, '◐', this.opIn, this.opOut),
+    this.ladoBtn = h('button', { class: 'tp-lado-btn', title: 'Cajón de opciones: pinceles, colores, capas y mapa', 'aria-label': 'Opciones', onclick: () => this.toggleLado() }, '☰');
+    this.bar = h('div', { class: 'tp-bar' }, h('b', { class: 'tp-tit', title: 'Editor de texturas: pinta las imágenes de los materiales de los objetos 3D' }, '🎨 Texturas'), this.ladoBtn, this.chSel,
+      h('span', { class: 'tp-sl' }, '⌀', this.sizeIn, this.sizeOut), h('span', { class: 'tp-sl' }, '◐', this.opIn, this.opOut),
       h('label', { class: 'tp-chk' }, h('input', { type: 'checkbox', checked: this.uvWire, onchange: (e) => { this.uvWire = e.target.checked; this.draw(); } }), 'UV'),
       this.symBtn, this.srcBtn,
       h('button', { title: 'Encuadrar (F)', 'aria-label': 'Encuadrar', onclick: () => { this.fit(); this.draw(); } }, '⤢'), this.saved);
-    // en un celular en vertical el panel lateral no se ve: pestañas que abren una hoja abajo
+    // en un celular en vertical el cajón no cabe: pestañas que abren una hoja abajo
     this.tabs = h('div', { class: 'tp-tabs', role: 'tablist' }, ...['🖌 Pincel', '● Color', '▤ Capas', '◐ Mapa'].map((l, i) => h('button', { 'data-i': i, onclick: () => this.sheetTab(i) }, l)));
-    this.sheet = h('div', { id: 'tp-sheet', class: 'hidden', role: 'dialog', 'aria-label': 'Opciones de pintura' });
-    this.el = h('section', { id: 'tpaint', class: 'hidden', 'aria-label': 'Pintura de texturas' }, this.bar, this.tabs, h('div', { class: 'tp-main' }, this.rail, h('div', { class: 'tp-wrap' }, this.cv)));
+    this.sheet = h('div', { id: 'tp-sheet', class: 'hidden', role: 'dialog', 'aria-label': 'Opciones del editor de texturas' });
+    this.avisoEl = h('div', { class: 'tp-aviso hidden' });
+    this.side = h('div', { class: 'tp-side', 'aria-label': 'Opciones del editor de texturas' });
+    this.el = h('section', { id: 'tpaint', class: 'hidden', 'aria-label': 'Editor de texturas' }, this.bar, this.tabs, h('div', { class: 'tp-main' }, this.rail, h('div', { class: 'tp-wrap' }, this.cv, this.avisoEl), this.side));
     document.getElementById('editor-ui').append(this.el, this.sheet);
     addEventListener('resize', () => { if (!document.body.classList.contains('ws-split-v')) this.sheetTab(-1); });
+    if (window.ResizeObserver) new ResizeObserver(() => this.ajustarLado()).observe(this.el);
+    this.secAbiertas = (() => { try { return JSON.parse(localStorage.getItem('nextco_tp_secs')) || {}; } catch { return {}; } })();
     this.bind(); this.syncUI();
+  }
+  // ---------- cajón de opciones (como el del Lienzo 2D) ----------
+  /** ancho: el cajón queda fijo al lado del lienzo; angosto: se abre encima con ☰ */
+  ajustarLado() {
+    const w = this.el.offsetWidth, ancho = w >= 600, vert = document.body.classList.contains('ws-split-v');
+    this.el.classList.toggle('tp-ancho', ancho && !vert);
+    const ver = !vert && (this.ladoOn ?? ancho);
+    if (ver !== this.el.classList.contains('tp-lado')) { this.el.classList.toggle('tp-lado', ver); if (ver) this.renderSide(); this.requestDraw(); }
+    this.ladoBtn.classList.toggle('on', ver); this.ladoBtn.classList.toggle('hidden', vert);
+  }
+  toggleLado(on) {
+    const ancho = this.el.offsetWidth >= 600, ver = this.el.classList.contains('tp-lado');
+    this.ladoOn = on ?? !ver; if (this.ladoOn === ancho) this.ladoOn = null;   // vuelve a lo automático
+    this.ajustarLado();
+  }
+  /** las opciones como secciones plegables (cajón del editor y panel «Editor de malla › Pintar») */
+  secciones() {
+    const sec = (t, kids) => { const k = t.replace(/^\S+\s/, ''), d = h('details', { class: 'tp-sec', open: this.secAbiertas[k] !== false || null }, h('summary', {}, t), ...kids.filter(Boolean)); d.addEventListener('toggle', () => { this.secAbiertas[k] = d.open; try { localStorage.setItem('nextco_tp_secs', JSON.stringify(this.secAbiertas)); } catch { /* */ } }); return d; };
+    return this.partes().map(([t, kids]) => sec(t, kids));
+  }
+  ladoVisible() { return this.open_ && this.el.classList.contains('tp-lado'); }
+  renderSide() {
+    if (!this.ladoVisible()) return;
+    const top = this.side.scrollTop, f = document.activeElement, enLado = this.side.contains(f), k = enLado ? [...this.side.querySelectorAll('button,input,select')].indexOf(f) : -1;
+    this.side.replaceChildren(...this.secciones());
+    this.side.scrollTop = top;
+    if (k >= 0) { const e = this.side.querySelectorAll('button,input,select')[k]; if (e) { e.focus({ preventScroll: true }); if (this.app.pad?.foco?.actual === f) this.app.pad.foco.poner?.(e); } }
   }
   get isOpen() { return this.open_; }
   /** abre el editor con el material de la malla elegida (o el que pidió el panel de materiales) */
   async open() {
     if (!this.we.active) return;   // Pintura vive dentro del editor de malla: si se cerró (se cambió de espacio), no se abre tarde encima de otro
     this.open_ = true; this.el.classList.remove('hidden'); document.body.classList.add('tp-on');
+    this.ajustarLado();
     const g = this.we.mpGroup?.() || this.app.objects.get(this.app.selected); const d = g?.userData.entity;
-    if (!d || d.type !== 'malla') { this.drawEmpty('Elige una malla editable para pintar su textura'); return; }
-    MAT.ensureMats(d);
+    if (d && d.type !== 'malla' && MAT.TIPOS_CON_MATERIAL.has(d.type)) {   // una figura (cubo, cilindro…): se pinta como malla editable
+      this.aviso(`«${d.name}» es una figura. Para pintar su textura pasa a ser malla editable: conserva su material, su física y su lógica (se puede deshacer).`, [['▣ Convertir y pintar', async () => { this.aviso(null); if (await this.we.aMalla(g)) this.open(); }]]);
+      this.drawEmpty(' '); return;
+    }
+    if (!d || d.type !== 'malla') { if (this.doc) { await this.flush(); await this.hornearYa(); if (this.doc) this.soltarMemoria(); } this.aviso('Elige un objeto 3D para pintar la textura de su material. (Para sprites e imágenes de la interfaz usa el Lienzo 2D.)'); this.drawEmpty(' '); this.renderSide(); return; }
+    this.aviso(null);
+    MAT.materialAlCrear(d); MAT.ensureMats(d);
     const want = this.we.paintTarget && d.mats.includes(this.we.paintTarget.mat) ? this.we.paintTarget : null; this.we.paintTarget = null;
     const slot = this.app.ui._matSlot?.[d.id] ?? 0;
     let mat = want?.mat || d.mats[Math.min(slot, d.mats.length - 1)];
@@ -318,22 +402,35 @@ export class TexPaint {
     await this.flush();
     // v3.20: al salir de Pintura se sueltan las capas (cada una es una imagen grande que vive en la memoria de video
     // del celular). Ya quedaron guardadas: el material vuelve a usar la textura guardada y al volver se recargan.
-    if (!this.open_ && this.doc) this.soltarMemoria();
+    if (!this.open_ && this.doc) { await this.hornearYa(); if (!this.open_ && this.doc) this.soltarMemoria(); }
+  }
+  /** mensaje sobre el lienzo 2D, con botones (null lo esconde) */
+  aviso(msg, acciones = []) {
+    if (!msg) { this.avisoEl.classList.add('hidden'); return; }
+    this.avisoEl.replaceChildren(h('p', {}, msg), ...acciones.map(([t, fn]) => h('button', { class: 'tp-go', onclick: fn }, t)));
+    this.avisoEl.classList.remove('hidden');
+  }
+  // ---------- nodos: la pintura se hornea junto con el grafo ----------
+  hornearPronto(ms = 1500) { clearTimeout(this._hb); const id = this.target?.mat; this._hbMat = id; this._hb = setTimeout(() => this.hornearYa(), ms); }
+  async hornearYa() {
+    clearTimeout(this._hb); const id = this._hbMat; this._hbMat = null; if (!id) return;
+    this.saved.textContent = 'horneando…';
+    const ok = await MB.hornear(this.app, id);
+    if (this.saved.textContent === 'horneando…') this.saved.textContent = ok ? '✓ guardado' : '⚠ no se pudo hornear';
   }
   soltarMemoria() {
     const doc = this.doc, T = this.target; if (!doc) return;
     if (T) MAT.setLiveMap(T.mat, T.ch, null);
-    try { doc.tex?.dispose?.(); } catch { /* */ }
-    for (const L of doc.layers || []) { if (L.cv) { L.cv.width = 0; L.cv.height = 0; } }
-    for (const k of ['comp', 'tmp', 'stroke']) if (doc[k]?.getContext) { doc[k].width = 0; doc[k].height = 0; }
+    soltar(doc);
     this.doc = null;
   }
   async openTarget(matId, ch = 'color') {
     if (!matId) return;
-    if (this.doc && this.target && (this.target.mat !== matId || this.target.ch !== ch)) { await this.flush(); MAT.setLiveMap(this.target.mat, this.target.ch, null); }
+    if (this.doc && this.target && (this.target.mat !== matId || this.target.ch !== ch)) { await this.flush(); if (this._hbMat) await this.hornearYa(); MAT.setLiveMap(this.target.mat, this.target.ch, null); }
     const m = MAT.getMat(matId); if (!m) return;
     this.target = { mat: matId, ch }; this.chSel.value = ch;
-    if (m.nodes?.on && ({ color: 'Color base', rough: 'Rugosidad', metal: 'Metálico', emissive: 'Emisión' })[ch] && m.nodes.links.some(l => l.t[0] === 'out' && l.t[1] === ({ color: 'Color base', rough: 'Rugosidad', metal: 'Metálico', emissive: 'Emisión' })[ch])) this.app.ui.toast('Ojo: este mapa lo arman los nodos del material. Para combinarlo con la pintura, usa un nodo Imagen con la textura pintada.', 6000);
+    // v3.21: con nodos, la pintura va encima de lo que arman (nodo «Pintura»); antes se pisaban el uno al otro
+    const nodos = !!(m.nodes?.on && MB.ENTRADA[ch]); this.nodos = nodos;
     const P = m.paint?.[ch], res = P?.res || this.resPref || 1024, doc = new PaintDoc(res);
     this.drawEmpty('Cargando la textura…');
     const loadImg = (u) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = u; });
@@ -343,6 +440,17 @@ export class TexPaint {
         if (pl.asset && assets.get(pl.asset)) { try { L.ctx.drawImage(await loadImg(await assets.url(pl.asset)), 0, 0, res, res); } catch { /* */ } }
       }
       doc.active = Math.min(P.active ?? doc.layers.length - 1, doc.layers.length - 1);
+      if (P.cow) for (const L of doc.layers) { L.asset = null; L.dirty = true; }   // copia de un objeto duplicado: se guarda en imágenes propias
+      if (nodos && !P.nodos) {   // pintura de antes de usar nodos: su «Base» taparía lo que arman los nodos
+        const B = doc.layers.find(l => l.name === 'Base'); if (B?.visible) { B.visible = false; B.dirty = true; this.app.ui.toast('La capa «Base» quedó oculta: ahora la base la arman los nodos del material', 5000); }
+        P.out = null;   // la imagen vieja (con todo combinado) sigue siendo la del nodo Imagen que ya tenía el grafo
+      }
+      if (!nodos && P.nodos && !doc.layers.some(l => l.name === 'Base' && l.visible)) {   // se apagaron los nodos: vuelve una base con el color del material
+        const B = doc.addLayer('Base', 0), fc = ch === 'color' ? m.color : ch === 'emissive' ? '#000000' : '#ffffff'; B.ctx.fillStyle = fc; B.ctx.fillRect(0, 0, res, res); doc.active++;
+      }
+    } else if (nodos) {   // primera vez con nodos: solo una capa transparente; lo de debajo lo ponen los nodos
+      doc.addLayer('Capa 1'); doc.active = 0;
+      for (const L of doc.layers) L.dirty = true;
     } else {
       // primera vez: capa "Base" con lo que el material ya mostraba, y una capa vacía encima para pintar
       const base = doc.addLayer('Base'), key = m[MAT.CHANNELS[ch].key], x = base.ctx;
@@ -359,17 +467,24 @@ export class TexPaint {
       MAT.updateMat(matId, neutral, this.app);
       for (const L of doc.layers) L.dirty = true;
     }
+    if (nodos) {
+      MB.asegurarPintura(m.nodes, ch, P?.out ? 'img:' + P.out : '');
+      MB.escalares(this.app, matId);   // la entrada del BSDF ahora viene de los nodos: el valor suelto queda neutro
+      try { doc.under = await MB.debajo(m.nodes, ch, Math.min(512, res)); } catch (e) { console.warn(e); doc.under = null; }
+    }
+    if (!this.open_ || this.target?.mat !== matId || this.target?.ch !== ch) { soltar(doc); return; }   // se cerró o se cambió mientras cargaba
+    if (this.doc && this.doc !== doc) soltar(this.doc);
     this.doc = doc; doc.composite(false); doc.tex.needsUpdate = true;
     MAT.setLiveMap(matId, ch, doc.tex);
-    if (!P) await this.flush();
+    if (!P || P.cow || (nodos && !P.out)) await this.flush();
     this.fit(); this.draw(); this.syncUI(); this.refreshPanel();
   }
   setTool(t) {
     this.tool = t; if (t !== 'clonar') this.cloneSetting = false;
-    if (t === 'clonar' && !this.clone.src && this.opt.cloneMode !== 'registrado') this.app.ui.toast(this.app.ui.status?.mode === 'touch' || matchMedia('(pointer: coarse)').matches ? 'Estampar: toca "◎ Origen" y luego el punto que quieres copiar; después pinta donde va la copia' : 'Estampar: Ctrl + clic (o Alt + clic) fija el origen; después pinta donde va la copia', 5000);
+    if (t === 'clonar' && !this.clone.src && this.opt.cloneMode !== 'registrado') this.app.ui.toast(this.app.ui.status?.mode === 'touch' || matchMedia('(pointer: coarse)').matches ? 'Clonar: toca "◎ Origen" y luego el punto que quieres copiar; después pinta donde va la copia' : 'Clonar: Ctrl + clic (o Alt + clic) fija el origen; después pinta donde va la copia', 5000);
     this.syncUI(); this.we.updateShelf?.(); this.refreshPanel(); this.draw();
   }
-  // ---------- estampado (clonar) ----------
+  // ---------- clonar (se marca un origen y se pinta la copia en otro lugar) ----------
   armSource() { if (this.tool !== 'clonar') this.setTool('clonar'); this.cloneSetting = !this.cloneSetting; this.syncUI(); if (this.cloneSetting) this.app.ui.toast('Toca el punto de origen'); }
   setSource(ix, iy) {
     this.clone = { src: [ix, iy], off: null }; this.cloneSetting = false; this.syncUI(); this.draw();
@@ -443,18 +558,18 @@ export class TexPaint {
     this.pasteLayer({ name: (assets.get(key)?.name || key).replace(/\.\w+$/, ''), cv: c });
     this.app.ui.toast('Imagen agregada como capa nueva');
   }
-  setBrush(b) { this.brush = b; this.opt.flow = b.flow; this.opt.hard = b.hard; if (this.tool !== 'borrar' && this.tool !== 'pincel') this.tool = 'pincel'; this.saveOpt(); this.syncUI(); this.refreshPanel(); }
+  setBrush(b) { this.brush = b; this.opt.flow = b.flow; this.opt.hard = b.hard; if (!['borrar', 'pincel', 'clonar'].includes(this.tool)) this.tool = 'pincel'; this.saveOpt(); this.syncUI(); this.refreshPanel(); }
   setColor(c, keep = true) { this.opt.color = c; if (keep) { this.recent = [c, ...this.recent.filter(x => x !== c)].slice(0, 8); } this.saveOpt(); this.syncUI(); this.refreshPanel(); }
   pickColor() { const inp = h('input', { type: 'color', value: this.opt.color }); inp.oninput = () => { this.opt.color = inp.value; this.syncUI(); }; inp.onchange = () => this.setColor(inp.value); inp.click(); }
   syncUI() {
     this.rail.querySelectorAll('.tp-tool').forEach(b => b.classList.toggle('on', b.dataset.k === this.tool));
-    this.sw.style.background = this.opt.color;
+    this.sw.style.background = this.opt.color; this.sw2.style.background = this.opt.color2;
     this.srcBtn.classList.toggle('hidden', this.tool !== 'clonar'); this.srcBtn.classList.toggle('on', this.cloneSetting);
     this.symBtn.classList.toggle('on', !!(this.opt.symX || this.opt.symY));
     this.sizeIn.value = this.opt.size; this.sizeOut.textContent = Math.round(this.opt.size) + ' px';
     this.opIn.value = this.opt.opacity; this.opOut.textContent = Math.round(this.opt.opacity * 100) + ' %';
   }
-  refreshPanel() { clearTimeout(this._rp); this._rp = setTimeout(() => { if (this.we.active && this.we.tab === 'pintar') this.app.ui.renderInspector(true); if (this.sheetI >= 0) this.renderSheet(); }, 30); }
+  refreshPanel() { clearTimeout(this._rp); this._rp = setTimeout(() => { if (this.we.active && this.we.tab === 'pintar' && this.app.ui.dockOpen?.('right')) this.app.ui.renderInspector(true); if (this.sheetI >= 0) this.renderSheet(); this.renderSide(); }, 30); }
   sheetTab(i) {
     this.sheetI = i === this.sheetI ? -1 : i;
     this.tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.i === this.sheetI));
@@ -463,6 +578,7 @@ export class TexPaint {
   }
   renderSheet() {
     const groups = this.panel(), g = groups[Math.min(this.sheetI, groups.length - 1)];
+    if (!g) return;
     this.sheet.replaceChildren(h('div', { class: 'sheet-h' }, h('span', {}, ['Pincel', 'Color', 'Capas', 'Material y mapa'][this.sheetI] || ''), h('button', { onclick: () => this.sheetTab(-1) }, 'Cerrar')), g);
   }
   undoStep(redo) { if (this.doc?.undoStep(redo)) { this.markDirty(); this.draw(); this.refreshPanel(); } else this.app.ui.toast(redo ? 'Nada que rehacer' : 'Nada que deshacer'); }
@@ -488,14 +604,21 @@ export class TexPaint {
       for (const L of doc.layers) if (L.dirty || !L.asset) { L.asset = await save(L.cv, L.asset, `${safe(m.name)}_${T.ch}_${safe(L.name)}.png`, 'Capas de pintura'); L.dirty = false; }
       doc.composite(false);
       const P = m.paint?.[T.ch] || {};
-      P.out = await save(doc.comp, P.out, `${safe(m.name)}_${MAT.CHANNELS[T.ch].label}.png`, 'Texturas pintadas');
+      if (P.cow) { P.out = null; delete P.cow; }
+      const nodos = !!(m.nodes?.on && MB.ENTRADA[T.ch]);
+      if (nodos) {   // con nodos se guarda solo la pintura (transparente donde no hay) y se hornea con el grafo
+        const solo = doc.soloCapas();
+        P.out = await save(solo, P.out, `${safe(m.name)}_${MAT.CHANNELS[T.ch].label}_pintura.png`, 'Texturas pintadas'); solo.width = solo.height = 0;
+        P.nodos = true;
+      } else { P.out = await save(doc.comp, P.out, `${safe(m.name)}_${MAT.CHANNELS[T.ch].label}.png`, 'Texturas pintadas'); delete P.nodos; }
       P.res = doc.res; P.active = doc.active;
       P.layers = doc.layers.map(L => ({ name: L.name, asset: L.asset, opacity: L.opacity, blend: L.blend, visible: L.visible, lockAlpha: L.lockAlpha }));
       m.paint = { ...(m.paint || {}), [T.ch]: P };
-      const key = 'img:' + P.out; MAT.forgetTexture(key);
-      if (m[MAT.CHANNELS[T.ch].key] !== key) MAT.updateMat(T.mat, { [MAT.CHANNELS[T.ch].key]: key }, this.app);
+      const key = 'img:' + P.out; MAT.forgetTexture(key); MB.olvidarImagen(key);
+      if (nodos) { MB.asegurarPintura(m.nodes, T.ch, key); this.hornearPronto(6000); }   // mientras se pinta no se hornea (se ve en vivo); al salir, sí
+      else if (m[MAT.CHANNELS[T.ch].key] !== key) MAT.updateMat(T.mat, { [MAT.CHANNELS[T.ch].key]: key }, this.app);
       this.app.changed();
-      this.saved.textContent = '✓ guardado';
+      this.saved.textContent = nodos ? '✓ guardado (se hornea con los nodos)' : '✓ guardado';
     } catch (e) { console.error(e); this.saved.textContent = '⚠ no se pudo guardar'; }
   }
   // ---------- vista ----------
@@ -511,7 +634,7 @@ export class TexPaint {
     const x = this.cv.getContext('2d'), s = dpr * z;   // píxeles del lienzo por unidad de la vista
     x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#26282c'; x.fillRect(0, 0, W, H);
     const doc = this.doc;
-    if (!doc || msg) { x.fillStyle = '#cfd6dc'; x.font = `${13 * dpr}px sans-serif`; x.textAlign = 'center'; x.fillText(msg || 'Sin textura', W / 2, H / 2); return; }
+    if (!doc || msg) { x.fillStyle = '#cfd6dc'; x.font = `${13 * dpr}px sans-serif`; x.textAlign = 'center'; x.fillText(msg || '', W / 2, H / 2); return; }
     const V = this.view, ox = V.x * s, oy = V.y * s, sz = doc.res * V.z * s;
     // fondo a cuadros (transparencia)
     x.save(); x.beginPath(); x.rect(ox, oy, sz, sz); x.clip();
@@ -522,7 +645,8 @@ export class TexPaint {
     const d = this.g?.userData.entity;
     if (this.uvWire && d?.mesh?.fuv) {
       x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = Math.max(1, dpr * 0.8); x.beginPath();
-      d.mesh.f.forEach((f, fi) => { const u = d.mesh.fuv[fi]; if (!u) return; u.forEach((p, i) => { const px = ox + p[0] * sz, py = oy + (1 - p[1]) * sz; i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.closePath(); });
+      const ran = new Set((d.mats || []).map((id, i) => id === this.target?.mat ? i : -1).filter(i => i >= 0)), FM = Array.isArray(d.mesh.fmat) && d.mesh.fmat.length === d.mesh.f.length;
+      d.mesh.f.forEach((f, fi) => { const u = d.mesh.fuv[fi]; if (!u || (FM && ran.size && !ran.has(d.mesh.fmat[fi] | 0))) return; u.forEach((p, i) => { const px = ox + p[0] * sz, py = oy + (1 - p[1]) * sz; i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.closePath(); });   // solo las caras de este material
       x.stroke();
     }
     // cursor del pincel
@@ -560,6 +684,7 @@ export class TexPaint {
     const pressure = (e) => e.pointerType === 'pen' ? Math.max(0.05, e.pressure || 0.5) : 1;
     this.cv.addEventListener('pointerdown', (e) => {
       if (!this.doc) return;
+      clearTimeout(this._hb);   // no hornear en medio de un trazo (al terminar, el guardado lo vuelve a programar)
       e.preventDefault(); try { this.cv.setPointerCapture(e.pointerId); } catch { /* */ }
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (ptrs.size === 2) {   // dos dedos: zoom y mover (si recién empezó un trazo, se descarta)
@@ -644,82 +769,113 @@ export class TexPaint {
     if (window.ResizeObserver) new ResizeObserver(() => { if (this.open_) { if (!this._fitted && this.doc) { this.fit(); this._fitted = true; } this.requestDraw(); } }).observe(this.cv);
   }
 
-  // ======================= panel lateral: pincel, color, capas =======================
-  panel() {
+  // ======================= opciones: pincel, color, capas, mapa =======================
+  // Las mismas secciones se ven en el cajón del editor (como el Lienzo 2D), en la hoja de abajo (celular en vertical)
+  // y en el panel «Editor de malla › Pintar» de la derecha.
+  panel() { return this.partes().map(([t, kids]) => group(t, ...kids.filter(Boolean))); }
+  /** colores de la paleta elegida */
+  coloresPaleta() {
+    const k = this.opt.paleta || 'basica';
+    if (k === 'mias') return this.opt.mias || [];
+    if (k === 'textura') return this.colTextura || (this.colTextura = this.extraerColores());
+    return (PALETAS[k] || PALETAS.basica)[1];
+  }
+  /** los colores más usados de la imagen abierta (para retocar con los mismos tonos) */
+  extraerColores(n = 16) {
+    const doc = this.doc; if (!doc) return [];
+    const S = 64, c = canvas(S), x = c.getContext('2d'); x.drawImage(doc.comp, 0, 0, S, S);
+    const d = x.getImageData(0, 0, S, S).data, cuenta = new Map(); c.width = c.height = 0;
+    for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; const k = ((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4); const e = cuenta.get(k) || [0, 0, 0, 0]; e[0]++; e[1] += d[i]; e[2] += d[i + 1]; e[3] += d[i + 2]; cuenta.set(k, e); }
+    const orden = [...cuenta.values()].sort((a, b) => b[0] - a[0]), out = [];
+    for (const [nn, r, g, b] of orden) {
+      const c3 = [r / nn, g / nn, b / nn]; if (out.some(o => Math.abs(o[0] - c3[0]) + Math.abs(o[1] - c3[1]) + Math.abs(o[2] - c3[2]) < 40)) continue;
+      out.push(c3); if (out.length >= n) break;
+    }
+    return out.map(c3 => '#' + c3.map(v => Math.round(v).toString(16).padStart(2, '0')).join(''));
+  }
+  partes() {
     const doc = this.doc, o = this.opt, m = this.target && MAT.getMat(this.target.mat), isGray = this.target && !MAT.CHANNELS[this.target.ch].color;
-    if (!doc || !m) return [group('🎨 Pintura de texturas', h('p', { class: 'dim' }, 'Elige una malla editable: su material se pinta en el editor 2D de la izquierda.'))];
+    if (!doc || !m) return [['🎨 Editor de texturas', [h('p', { class: 'dim' }, 'Elige un objeto 3D: la textura de su material se pinta en el lienzo 2D, con capas, pinceles y paletas, y se ve en la vista 3D.'), h('div', { class: 'gf' }, 'Para sprites, íconos y gráficos de la interfaz usa el Lienzo 2D.')]]];
+    const TOOLN = { pincel: '🖌 Pincel', borrar: '⌫ Borrador', difuminar: '💧 Difuminar', clonar: '⧉ Clonar', rellenar: '🪣 Rellenar', gotero: '💉 Gotero', mano: '✋ Mover la vista' };
     // pinceles con su muestra
-    const grid = h('div', { class: 'tp-brushes' }, ...BRUSHES.map(b => {
-      const c = canvas(84, 34); sample(c, b); return h('button', { class: 'tp-brush' + (b === this.brush ? ' on' : ''), title: b.name, onclick: () => this.setBrush(b) }, c, h('small', {}, b.name));
-    }));
-    const tools = [['pincel', '🖌 Pincel'], ['borrar', '⌫ Borrador'], ['difuminar', '💧 Difuminar'], ['clonar', '◎ Estampar'], ['rellenar', '🪣 Rellenar'], ['gotero', '💉 Gotero']];
+    const grid = ['pincel', 'borrar', 'clonar'].includes(this.tool) ? h('div', { class: 'tp-brushes' }, ...BRUSHES.map(b => {
+      const c = canvas(84, 30); sample(c, b); return h('button', { class: 'tp-brush' + (b === this.brush ? ' on' : ''), title: b.name, 'aria-label': 'Pincel ' + b.name, onclick: () => this.setBrush(b) }, c, h('small', {}, b.name));
+    })) : null;
     const cloneCells = this.tool !== 'clonar' ? [] : [
+      h('div', { class: 'gf' }, this.clone.src || o.cloneMode === 'registrado' ? 'Pinta donde quieres la copia. El círculo amarillo muestra de dónde se está copiando.' : 'Primero marca el punto que se copia: Ctrl + clic, Alt + clic o el botón ◎. Después pinta donde va la copia.'),
+      o.cloneMode === 'registrado' ? null : bar(btn(this.cloneSetting ? '◎ Toca el origen…' : '◎ Elegir el origen', () => this.armSource()), this.clone.src ? btn('Reiniciar desfase', () => { this.clone.off = null; this.app.ui.toast('El próximo trazo vuelve a empezar en el origen'); this.draw(); }) : null),
       cell('Copiar desde', select([{ value: 'capa', label: 'Esta capa' }, { value: 'todo', label: 'La imagen visible (todas las capas)' },
         { group: 'Otra capa de esta textura', items: doc.layers.filter(l => l !== doc.L).map(l => ({ value: 'layer:' + l.id, label: l.name })) },
         ...this.imageOptions().map(g => ({ group: 'Otra imagen › ' + g.group, items: g.items.map(i => ({ value: 'img:' + i.value, label: i.label })) }))].filter(o => !o.group || o.items.length),
         o.cloneFrom, (v) => { o.cloneFrom = v; this.saveOpt(); if (v.startsWith('img:')) this.loadCloneImg(v.slice(4)); })),
-      cell('Modo', select([{ value: 'alineado', label: 'Alineado (el desfase se mantiene)' }, { value: 'fijo', label: 'Fijo (cada trazo empieza en el origen)' }, { value: 'registrado', label: 'Misma posición (copia el mismo lugar)' }], o.cloneMode, (v) => { o.cloneMode = v; this.clone.off = null; this.saveOpt(); this.draw(); this.refreshPanel(); })),
-      o.cloneMode === 'registrado' ? null : bar(btn(this.cloneSetting ? '◎ Toca el origen…' : '◎ Elegir el origen', () => this.armSource()), this.clone.src ? btn('Reiniciar desfase', () => { this.clone.off = null; this.app.ui.toast('El próximo trazo vuelve a empezar en el origen'); this.draw(); }) : null),
-      h('div', { class: 'gf' }, o.cloneMode === 'registrado' ? 'Pinta y aparece lo que hay en el mismo lugar del origen: sirve para pasar partes de otra capa o de otra imagen a esta.' : 'Ctrl + clic (o Alt + clic, o el botón ◎) marca el punto que se copia; luego pinta donde va la copia. Usa la forma y el grano del pincel elegido.')];
-    const brushG = group('🖌 Pincel',
-      h('div', { class: 'wtools' }, ...tools.map(([k, l]) => h('button', { class: 'wtool' + (this.tool === k ? ' on' : ''), onclick: () => this.setTool(k) }, h('small', {}, l)))),
-      grid, ...cloneCells,
-      cell('Tamaño', ...range(o.size, 1, 300, 1, (v, fin) => { o.size = v; this.syncUI(); if (fin) this.saveOpt(); }, (v) => Math.round(v) + ' px')),
-      cell('Opacidad', ...range(o.opacity, 0.02, 1, 0.01, (v, fin) => { o.opacity = v; this.syncUI(); if (fin) this.saveOpt(); }, (v) => Math.round(v * 100) + ' %')),
-      cell('Flujo', ...range(o.flow, 0.01, 1, 0.01, (v, fin) => { o.flow = v; if (fin) this.saveOpt(); }, (v) => Math.round(v * 100) + ' %')),
-      cell('Dureza', ...range(o.hard, 0, 1, 0.01, (v, fin) => { o.hard = v; if (fin) this.saveOpt(); }, (v) => Math.round(v * 100) + ' %')),
-      cell('Simetría', h('label', { class: 'tp-chk' }, chk(o.symX, (v) => { o.symX = v; this.saveOpt(); this.syncUI(); this.draw(); }), '↔ izq-der'), h('label', { class: 'tp-chk' }, chk(o.symY, (v) => { o.symY = v; this.saveOpt(); this.syncUI(); this.draw(); }), '↕ arriba-abajo')),
-      cell('Presión del lápiz', h('label', { class: 'tp-chk' }, chk(o.pSize, (v) => { o.pSize = v; this.saveOpt(); }), 'tamaño'), h('label', { class: 'tp-chk' }, chk(o.pOpac, (v) => { o.pOpac = v; this.saveOpt(); }), 'opacidad')),
+      cell('Modo', select([{ value: 'alineado', label: 'Alineado (el desfase se mantiene)' }, { value: 'fijo', label: 'Fijo (cada trazo empieza en el origen)' }, { value: 'registrado', label: 'Misma posición (copia el mismo lugar)' }], o.cloneMode, (v) => { o.cloneMode = v; this.clone.off = null; this.saveOpt(); this.draw(); this.refreshPanel(); }))];
+    const pincel = [
+      ...cloneCells, grid,
+      this.tool === 'mano' || this.tool === 'gotero' ? null : cell('Tamaño', ...range(o.size, 1, 300, 1, (v, fin) => { o.size = v; this.syncUI(); if (fin) this.saveOpt(); }, (v) => Math.round(v) + ' px')),
+      this.tool === 'mano' || this.tool === 'gotero' ? null : cell('Opacidad', ...range(o.opacity, 0.02, 1, 0.01, (v, fin) => { o.opacity = v; this.syncUI(); if (fin) this.saveOpt(); }, (v) => Math.round(v * 100) + ' %')),
+      ['pincel', 'borrar', 'clonar'].includes(this.tool) ? cell('Flujo', ...range(o.flow, 0.01, 1, 0.01, (v, fin) => { o.flow = v; if (fin) this.saveOpt(); }, (v) => Math.round(v * 100) + ' %')) : null,
+      ['pincel', 'borrar', 'clonar'].includes(this.tool) ? cell('Dureza', ...range(o.hard, 0, 1, 0.01, (v, fin) => { o.hard = v; if (fin) this.saveOpt(); }, (v) => Math.round(v * 100) + ' %')) : null,
+      ['pincel', 'borrar', 'clonar', 'difuminar'].includes(this.tool) ? cell('Simetría', h('label', { class: 'tp-chk' }, chk(o.symX, (v) => { o.symX = v; this.saveOpt(); this.syncUI(); this.draw(); }), '↔'), h('label', { class: 'tp-chk' }, chk(o.symY, (v) => { o.symY = v; this.saveOpt(); this.syncUI(); this.draw(); }), '↕')) : null,
+      ['pincel', 'borrar', 'clonar'].includes(this.tool) ? cell('Presión', h('label', { class: 'tp-chk' }, chk(o.pSize, (v) => { o.pSize = v; this.saveOpt(); }), 'tamaño'), h('label', { class: 'tp-chk' }, chk(o.pOpac, (v) => { o.pOpac = v; this.saveOpt(); }), 'opacidad')) : null,
       this.tool === 'rellenar' ? cell('Rellenar', select([{ value: 'color', label: 'Área del mismo color' }, { value: 'isla', label: 'Isla UV entera (una pieza)' }], o.fillMode, (v) => { o.fillMode = v; this.saveOpt(); })) : null,
-      this.tool === 'rellenar' && o.fillMode === 'color' ? cell('Tolerancia', ...range(o.tolerance, 0, 128, 1, (v) => { o.tolerance = v; }, (v) => Math.round(v))) : null);
-    // color
-    const sw = (c) => h('button', { class: 'tp-sw' + (c === o.color ? ' on' : ''), style: `background:${c}`, 'aria-label': 'Color ' + c, onclick: () => this.setColor(c) });
-    const grays = Array.from({ length: 11 }, (_, i) => { const v = Math.round(i * 25.5).toString(16).padStart(2, '0'); return '#' + v + v + v; });
-    const colorG = group('● Color',
-      h('div', { class: 'tp-colors' }, color(o.color, (v) => this.setColor(v)), h('button', { class: 'mini', title: 'Cambiar con el segundo color (X)', onclick: () => { [o.color, o.color2] = [o.color2, o.color]; this.syncUI(); this.refreshPanel(); } }, '⇄'), color(o.color2, (v) => { o.color2 = v; this.saveOpt(); })),
-      isGray ? h('div', { class: 'gf' }, `Este mapa es de valores: negro = 0, blanco = 1 (${MAT.CHANNELS[this.target.ch].label.toLowerCase()}).`) : null,
-      h('div', { class: 'tp-pal' }, ...(isGray ? grays : PALETTE).map(sw)),
-      this.recent.length ? h('div', { class: 'tp-pal' }, ...this.recent.map(sw)) : null);
+      this.tool === 'rellenar' && o.fillMode === 'color' ? cell('Tolerancia', ...range(o.tolerance, 0, 128, 1, (v) => { o.tolerance = v; }, (v) => Math.round(v))) : null,
+      this.tool === 'gotero' ? h('div', { class: 'gf' }, 'Toca la imagen para tomar ese color. Con el pincel, Ctrl + clic también toma el color.') : null,
+      this.tool === 'mano' ? h('div', { class: 'gf' }, 'Arrastra para mover la vista. Con dos dedos también se mueve y se hace zoom.') : null];
+    // color y paletas
+    const sw = (c) => h('button', { class: 'tp-sw' + (c === o.color ? ' on' : ''), style: `background:${c}`, title: c, 'aria-label': 'Color ' + c, onclick: () => this.setColor(c) });
+    const grays = Array.from({ length: 16 }, (_, i) => { const v = Math.round(i * 17).toString(16).padStart(2, '0'); return '#' + v + v + v; });
+    const pk = o.paleta || 'basica', pal = isGray ? grays : this.coloresPaleta();
+    const colorS = [
+      h('div', { class: 'tp-colors' }, color(o.color, (v) => this.setColor(v)), h('button', { class: 'mini', title: 'Cambiar con el segundo color (X)', 'aria-label': 'Cambiar colores', onclick: () => { [o.color, o.color2] = [o.color2, o.color]; this.saveOpt(); this.syncUI(); this.refreshPanel(); } }, '⇄'), color(o.color2, (v) => { o.color2 = v; this.saveOpt(); this.syncUI(); }), h('code', {}, o.color)),
+      isGray ? h('div', { class: 'gf' }, `Este mapa es de valores: negro = 0, blanco = 1 (${MAT.CHANNELS[this.target.ch].label.toLowerCase()}).`)
+        : cell('Paleta', select([...Object.entries(PALETAS).map(([k, [n]]) => ({ value: k, label: n })), { value: 'textura', label: 'De la textura (sus colores)' }, { value: 'mias', label: 'Mis colores' }], pk, (v) => { o.paleta = v; this.colTextura = null; this.saveOpt(); this.refreshPanel(); })),
+      h('div', { class: 'tp-pal' }, ...pal.map(sw)),
+      !isGray && pk === 'mias' ? bar(btn('＋ Agregar este color', () => { o.mias = [...new Set([...(o.mias || []), o.color])].slice(-32); this.saveOpt(); this.refreshPanel(); }), (o.mias || []).includes(o.color) ? btn('− Quitarlo', () => { o.mias = o.mias.filter(c => c !== o.color); this.saveOpt(); this.refreshPanel(); }) : null) : null,
+      !isGray && pk === 'mias' && !(o.mias || []).length ? h('div', { class: 'gf' }, 'Elige un color y toca «Agregar» para armar tu paleta.') : null,
+      !isGray && pk === 'textura' ? bar(btn('↻ Volver a sacar los colores', () => { this.colTextura = null; this.refreshPanel(); })) : null,
+      this.recent.length ? h('div', { class: 'tp-rec' }, h('small', {}, 'Recientes'), h('div', { class: 'tp-pal' }, ...this.recent.map(sw))) : null];
     // capas (arriba = la de encima)
     const L = doc.L, rows = [...doc.layers].map((ly, i) => ({ ly, i })).reverse().map(({ ly, i }) => {
-      const th = canvas(36, 36); th.getContext('2d').drawImage(ly.cv, 0, 0, 36, 36);
+      const th = canvas(32, 32); th.getContext('2d').drawImage(ly.cv, 0, 0, 32, 32);
       return h('div', { class: 'tp-layer' + (i === doc.active ? ' on' : ''), onclick: () => { doc.active = i; this.refreshPanel(); } },
-        h('button', { class: 'tp-eye', 'aria-label': ly.visible ? 'Ocultar capa' : 'Mostrar capa', onclick: (e) => { e.stopPropagation(); ly.visible = !ly.visible; ly.dirty = true; doc.composite(); this.markDirty(); this.draw(); this.refreshPanel(); } }, ly.visible ? '👁' : '–'),
+        h('button', { class: 'tp-eye' + (ly.visible ? '' : ' off'), 'aria-label': ly.visible ? 'Ocultar capa ' + ly.name : 'Mostrar capa ' + ly.name, onclick: (e) => { e.stopPropagation(); ly.visible = !ly.visible; ly.dirty = true; doc.composite(); this.markDirty(); this.draw(); this.refreshPanel(); } }, ly.visible ? '●' : '○'),
         th, h('span', { class: 'tp-ln', ondblclick: (e) => { e.stopPropagation(); const n = prompt('Nombre de la capa', ly.name); if (n) { ly.name = n; this.markDirty(); this.refreshPanel(); } } }, ly.name),
-        h('small', {}, `${Math.round(ly.opacity * 100)}% ${ly.blend !== 'normal' ? BLENDS[ly.blend][0] : ''}${ly.lockAlpha ? ' 🔒' : ''}`));
+        h('small', {}, `${Math.round(ly.opacity * 100)}%${ly.blend !== 'normal' ? ' ' + BLENDS[ly.blend][0] : ''}${ly.lockAlpha ? ' 🔒' : ''}`));
     });
+    if (this.nodos && doc.under) rows.push(h('div', { class: 'tp-layer tp-under' }, h('span', { class: 'tp-eye' }, '◆'), (() => { const th = canvas(32, 32); th.getContext('2d').drawImage(doc.under, 0, 0, 32, 32); return th; })(), h('span', { class: 'tp-ln' }, 'Nodos del material'), h('small', {}, 'debajo')));
     const lay = (fn) => () => { fn(); doc.composite(); this.markDirty(); this.draw(); this.refreshPanel(); };
-    const layersG = group('▤ Capas',
+    const capas = [
       h('div', { class: 'tp-layers' }, ...rows),
-      bar(btn('＋', lay(() => { doc.addLayer('Capa ' + (doc.layers.length), doc.active + 1); doc.active++; })),
+      bar(btn('＋ Capa', lay(() => { doc.addLayer('Capa ' + (doc.layers.length + 1), doc.active + 1); doc.active++; })),
         btn('⧉', lay(() => { const c = doc.addLayer(L.name + ' copia', doc.active + 1); c.ctx.drawImage(L.cv, 0, 0); Object.assign(c, { opacity: L.opacity, blend: L.blend }); doc.active++; })),
-        btn('⤓ Combinar', lay(() => { if (doc.active < 1) return; const B = doc.layers[doc.active - 1]; B.ctx.globalAlpha = L.opacity; B.ctx.globalCompositeOperation = BLENDS[L.blend][1]; B.ctx.drawImage(L.cv, 0, 0); B.ctx.globalAlpha = 1; B.ctx.globalCompositeOperation = 'source-over'; B.dirty = true; doc.layers.splice(doc.active, 1); doc.active--; doc.undo.length = 0; })),
+        btn('⤓', lay(() => { if (doc.active < 1) return; const B = doc.layers[doc.active - 1]; B.ctx.globalAlpha = L.opacity; B.ctx.globalCompositeOperation = BLENDS[L.blend][1]; B.ctx.drawImage(L.cv, 0, 0); B.ctx.globalAlpha = 1; B.ctx.globalCompositeOperation = 'source-over'; B.dirty = true; doc.layers.splice(doc.active, 1); doc.active--; doc.undo.length = 0; })),
         btn('↑', lay(() => { if (doc.active >= doc.layers.length - 1) return; const a = doc.active; [doc.layers[a], doc.layers[a + 1]] = [doc.layers[a + 1], doc.layers[a]]; doc.active++; })),
         btn('↓', lay(() => { if (doc.active < 1) return; const a = doc.active; [doc.layers[a], doc.layers[a - 1]] = [doc.layers[a - 1], doc.layers[a]]; doc.active--; })),
         btn('🗑', lay(() => { if (doc.layers.length < 2) return this.app.ui.toast('Tiene que quedar al menos una capa'); if (!confirm(`¿Borrar la capa "${L.name}"?`)) return; doc.layers.splice(doc.active, 1); doc.active = Math.max(0, doc.active - 1); doc.undo.length = 0; }), 'red')),
-      bar(btn('⎘ Copiar capa', () => this.copyLayer()), Object.assign(btn('📋 Pegar', () => this.pasteLayer()), { disabled: !layerClip }), btn('➜ Copiar a otro mapa…', (e) => this.sendMenu(e.currentTarget))),
-      layerClip ? h('div', { class: 'gf' }, `En el portapapeles: "${layerClip.name}"${layerClip.from ? ' (de ' + layerClip.from + ')' : ''}. Abre otra malla, material o mapa y pulsa Pegar.`) : null,
-      cell('Imagen como capa', select([{ value: '', label: 'Agregar una imagen…' }, ...this.imageOptions(), { value: '__subir', label: '＋ Subir imagen…' }], '', (v) => this.importLayer(v))),
-      cell('Opacidad de la capa', ...range(L.opacity, 0, 1, 0.01, (v, fin) => { L.opacity = v; L.dirty = true; doc.composite(); this.draw(); if (fin) { this.markDirty(); this.refreshPanel(); } }, (v) => Math.round(v * 100) + ' %')),
+      cell('Opacidad', ...range(L.opacity, 0, 1, 0.01, (v, fin) => { L.opacity = v; L.dirty = true; doc.composite(); this.draw(); if (fin) { this.markDirty(); this.refreshPanel(); } }, (v) => Math.round(v * 100) + ' %')),
       cell('Mezcla', select(Object.entries(BLENDS).map(([k, [l]]) => ({ value: k, label: l })), L.blend, (v) => { L.blend = v; L.dirty = true; doc.composite(); this.markDirty(); this.draw(); this.refreshPanel(); })),
-      cell('Bloquear transparencia', chk(L.lockAlpha, (v) => { L.lockAlpha = v; this.markDirty(); this.refreshPanel(); })),
-      bar(btn('Limpiar capa', lay(() => { doc.begin('pincel', { ...this.opt, brush: this.brush }); L.ctx.clearRect(0, 0, doc.res, doc.res); doc.pushUndo(L, [0, 0, doc.res, doc.res]); doc.stroke = null; L.dirty = true; })),
-        btn('Rellenar capa', lay(() => { doc.begin('pincel', { ...this.opt, brush: this.brush }); L.ctx.fillStyle = o.color; L.ctx.fillRect(0, 0, doc.res, doc.res); doc.pushUndo(L, [0, 0, doc.res, doc.res]); doc.stroke = null; L.dirty = true; }))));
-    const matG = group('◐ Material y mapa',
+      cell('Bloquear transp.', chk(L.lockAlpha, (v) => { L.lockAlpha = v; this.markDirty(); this.refreshPanel(); })),
+      bar(btn('Limpiar', lay(() => { doc.begin('pincel', { ...this.opt, brush: this.brush }); L.ctx.clearRect(0, 0, doc.res, doc.res); doc.pushUndo(L, [0, 0, doc.res, doc.res]); doc.stroke = null; L.dirty = true; })),
+        btn('Rellenar', lay(() => { doc.begin('pincel', { ...this.opt, brush: this.brush }); L.ctx.fillStyle = o.color; L.ctx.fillRect(0, 0, doc.res, doc.res); doc.pushUndo(L, [0, 0, doc.res, doc.res]); doc.stroke = null; L.dirty = true; }))),
+      cell('Imagen como capa', select([{ value: '', label: 'Agregar una imagen…' }, ...this.imageOptions(), { value: '__subir', label: '＋ Subir imagen…' }], '', (v) => this.importLayer(v))),
+      bar(btn('⎘ Copiar capa', () => this.copyLayer()), Object.assign(btn('📋 Pegar', () => this.pasteLayer()), { disabled: !layerClip }), btn('➜ A otro mapa…', (e) => this.sendMenu(e.currentTarget))),
+      layerClip ? h('div', { class: 'gf' }, `En el portapapeles: "${layerClip.name}"${layerClip.from ? ' (de ' + layerClip.from + ')' : ''}. Abre otra malla, material o mapa y pulsa Pegar.`) : null];
+    const mapa = [
       cell('Material', h('b', {}, m.name)),
       cell('Mapa', select(Object.entries(MAT.CHANNELS).map(([k, c]) => ({ value: k, label: c.label + (m.paint?.[k] ? ' ✓' : '') })), this.target.ch, (v) => this.openTarget(this.target.mat, v))),
       cell('Resolución', select([512, 1024, 2048].map(r => ({ value: String(r), label: `${r} × ${r}` })), String(doc.res), (v) => this.resize(+v))),
-      cell('Pintar también en la vista 3D', chk(this.we.MP.paint3d, (v) => { this.we.MP.paint3d = v; this.we.applyNav(); this.app.ui.toast(v ? 'Ahora también puedes pintar tocando la malla en la vista 3D' : 'La vista 3D vuelve a ser solo para mirar'); })),
+      cell('Pintar en la vista 3D', chk(this.we.MP.paint3d, (v) => { this.we.MP.paint3d = v; this.we.applyNav(); this.app.ui.toast(v ? 'Ahora también puedes pintar tocando la malla en la vista 3D' : 'La vista 3D vuelve a ser solo para mirar'); })),
+      this.nodos ? h('div', { class: 'gf tp-nodo' }, '◆ Este material usa nodos: la pintura va encima de lo que arman (nodo «Pintura» en el espacio Material) y al guardar se hornea todo junto.') : null,
       bar(btn('⬇ Exportar PNG', async () => { const blob = await new Promise(r => doc.comp.toBlob(r, 'image/png')); const { deliver } = await import('../core/deliver.js'); deliver(blob, `${m.name}_${MAT.CHANNELS[this.target.ch].label}.png`, { app: this.app }); }),
-        btn('● Ver material', () => { this.app.ui.ws?.go('escena'); })),
-      h('div', { class: 'gf' }, 'Se guarda solo en Recursos › Texturas pintadas (imagen final) y Capas de pintura. El juego usa la imagen final.'));
-    return [brushG, colorG, layersG, matG];
+        btn('◆ Ver nodos', () => { this.app.ui.ws?.go('material'); })),
+      h('div', { class: 'gf' }, 'Editor de texturas: imágenes de los materiales de los objetos 3D. Se guarda solo (Recursos › Texturas pintadas y Capas de pintura). Para sprites e imágenes de la interfaz usa el Lienzo 2D.')];
+    return [[TOOLN[this.tool] || '🖌 Pincel', pincel], ['● Color', colorS], ['▤ Capas', capas], ['◐ Material y mapa', mapa]];
   }
   async resize(res) {
     const doc = this.doc; if (!doc || res === doc.res) return;
     const nd = new PaintDoc(res);
     for (const L of doc.layers) { const n = nd.addLayer(L.name); Object.assign(n, { opacity: L.opacity, blend: L.blend, visible: L.visible, lockAlpha: L.lockAlpha, asset: L.asset, dirty: true }); n.ctx.imageSmoothingEnabled = true; n.ctx.drawImage(L.cv, 0, 0, res, res); }
-    nd.active = doc.active; this.doc = nd; this.resPref = res; nd.composite(); MAT.setLiveMap(this.target.mat, this.target.ch, nd.tex);
+    nd.active = doc.active; nd.under = doc.under; doc.under = null; this.doc = nd; soltar(doc); this.resPref = res; nd.composite(); MAT.setLiveMap(this.target.mat, this.target.ch, nd.tex);
     this.fit(); this.draw(); await this.flush(); this.refreshPanel();
   }
   // ---------- pintar desde la vista 3D (opcional) ----------
@@ -727,7 +883,7 @@ export class TexPaint {
     if (!this.doc) return false;
     if (this.tool === 'clonar') {   // desde la vista 3D solo se puede estampar con un desfase ya conocido o en la misma posición
       const off = this.opt.cloneMode === 'registrado' ? [0, 0] : this.clone.off, cv = this.cloneCanvas();
-      if (!off || cv === undefined) { this.app.ui.toast('Para estampar desde la vista 3D, primero da un trazo en el editor 2D (o usa el modo Misma posición)'); return false; }
+      if (!off || cv === undefined) { this.app.ui.toast('Para clonar desde la vista 3D, primero da un trazo en el editor 2D (o usa el modo Misma posición)'); return false; }
       return this.doc.begin('clonar', { ...this.opt, brush: this.brush, cloneCv: cv, cloneOff: off });
     }
     return this.doc.begin(this.tool === 'borrar' ? 'borrar' : this.tool === 'difuminar' ? 'difuminar' : 'pincel', { ...this.opt, brush: this.brush });

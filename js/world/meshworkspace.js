@@ -32,7 +32,7 @@ export const MeshWorkspace = {
     this.knifeEl = h('div', { id: 'wknife', class: 'hidden' }); ui.append(this.knifeEl);
     this.uvAnchor = h('div', { id: 'uv-anchor' }); ui.append(this.uvAnchor);
     this.uv = new UVEditor(this);
-    this.tp = new TexPaint(this);   // pintura de texturas 2D (espacio Pintura)
+    this.tp = new TexPaint(this);   // pintura de texturas 2D (espacio Texturas)
     this.bindMeshPointer();
     this.bindKeys();
   },

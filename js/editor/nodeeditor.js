@@ -7,13 +7,14 @@ import { assets } from '../core/assets.js';
 import { getProcTexture, PROC_TEXTURES } from '../core/textures.js';
 import * as MAT from '../core/materials.js';
 import { NODE_TYPES, NODE_CATS, defOf, newGraph, addNode, bake, previewNode, imageKeys, rgb2hex } from '../core/matnodes.js';
+import * as MB from '../core/matbake.js';
 
 const KEYS = { color: 'map', metal: 'metalMap', rough: 'roughMap', emissive: 'emissiveMap', normal: 'normalMap' };
 const SOCK = { c: '#e8c547', f: '#a0a0a0' };
 
 export class NodeEditor {
   constructor(app) {
-    this.app = app; this.isOpen = false; this.matId = null; this.view = { x: 20, y: 20, z: 1 }; this.sel = null; this.images = new Map(); this.live = {};
+    this.app = app; this.isOpen = false; this.matId = null; this.view = { x: 20, y: 20, z: 1 }; this.sel = null; this.images = MB.imagenes; this.live = {};   // imágenes compartidas con el editor de texturas
     this.matSel = h('select', { 'aria-label': 'Material', onchange: (e) => this.load(e.target.value) });
     this.useChk = h('input', { type: 'checkbox', onchange: (e) => this.setUse(e.target.checked) });
     this.status = h('span', { class: 'ne-st' });
@@ -64,21 +65,7 @@ export class NodeEditor {
     }
     this.app.changed(); this.app.ui.renderInspector(true);
   }
-  async loadImages() {
-    for (const key of imageKeys(this.g)) {
-      if (this.images.has(key)) continue;
-      let img = null;
-      try {
-        if (key.startsWith('img:')) img = await new Promise(async (ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = await assets.url(key.slice(4)); });
-        else img = getProcTexture(key)?.image;
-      } catch { img = null; }
-      if (!img) continue;
-      const S = Math.min(1024, Math.max(64, img.width || 256)), c = document.createElement('canvas'); c.width = c.height = S;
-      const x = c.getContext('2d'); x.imageSmoothingEnabled = (img.width || 0) > 128; x.drawImage(img, 0, 0, S, S);
-      this.images.set(key, { w: S, h: S, data: x.getImageData(0, 0, S, S).data });
-    }
-  }
-  // ---------------- dibujar el grafo ----------------
+  async loadImages() { await MB.cargarImagenes(imageKeys(this.g)); }
   render() {
     this.world.querySelectorAll('.ne-node').forEach(n => n.remove());
     this.nodeEls = new Map();
@@ -89,7 +76,7 @@ export class NodeEditor {
   linkedIn(n, name) { return this.g.links.some(l => l.t[0] === n.id && l.t[1] === name); }
   nodeEl(n) {
     const d = defOf(n), ch = () => this.changed(n);
-    const head = h('div', { class: 'ne-head', style: `background:${d.color}` }, d.label);
+    const head = h('div', { class: 'ne-head', style: `background:${d.color}` }, n.titulo || d.label);
     const rows = [];
     for (const [name, t] of d.outs) rows.push(h('div', { class: 'ne-row out' }, h('span', {}, name), h('i', { class: 'ne-sock', 'data-io': 'out', 'data-node': n.id, 'data-name': name, style: `background:${SOCK[t]}` })));
     for (const [k, label, kind, dv] of d.opts) {
@@ -194,15 +181,7 @@ export class NodeEditor {
       for (const n of this.g?.nodes || []) { if (!defOf(n).preview) continue; const el = this.nodeEls?.get(n.id); const old = el?.querySelector('.ne-prev'); try { const pv = previewNode(this.g, this.images, n, 64); if (pv && el) { pv.className = 'ne-prev'; old ? old.replaceWith(pv) : el.append(pv); } } catch { /* */ } }
     }, 120);
   }
-  syncScalars() {
-    const m = MAT.getMat(this.matId), b = this.g?.nodes.find(n => n.type === 'bsdf'); if (!m || !b) return;
-    const L = (nm) => this.linkedIn(b, nm), p = b.p, patch = {};
-    patch.color = L('Color base') ? '#ffffff' : p['Color base']; patch.metal = L('Metálico') ? 1 : +p['Metálico']; patch.rough = L('Rugosidad') ? 1 : +p['Rugosidad'];
-    patch.spec = +p['Especular']; patch.emissive = L('Emisión') ? '#ffffff' : p['Emisión']; patch.emissiveStrength = +p['Fuerza de emisión'];
-    patch.opacity = L('Alfa') ? 1 : +p['Alfa'];
-    if (L('Alfa') && m.blend === 'opaco') patch.blend = 'recorte';
-    MAT.updateMat(this.matId, patch, this.app);
-  }
+  syncScalars() { MB.escalares(this.app, this.matId); }
   schedule(ms = 220) { clearTimeout(this._bk); this._bk = setTimeout(() => this.preview(), ms); clearTimeout(this._cm); this._cm = setTimeout(() => this.commit(), 2500); this.status.textContent = '● sin guardar'; }
   /** horneado rápido (256 px) para ver el cambio en 3D */
   preview() {
@@ -228,23 +207,11 @@ export class NodeEditor {
   /** horneado final: guarda las imágenes en Recursos › Texturas de nodos y las conecta al material */
   async commit() {
     clearTimeout(this._cm);
-    const m = MAT.getMat(this.matId), g = m?.nodes; if (!g?.on) return;
+    const id = this.matId, m = MAT.getMat(id); if (!m?.nodes?.on) return;
     this.status.textContent = 'horneando…';
-    const r = bake(g, this.images, g.res || 512); if (!r) return;
-    g.baked = g.baked || {}; const patch = {};
-    const safe = (s) => s.replace(/[^\wÀ-ſ -]/g, '').trim() || 'material';
-    for (const [ch, key] of Object.entries(KEYS)) {
-      const cv = r.maps[ch];
-      if (!cv) { if (g.baked[ch] && m[key] === 'img:' + g.baked[ch]) patch[key] = ''; continue; }
-      const blob = await new Promise(ok => cv.toBlob(ok, 'image/png')); if (!blob) continue;
-      const name = `${safe(m.name)}_nodos_${ch}.png`, old = g.baked[ch] && assets.get(g.baked[ch]);
-      const id = old ? (await assets.put({ ...old, name, size: blob.size, type: 'image/png' }, await blob.arrayBuffer()), old.id) : (await assets.add(new File([blob], name, { type: 'image/png' }), 'Texturas de nodos')).id;
-      g.baked[ch] = id; MAT.forgetTexture('img:' + id); patch[key] = 'img:' + id;
-    }
-    this.syncScalars();
-    MAT.updateMat(this.matId, patch, this.app);
-    this.clearLive();
-    this.app.changed(); this.status.textContent = '✓ guardado';
+    const ok = await MB.hornear(this.app, id);   // v3.21: el mismo horneado que usa el editor de texturas
+    if (this.matId === id) this.clearLive();
+    this.status.textContent = ok ? '✓ guardado' : '⚠ no se pudo hornear';
   }
   // ---------------- entrada ----------------
   bind() {

@@ -57,7 +57,15 @@ export function newMat(props = {}) {
   m.name = uniqueName(props.name || 'Material');
   lib[id] = m; emit(id); return m;
 }
-export function dupMat(id) { const s = lib[id]; if (!s) return null; const c = structuredClone(s); delete c.paint; delete c.isDefault; return newMat({ ...c, name: s.name }); }
+/** copia de un material. conPintura: la copia se lleva las capas pintadas y el grafo de nodos; las imágenes se
+ *  comparten hasta que se editen (copia al escribir: la primera vez que se guarda, se guardan como imágenes nuevas) */
+export function dupMat(id, { conPintura = false } = {}) {
+  const s = lib[id]; if (!s) return null; const c = structuredClone(s); delete c.isDefault;
+  if (!conPintura) delete c.paint;
+  else if (c.paint) for (const k of Object.keys(c.paint)) { if (c.paint[k]) c.paint[k].cow = true; if (s.paint[k]) s.paint[k].cow = true; }   // los dos guardan aparte la próxima vez
+  if (c.nodes) { c.nodes.baked = {}; if (s.nodes) s.nodes.baked = {}; }   // horneados aparte (si no, uno pisaría las imágenes del otro)
+  return newMat({ ...c, name: s.name });
+}
 export function deleteMat(id) { delete lib[id]; const c = cache.get(id); if (c) { c.mat.dispose(); cache.delete(id); } emit(id); }
 /** el material de siempre (como el que trae un cubo nuevo): gris, rugosidad media */
 // Un material por defecto que ya tiene pintura o texturas dejó de ser "el de
@@ -79,10 +87,41 @@ export function usuariosEnProyecto(id, app) {
 }
 /** le da a este objeto su propia copia del material de la ranura (la pintura deja de ser compartida) */
 export function materialPropio(app, d, slot) {
-  const viejo = d.mats[slot], c = dupMat(viejo); if (!c) return viejo;
+  const viejo = d.mats[slot], c = dupMat(viejo, { conPintura: true }); if (!c) return viejo;
   d.mats[slot] = c.id;
   if (d.type === 'malla' && Array.isArray(d.mesh?.fmat)) { /* las caras siguen apuntando a la misma ranura */ }
   return c.id;
+}
+// v3.21: cada objeto 3D nuevo nace con su propio material (antes compartían "el de siempre" y las figuras traían una
+// textura suelta, aparte del material). Así la pintura, los nodos y los ajustes de un objeto nunca tocan a otro.
+export const TIPOS_CON_MATERIAL = new Set(['malla', 'cubo', 'plano', 'cilindro', 'esfera', 'cono', 'piramide', 'prisma', 'capsula', 'toroide', 'icosaedro', 'rampa', 'escalera', 'arco']);
+const NOMBRE_TIPO = { malla: 'Malla', cubo: 'Cubo', plano: 'Plano', cilindro: 'Cilindro', esfera: 'Esfera', cono: 'Cono', piramide: 'Pirámide', prisma: 'Prisma', capsula: 'Cápsula', toroide: 'Toroide', icosaedro: 'Icosaedro', rampa: 'Rampa', escalera: 'Escalera', arco: 'Arco' };
+/** al crear un objeto: si no trae materiales propios, se le hace uno con su color y su textura (la textura pasa a ser el mapa del material) */
+export function materialAlCrear(d) {
+  if (!d || !TIPOS_CON_MATERIAL.has(d.type)) return false;
+  const tiene = Array.isArray(d.mats) && d.mats.length && d.mats.every(id => lib[id]);
+  if (tiene && !d.mats.some(id => lib[id].isDefault)) return false;
+  const tex = typeof d.texture === 'string' ? d.texture : '';
+  const t = Array.isArray(d.tile) ? [+d.tile[0] || 1, +d.tile[1] || 1] : [+d.tile || 1, +d.tile || 1];
+  const props = {
+    name: d.name && d.name !== NOMBRE_TIPO[d.type] ? d.name : NOMBRE_TIPO[d.type] || 'Material',
+    color: tex ? (d.color && d.color.toLowerCase() !== '#cccccc' ? d.color : '#ffffff') : (d.color || '#cccccc'),
+    map: tex, rough: tex ? 0.8 : 0.5, tile: t,
+    side: d.type === 'plano' || (tex.startsWith('img:') && d.cutout !== 0) ? 'ambas' : 'frente',
+    flat: d.type === 'icosaedro' || d.type === 'piramide',
+    blend: tex.startsWith('img:') && d.cutout !== 0 && d.type !== 'malla' ? 'recorte' : 'opaco', alphaCut: d.cutout ?? 0.4,
+  };
+  if (tiene) d.mats = d.mats.map(id => lib[id].isDefault ? newMat({ ...props }).id : id);
+  else d.mats = [newMat(props).id];
+  if (tex) d.texture = '';   // la textura quedó dentro del material: ya no hay una suelta aparte
+  return true;
+}
+/** al duplicar un objeto: la copia recibe copias de sus materiales (con su pintura y sus nodos), para ajustarlos aparte */
+export function copiarMateriales(d) {
+  if (!Array.isArray(d.mats) || !d.mats.length) return false;
+  const ya = new Map();
+  d.mats = d.mats.map(id => { if (!lib[id]) return id; if (!ya.has(id)) ya.set(id, dupMat(id, { conPintura: true })?.id || id); return ya.get(id); });
+  return true;
 }
 /** objetos que usan cada material (para la etiqueta "3 usuarios" y para no borrar uno en uso) */
 export function usersOf(id, entities) { return entities.filter(d => d.mats?.includes(id)).length; }

@@ -1,6 +1,6 @@
 // NEXTCO ENGINE — "siguiente río": motor 3D hecho en el celular, para el celular. Punto de entrada.
 import { migrateStorage } from './core/migrate.js';   // primero: pasa los datos antiguos a los nombres de Nextco
-import { bindLibrary, setSombreado } from './core/materials.js';
+import { bindLibrary, setSombreado, materialAlCrear, copiarMateriales } from './core/materials.js';
 import { sombreadoEnUso } from './core/gpu.js';
 import { EnvLight, RENDER_DEFAULTS } from './core/envlight.js';
 import { ViewShading } from './editor/shading.js';
@@ -46,7 +46,7 @@ import { registerFonts } from './ui/canvas.js';
 import { CajaNegra, cajaNegra } from './core/cajanegra.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.20';
+export const VERSION = '3.21';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -361,8 +361,9 @@ class App {
     this.engine.camera.position.copy(c).add(new THREE.Vector3(0.35, 0.85, 0.6).normalize().multiplyScalar(Math.max(6, s * 0.75)));
     this.editor.orbit.update();
   }
-  async addEntity(d, { select = false, silent = false } = {}) {
+  async addEntity(d, { select = false, silent = false, materialPropio = true } = {}) {
     if (!d.id || this.objects.has(d.id)) d.id = uid();
+    if (materialPropio) materialAlCrear(d);   // v3.21: todo objeto 3D nuevo trae su propio material
     const g = await buildObject(d);
     this.engine.root.add(g); this.objects.set(d.id, g); this.applyVisibility(g);
     g.updateMatrix(); g.userData._m = g.matrix.clone();
@@ -387,6 +388,7 @@ class App {
       const d = structuredClone(this.objects.get(k).userData.entity);
       d.id = map.get(k); d.pos[0] += 1;
       if (k === id) d.name += ' (copia)'; else d.parent = map.get(d.parent) || d.parent;
+      copiarMateriales(d);   // la copia tiene sus propios materiales (copias con su pintura y sus nodos)
       await this.addEntity(d, { silent: true });
     }
     this.tree.move(map.get(id), id, true);   // la copia queda justo debajo del original
@@ -488,7 +490,7 @@ class App {
   }
 
   // ---------------- editor ↔ juego ----------------
-  /** Escena o Juego, como las pestañas de Unity: el juego sigue corriendo
+  /** Escena o Juego, como las pestañas de los editores de juegos: el juego sigue corriendo
    *  mientras miras la escena, porque cada vista tiene su propia cámara. */
   setView(v) {
     if (!this.playing || this.vistaJuego === v) return;

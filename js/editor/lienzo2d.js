@@ -3,6 +3,8 @@
 //            elipse, mover, texto, mano), modos de mezcla, opacidad, capas de texto con estilo
 //            (contorno, sombra, degradado, brillo, pixelado) y ventana de tiempo para videos.
 //   Fuente — letras dibujadas en una rejilla que se guardan como fuente .ttf de verdad.
+// v3.21: Clonar (Ctrl/Alt + clic marca el origen y se pinta la copia en otro lugar). El Lienzo 2D es para sprites,
+// gráficos de UI e imágenes sueltas; las texturas de los objetos 3D se pintan en el Editor de texturas.
 // Todo botón pasa por act(): si algo falla, avisa y el panel se vuelve a dibujar entero.
 import { h } from './dom.js';
 import { assets } from '../core/assets.js';
@@ -13,7 +15,7 @@ import { BUILTIN_FONTS } from '../ui/model.js';
 import { registerFonts, fontOptions, recargarFuente } from '../ui/canvas.js';
 import { aCanvas } from '../core/render.js';
 
-const HERR = [['lapiz', '✏', 'Lápiz (píxeles duros)'], ['pincel', '🖌', 'Pincel suave'], ['borrador', '⌫', 'Borrador'], ['relleno', '🪣', 'Relleno'], ['gotero', '💧', 'Gotero (tomar color)'], ['linea', '／', 'Línea'], ['rect', '▭', 'Rectángulo'], ['elipse', '◯', 'Elipse'], ['mover', '✥', 'Mover capa'], ['texto', 'T', 'Texto (toca donde va)'], ['mano', '✋', 'Mano (mover la vista)']];
+const HERR = [['lapiz', '✏', 'Lápiz (píxeles duros)'], ['pincel', '🖌', 'Pincel suave'], ['borrador', '⌫', 'Borrador'], ['clonar', '⧉', 'Clonar (Ctrl/Alt + clic: origen)'], ['relleno', '🪣', 'Relleno'], ['gotero', '💧', 'Gotero (tomar color)'], ['linea', '／', 'Línea'], ['rect', '▭', 'Rectángulo'], ['elipse', '◯', 'Elipse'], ['mover', '✥', 'Mover capa'], ['texto', 'T', 'Texto (toca donde va)'], ['mano', '✋', 'Mano (mover la vista)']];
 const PALETA = ['#000000', '#ffffff', '#7f7f7f', '#c3c3c3', '#e0383e', '#ff9a1a', '#ffcf3a', '#4caf50', '#2f6fb0', '#3d7bff', '#6a4fb0', '#ff6fb5', '#7a4a2a', '#1d3b2a', '#0b1e3a', '#f2e6c9'];
 const KEY = 'nextco_lienzo2d';
 const MEM_DESHACER = { alto: 96e6, medio: 64e6, bajo: 32e6, seguro: 12e6 };
@@ -26,7 +28,8 @@ export class Lienzo2D {
     this.app = app; this.isOpen = false;
     const P = pref();
     this.modo = 'dibujo'; this.herr = HERR.some(x => x[0] === P.herr) ? P.herr : 'pincel';
-    this.op = { tam: 12, opacidad: 1, dureza: 0.6, relleno: false, grosor: 4, tolerancia: 24, todo: false, ...(P.op || {}) };
+    this.op = { tam: 12, opacidad: 1, dureza: 0.6, relleno: false, grosor: 4, tolerancia: 24, todo: false, clonModo: 'alineado', clonDe: 'capa', ...(P.op || {}) };
+    this.clon = { src: null, off: null, armado: false };   // Clonar: punto de origen y desfase
     this.color = /^#[0-9a-f]{6}$/i.test(P.color) ? P.color : '#ffffff'; this.recientes = P.recientes || [];
     this.doc = null; this.docId = null; this.capaSel = 0; this.sucio = false;
     this.zoom = 1; this.ox = 0; this.oy = 0; this.undo = []; this.redo = []; this.ref = null;
@@ -129,8 +132,14 @@ export class Lienzo2D {
     const sec = (t, ...k) => h('details', { class: 'lz-sec', open: true }, h('summary', {}, t), ...k.filter(Boolean));
     const opPref = () => this.guardarPref();
     const herrOps = [];
-    if (['lapiz', 'pincel', 'borrador'].includes(this.herr)) herrOps.push(this.fila('Tamaño', ...this.rango(o, 'tam', 1, 200, 1, v => v + ' px', opPref)), this.fila('Opacidad', ...this.rango(o, 'opacidad', 0.05, 1, 0.05, v => Math.round(v * 100) + ' %', opPref)));
-    if (['pincel', 'borrador'].includes(this.herr)) herrOps.push(this.fila('Dureza', ...this.rango(o, 'dureza', 0, 1, 0.05, v => Math.round(v * 100) + ' %', opPref)));
+    if (this.herr === 'clonar') herrOps.push(
+      h('p', { class: 'lz-hint' }, this.clon.src ? 'Pinta donde quieres la copia. El círculo amarillo muestra de dónde se copia.' : 'Primero marca el punto que se copia (Ctrl + clic, Alt + clic o «Elegir origen»). Después pinta donde va la copia.'),
+      h('div', { class: 'lz-acts' }, this.btn(this.clon.armado ? '◎ Toca el origen…' : '◎ Elegir origen', () => { this.clon.armado = !this.clon.armado; this.lateral(); if (this.clon.armado) this.app.ui.toast('Toca el punto que quieres copiar'); }, { on: this.clon.armado }),
+        this.clon.src ? this.btn('Reiniciar desfase', () => { this.clon.off = null; this.app.ui.toast('El próximo trazo vuelve a empezar en el origen'); this.pintarVista(); }) : null),
+      this.fila('Modo', h('select', { onchange: (e) => this.act(() => { o.clonModo = e.target.value; this.clon.off = null; opPref(); }) }, ...[['alineado', 'Alineado'], ['fijo', 'Fijo (cada trazo desde el origen)']].map(([v, t]) => h('option', { value: v, selected: o.clonModo === v || null }, t)))),
+      this.fila('Copiar de', h('select', { onchange: (e) => this.act(() => { o.clonDe = e.target.value; opPref(); }) }, ...[['capa', 'Esta capa'], ['todo', 'Lo visible (todas)']].map(([v, t]) => h('option', { value: v, selected: o.clonDe === v || null }, t)))));
+    if (['lapiz', 'pincel', 'borrador', 'clonar'].includes(this.herr)) herrOps.push(this.fila('Tamaño', ...this.rango(o, 'tam', 1, 200, 1, v => v + ' px', opPref)), this.fila('Opacidad', ...this.rango(o, 'opacidad', 0.05, 1, 0.05, v => Math.round(v * 100) + ' %', opPref)));
+    if (['pincel', 'borrador', 'clonar'].includes(this.herr)) herrOps.push(this.fila('Dureza', ...this.rango(o, 'dureza', 0, 1, 0.05, v => Math.round(v * 100) + ' %', opPref)));
     if (['linea', 'rect', 'elipse'].includes(this.herr)) herrOps.push(this.fila('Grosor', ...this.rango(o, 'grosor', 1, 64, 1, v => v + ' px', opPref)), this.fila('Opacidad', ...this.rango(o, 'opacidad', 0.05, 1, 0.05, v => Math.round(v * 100) + ' %', opPref)));
     if (['rect', 'elipse'].includes(this.herr)) herrOps.push(h('label', { class: 'lz-chk' }, h('input', { type: 'checkbox', checked: o.relleno || null, onchange: (e) => { o.relleno = e.target.checked; opPref(); } }), 'Relleno'));
     if (this.herr === 'relleno') herrOps.push(this.fila('Tolerancia', ...this.rango(o, 'tolerancia', 0, 255, 1, v => v, opPref)), h('label', { class: 'lz-chk' }, h('input', { type: 'checkbox', checked: o.todo || null, onchange: (e) => { o.todo = e.target.checked; opPref(); } }), 'Mirar todas las capas'));
@@ -152,7 +161,8 @@ export class Lienzo2D {
           this.btn('↑', () => this.moverCapa(1), { t: 'Subir', dis: !c || this.capaSel >= this.doc.capas.length - 1 }),
           this.btn('↓', () => this.moverCapa(-1), { t: 'Bajar', dis: !c || this.capaSel === 0 }),
           this.btn('🗑', () => this.borrarCapa(), { t: 'Borrar capa', dis: !c || this.doc.capas.length <= 1 }))),
-      c ? this.propsCapa(c) : null);
+      c ? this.propsCapa(c) : null,
+      h('p', { class: 'lz-hint lz-para' }, 'Lienzo 2D: sprites, gráficos de la interfaz e imágenes sueltas. Las texturas de los objetos 3D se pintan en el espacio Texturas (editor de texturas).'));
   }
   listaCapas() {
     const L = h('div', { class: 'lz-capas' });
@@ -254,12 +264,18 @@ export class Lienzo2D {
       if (c?.tipo === 'texto' && c.visible) { const b = LZ.cajaTexto(c); x.setLineDash([4, 3]); x.strokeStyle = '#ff9a1a'; x.strokeRect(this.ox + b.x * this.zoom - 2, this.oy + b.y * this.zoom - 2, b.w * this.zoom + 4, b.h * this.zoom + 4); x.setLineDash([]); }
       if (this.padVisible()) {   // pincel del mando
         const P = this.pc, sx = this.ox + P.x * this.zoom, sy = this.oy + P.y * this.zoom, herr = this.trazo?.herr || this.herr;
-        const r = ['lapiz', 'pincel', 'borrador'].includes(herr) ? Math.max(3, this.op.tam * this.zoom / 2 * (this.trazo?.presion ?? 1)) : 6;
+        const r = ['lapiz', 'pincel', 'borrador', 'clonar'].includes(herr) ? Math.max(3, this.op.tam * this.zoom / 2 * (this.trazo?.presion ?? 1)) : 6;
         x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.65)'; x.beginPath(); x.arc(sx, sy, r, 0, 7); x.stroke();
         x.lineWidth = 1.5; x.strokeStyle = herr === 'borrador' ? '#ff6f6f' : '#fff'; x.beginPath(); x.arc(sx, sy, r, 0, 7); x.stroke();
         x.beginPath(); x.moveTo(sx - 5, sy); x.lineTo(sx + 5, sy); x.moveTo(sx, sy - 5); x.lineTo(sx, sy + 5); x.stroke();
         if (herr !== 'borrador' && herr !== 'mano' && herr !== 'mover') { x.fillStyle = this.color; x.strokeStyle = '#000'; x.lineWidth = 1; x.beginPath(); x.arc(sx + r + 7, sy - r - 7, 4.5, 0, 7); x.fill(); x.stroke(); }
-      } else if (this.cursor && ['lapiz', 'pincel', 'borrador'].includes(this.herr)) { x.strokeStyle = 'rgba(255,255,255,.8)'; x.beginPath(); x.arc(this.cursor[0], this.cursor[1], Math.max(2, this.op.tam * this.zoom / 2), 0, 7); x.stroke(); }
+      } else if (this.cursor && ['lapiz', 'pincel', 'borrador', 'clonar'].includes(this.herr)) { x.strokeStyle = 'rgba(255,255,255,.8)'; x.beginPath(); x.arc(this.cursor[0], this.cursor[1], Math.max(2, this.op.tam * this.zoom / 2), 0, 7); x.stroke(); }
+      if (this.herr === 'clonar' && this.clon.src) {   // de dónde se está copiando
+        const T = this.trazo, off = T?.off || (this.op.clonModo === 'alineado' ? this.clon.off : null);
+        const aqui = this.padVisible() ? [this.pc.x, this.pc.y] : this.cursor ? [(this.cursor[0] - this.ox) / this.zoom, (this.cursor[1] - this.oy) / this.zoom] : null;
+        const q = off && aqui ? [aqui[0] - off[0], aqui[1] - off[1]] : this.clon.src, cx = this.ox + q[0] * this.zoom, cy = this.oy + q[1] * this.zoom, rr = Math.max(5, this.op.tam * this.zoom / 2);
+        for (const [col, w] of [['rgba(0,0,0,.7)', 3], ['#ffd84a', 1.4]]) { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); x.arc(cx, cy, rr, 0, 7); x.moveTo(cx - rr - 6, cy); x.lineTo(cx - rr * 0.4, cy); x.moveTo(cx + rr * 0.4, cy); x.lineTo(cx + rr + 6, cy); x.moveTo(cx, cy - rr - 6); x.lineTo(cx, cy - rr * 0.4); x.moveTo(cx, cy + rr * 0.4); x.lineTo(cx, cy + rr + 6); x.stroke(); }
+      }
       this.info.textContent = `${this.doc.w}×${this.doc.h} · ${Math.round(this.zoom * 100)} %${this.pos ? ` · ${this.pos[0]}, ${this.pos[1]}` : ''}`;
     });
   }
@@ -321,20 +337,30 @@ export class Lienzo2D {
     if (H === 'gotero') { this.componerCache(); const d = this.cache.getContext('2d').getImageData(clamp(Math.floor(x), 0, this.doc.w - 1), clamp(Math.floor(y), 0, this.doc.h - 1), 1, 1).data; if (d[3] === 0) return this.app.ui.toast('Ahí no hay color (transparente)'); return this.ponerColor('#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('')); }
     if (H === 'texto') { const c = LZ.capaTexto(this.doc, Math.round(x), Math.round(y), 'Texto'); c.texto.color = this.color; c.texto.tam = Math.max(12, Math.round(this.doc.h / 10)); this.insertarCapa(c); this.herr = 'mover'; this.render(); setTimeout(() => { const t = this.side.querySelector('textarea'); t?.focus(); t?.select(); }, 50); return; }
     if (H === 'mover') { const c = this.capa; if (!c) return; this.antesEstructura(); this.trazo = { t0: performance.now(), mover: true, capa: c, p0: [x, y], o0: [c.x, c.y] }; return; }
+    if (H === 'clonar' && (e.ctrlKey || e.altKey || this.clon.armado || !this.clon.src)) {   // marcar el origen
+      this.clon = { src: [x, y], off: null, armado: false }; this.app.ui.toast('Origen fijado: ahora pinta donde va la copia'); this.lateral(); this.pintarVista(); return;
+    }
     const c = this.capaPixelElegida(); if (!c) return;
     const lx = x - c.x, ly = y - c.y;
     if (H === 'relleno') { this.antesPixeles(c); this.rellenar(c, Math.floor(lx), Math.floor(ly)); this.marcar(); this.barra(); return; }
     this.antesPixeles(c);
     const buffer = H === 'borrador' ? null : LZ.lienzoCanvas(this.doc.w, this.doc.h);
     this.trazo = { t0: performance.now(), capa: c, herr: H, p0: [lx, ly], ult: [lx, ly], buffer, opacidad: this.op.opacidad, moved: false };
-    if (['lapiz', 'pincel', 'borrador'].includes(H)) this.punto(lx, ly, lx, ly);
+    if (H === 'clonar') {   // la fuente es una copia de cómo estaba todo al empezar (así no se copia lo que se va pintando)
+      const T = this.trazo; T.deTodo = this.op.clonDe === 'todo';
+      if (T.deTodo) { this.componerCache(); T.fuente = LZ.lienzoCanvas(this.doc.w, this.doc.h); T.fuente.getContext('2d').drawImage(this.cache, 0, 0); }
+      else { T.fuente = LZ.lienzoCanvas(c.cv.width, c.cv.height); T.fuente.getContext('2d').drawImage(c.cv, 0, 0); }
+      if (this.op.clonModo === 'fijo' || !this.clon.off) this.clon.off = [x - this.clon.src[0], y - this.clon.src[1]];
+      T.off = this.clon.off;
+    }
+    if (['lapiz', 'pincel', 'borrador', 'clonar'].includes(H)) this.punto(lx, ly, lx, ly);
     this.recomponer();
   }
   seguirTrazo(e) {
     const T = this.trazo, [x, y] = this.aDoc(e);
     if (T.mover) { T.capa.x = Math.round(T.o0[0] + x - T.p0[0]); T.capa.y = Math.round(T.o0[1] + y - T.p0[1]); T.moved = true; this.recomponer(); return; }
     const lx = x - T.capa.x, ly = y - T.capa.y;
-    if (['lapiz', 'pincel', 'borrador'].includes(T.herr)) { this.punto(T.ult[0], T.ult[1], lx, ly); T.ult = [lx, ly]; }
+    if (['lapiz', 'pincel', 'borrador', 'clonar'].includes(T.herr)) { this.punto(T.ult[0], T.ult[1], lx, ly); T.ult = [lx, ly]; }
     else { const b = T.buffer.getContext('2d'); b.clearRect(0, 0, this.doc.w, this.doc.h); this.forma(b, T.herr, T.p0, [lx, ly]); }
     T.moved = true; this.recomponer();
   }
@@ -350,7 +376,18 @@ export class Lienzo2D {
     for (let i = 0; i <= n; i++) {
       const x = ax + ((bx - ax) * i) / n, y = ay + ((by - ay) * i) / n;
       if (H === 'lapiz') { ctx.fillStyle = col; ctx.fillRect(Math.floor(x - s / 2 + 0.5), Math.floor(y - s / 2 + 0.5), Math.ceil(s), Math.ceil(s)); }
-      else {
+      else if (H === 'clonar') {   // círculo suave lleno con los píxeles del origen
+        const r = s / 2, W = Math.ceil(s) + 2, cx = W / 2, D = this._dab || (this._dab = LZ.lienzoCanvas(8, 8));
+        if (D.width < W) { D.width = D.height = W; }
+        const dx = D.getContext('2d'), dur = clamp(this.op.dureza, 0, 0.99); dx.globalCompositeOperation = 'source-over'; dx.clearRect(0, 0, D.width, D.height);
+        const g = dx.createRadialGradient(cx, cx, 0, cx, cx, r); g.addColorStop(0, '#fff'); g.addColorStop(dur, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        dx.fillStyle = g; dx.beginPath(); dx.arc(cx, cx, r, 0, Math.PI * 2); dx.fill();
+        dx.globalCompositeOperation = 'source-in';
+        const sx = x + (T.deTodo ? T.capa.x : 0) - T.off[0], sy = y + (T.deTodo ? T.capa.y : 0) - T.off[1];
+        dx.drawImage(T.fuente, cx - sx, cx - sy);
+        dx.globalCompositeOperation = 'source-over';
+        ctx.drawImage(D, 0, 0, W, W, x - cx, y - cx, W, W);
+      } else {
         const r = s / 2, g = ctx.createRadialGradient(x, y, 0, x, y, r), dur = clamp(this.op.dureza, 0, 0.99);
         g.addColorStop(0, col); g.addColorStop(dur, col); g.addColorStop(1, transp);
         ctx.fillStyle = g;
@@ -370,6 +407,7 @@ export class Lienzo2D {
     const T = this.trazo; this.trazo = null; if (!T) return;
     if (T.mover) { if (!T.moved) this.undo.pop(); else this.sucio = true; this.recomponer(); this.barra(); return; }
     if (T.buffer) { const ctx = T.capa.cv.getContext('2d'); ctx.save(); ctx.globalAlpha = T.opacidad; ctx.drawImage(T.buffer, 0, 0); ctx.restore(); }
+    if (T.fuente) { T.fuente.width = T.fuente.height = 0; }
     this.marcar(); this.barra();
   }
   cancelarTrazo() {
@@ -556,7 +594,7 @@ export class Lienzo2D {
     const r2 = m.v.r2, l2 = m.v.l2, quiere = r2 > 0.15 || l2 > 0.15 || this._padX;
     if (quiere && !this.trazo && !this._padEsperar) {
       if (l2 > 0.15 && !this._padX) { this._herrAntes = this.herr; this.herr = 'borrador'; }
-      if (['lapiz', 'pincel', 'borrador', 'linea', 'rect', 'elipse', 'mover'].includes(this.herr)) { this.empezarTrazo(this.padEv()); this._padTrazo = !!this.trazo; }
+      if (['lapiz', 'pincel', 'borrador', 'clonar', 'linea', 'rect', 'elipse', 'mover'].includes(this.herr)) { this.empezarTrazo(this.padEv()); this._padTrazo = !!this.trazo; if (!this.trazo && this.herr === 'clonar') this._padEsperar = true; }
       else { this._padEsperar = true; if (this.herr !== 'mano') this.empezarTrazo(this.padEv()); }
     }
     if (this.trazo && this._padTrazo) this.trazo.presion = this.trazo.herr === 'lapiz' || this._padX && r2 < 0.15 ? 1 : Math.max(0.25, Math.max(r2, l2));

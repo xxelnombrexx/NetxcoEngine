@@ -17,7 +17,7 @@ import { prefs, WS_ALL } from './prefs.js';
 const DEF_MODO = { escena: 'vista', malla: 'vista', animacion: 'vista', render: 'vista', dibujo: 'vista', uv: 'cursor', pintura: 'cursor', material: 'cursor', logica: 'cursor', lienzo: 'cursor', mapas: 'cursor' };
 const NOMBRE_MODO = { vista: 'Vista', interfaz: 'Paneles', cursor: 'Puntero', lienzo: 'Dibujo', rueda: 'Menú rápido' };
 const ZONAS = ['#menubar', '#toolbar', '#wbar', '#wshelf', '#vgizmo', '#dock-left', '#sheet', '.lz-tools', '.lz-side', '.lz-bar', '#lienzo2d', '#animed', '#render', '#tpaint', '#uved', '#nodeed', '#logic', '#uied', '#dock-right', '#wsbar'];
-const NOMBRE_ZONA = { '#menubar': 'Menú', '#toolbar': 'Herramientas', '#wbar': 'Barra del editor', '#wshelf': 'Herramientas', '#vgizmo': 'Vista', '.lz-tools': 'Herramientas de dibujo', '.lz-side': 'Opciones del dibujo', '.lz-bar': 'Barra del lienzo', '#wsbar': 'Espacios', '#lienzo2d': 'Lienzo 2D', '#animed': 'Animación', '#render': 'Render', '#tpaint': 'Pintura', '#uved': 'UV', '#nodeed': 'Nodos', '#logic': 'Lógica', '#uied': 'Lienzo UI', '#prefs': 'Ajustes', '#menu-drop': 'Menú', '#statusbar': 'Barra de estado' };
+const NOMBRE_ZONA = { '#menubar': 'Menú', '#toolbar': 'Herramientas', '#wbar': 'Barra del editor', '#wshelf': 'Herramientas', '#vgizmo': 'Vista', '.lz-tools': 'Herramientas de dibujo', '.lz-side': 'Opciones del dibujo', '.lz-bar': 'Barra del lienzo', '#wsbar': 'Espacios', '#lienzo2d': 'Lienzo 2D', '#animed': 'Animación', '#render': 'Render', '#tpaint': 'Editor de texturas', '.tp-rail': 'Herramientas de textura', '.tp-side': 'Opciones de textura', '.tp-bar': 'Barra de textura', '#uved': 'UV', '#nodeed': 'Nodos', '#logic': 'Lógica', '#uied': 'Lienzo UI', '#prefs': 'Ajustes', '#menu-drop': 'Menú', '#statusbar': 'Barra de estado' };
 const MANTENER = 420;   // ms para que SHARE u OPTIONS cuenten como "mantener"
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const zr = () => parseFloat(document.documentElement.style.zoom) || 1;
@@ -317,7 +317,7 @@ export class PadEditor {
         if (h !== barra) { this.foco.ajustar(dir, rep); return; }
       }
       // en una columna (inspector, jerarquía, ventanas) ↑↓ recorren fila por fila, sin saltarse ninguna
-      const colCont = this.panelFijo && this.foco.limite ? null : this.foco.actual?.closest('#dock-left,#dock-right,#sheet,.lz-side');
+      const colCont = this.panelFijo && this.foco.limite ? null : this.foco.actual?.closest('#dock-left,#dock-right,#sheet,.lz-side,.tp-side');
       const col = (dir === 'abajo' || dir === 'arriba') && !!((this.panelFijo && this.foco.limite) || colCont);
       if (!(col ? this.foco.fila(dir, colCont) || (!this.panelFijo && this.foco.mover(dir)) : this.foco.mover(dir))) {
         // en un panel lateral: empujar hacia la vista vuelve a la vista (como salir de una columna en el sistema)
@@ -411,7 +411,8 @@ export class PadEditor {
     const sel = z.querySelector('.hrow.sel');
     // lo último que se usó en ese panel; si el panel se rehízo (otro objeto), el control en el mismo lugar
     const vivo = rec && T.some(c => c.e === rec.e) ? rec.e : rec && rec.i >= 0 && T.length === rec.n ? T[rec.i]?.e : null;
-    const e = (dir !== 'izq' && vivo) || (sel && L.some(c => c.e === sel) && sel) || vivo || L[0]?.e;
+    let e = (dir !== 'izq' && vivo) || (sel && L.some(c => c.e === sel) && sel) || vivo || L[0]?.e;
+    if (z.id === 'tpaint' && !vivo) e = z.querySelector('.tp-tool.on') || e;   // editor de texturas: se entra en la herramienta elegida
     if (e) this.foco.poner(e);
     this.toast('🎮 ' + (this.nombreZona(z.id ? '#' + z.id : ZONAS.find(q => z.matches(q)), z) || 'Panel') + ' · ' + mando.etiqueta('este') + ' vuelve');
     this._capaT = 0; this.visuales();
@@ -970,7 +971,7 @@ export class PadEditor {
   ruedaEspacios() {
     const ws = this.app.ui.ws;
     const lista = prefs.wsOrder.filter(k => WS_ALL.includes(k) && !prefs.wsHidden.includes(k)).slice(0, 12);
-    const nombres = { escena: 'Escena', malla: 'Malla', uv: 'UV', pintura: 'Pintura', material: 'Material', lienzo: 'Lienzo UI', dibujo: 'Lienzo 2D', mapas: 'Mapas', logica: 'Lógica', animacion: 'Animación', render: 'Render', jugar: 'Jugar' };
+    const nombres = { escena: 'Escena', malla: 'Malla', uv: 'UV', pintura: 'Texturas', material: 'Material', lienzo: 'Lienzo UI', dibujo: 'Lienzo 2D', mapas: 'Mapas', logica: 'Lógica', animacion: 'Animación', render: 'Render', jugar: 'Jugar' };
     this.rueda.abrir(lista.map(k => ({ icono: k === ws.cur ? '●' : '○', label: nombres[k] || k, fn: () => ws.go(k) })), { titulo: 'Espacios', onCerrar: () => this.visuales() });
   }
   /** hoja con todos los comandos (también en Ajustes › Mando) */

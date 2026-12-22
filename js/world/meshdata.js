@@ -288,6 +288,131 @@ function addHex(m, c) {
   const ctr = c.reduce((a, p) => [a[0] + p[0] / 8, a[1] + p[1] / 8, a[2] + p[2] / 8], [0, 0, 0]);
   orientOutward(m, F, ctr); m.f.push(...F);
 }
+// ---------------- fachada de cerro (v3.21) ----------------
+// Muro con vanos de verdad (no pintados): ventanas arriba con marco, repisa y baranda; arcos abajo (local comercial
+// bajo los dos primeros y puerta en el último); cornisa y banda entre pisos. Las caras de frente llevan UV de frente
+// (la foto de la fachada entera calza 1:1); los costados de los vanos, otra ranura de material.
+// Ranuras: 0 Fachada (frente) · 1 Muro (costados de vanos y bordes) · 2 Molduras · 3 Hierro · 4 Vanos (fondo de los vanos)
+function ejes(txt, n, W) {
+  const v = String(txt || '').split(/[,;\s]+/).map(Number).filter(x => isFinite(x) && x > 0 && x < W);
+  if (v.length === n) return v;
+  const mg = W * 0.07; return Array.from({ length: n }, (_, i) => mg + (i + 0.5) * (W - 2 * mg) / n);
+}
+export function buildFachada(p) {
+  const W = Math.max(2, +p.ancho || 7.8), H = Math.max(3, +p.alto || 10), T = Math.max(0.1, +p.grosor || 0.5), t = T / 2;
+  const m = { v: [], f: [], fuv: [], fmat: [] }, X = (x) => x - W / 2;
+  const foto = !!p.paraFoto, nA = Math.max(0, Math.round(+p.ventanas || 0)), nB = Math.max(0, Math.round(+p.arcos || 0));
+  const hb0 = Math.min(H - 2, +p.altoBajo || 5.4), hb1 = hb0 + 0.33;
+  const uvDe = (pts, n) => {   // frente: foto entera; otros: plano por eje dominante, 1 m por repetición
+    const ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
+    if (az >= ax && az >= ay && n[2] > 0) return pts.map(q => [(q[0] + W / 2) / W, q[1] / H]);
+    if (ax >= ay && ax >= az) return pts.map(q => [q[2], q[1]]);
+    if (ay >= az) return pts.map(q => [q[0], q[2]]);
+    return pts.map(q => [q[0], q[1]]);
+  };
+  const cara = (pts, slotFrente, slotOtro) => {   // pts: [[x,y,z]...] en coordenadas locales (x ya centrado)
+    const qq = pts.filter((q, i) => { const r = pts[(i + 1) % pts.length]; return Math.hypot(q[0] - r[0], q[1] - r[1], q[2] - r[2]) > 1e-6; });
+    if (qq.length < 3) return;
+    const b = m.v.length / 3; for (const q of qq) m.v.push(q[0], q[1], q[2]);
+    const f = qq.map((_, i) => b + i), n = faceNormal(m, f), frente = n[2] > 0.5;
+    m.f.push(f); m.fuv.push(uvDe(qq, n)); m.fmat.push(frente ? slotFrente : slotOtro);
+  };
+  const caja = (x0, y0, z0, x1, y1, z1, slotFrente, slotOtro) => {
+    const P = (x, y, z) => [X(x), y, z];
+    cara([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], slotFrente, slotOtro);   // frente
+    cara([P(x1, y0, z0), P(x0, y0, z0), P(x0, y1, z0), P(x1, y1, z0)], slotOtro, slotOtro);     // atrás
+    cara([P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0)], slotOtro, slotOtro);     // izquierda
+    cara([P(x1, y0, z1), P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1)], slotOtro, slotOtro);     // derecha
+    cara([P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0)], slotOtro, slotOtro);     // arriba
+    cara([P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1)], slotOtro, slotOtro);     // abajo
+  };
+  const MOLD = foto ? 0 : 2, VANO = foto ? 0 : 4;
+  // vanos: rectángulos y arcos (medio punto)
+  const rects = [], arcs = [];
+  const aw = Math.max(0.4, +p.anchoVentana || 1.26), ah = Math.max(0.5, +p.altoVentana || 2.57), sill = hb1 + Math.max(0, +p.antepecho || 0.5);
+  const cxA = ejes(p.ejesArriba, nA, W), wins = [];
+  for (const cx of cxA) { const r = { x0: cx - aw / 2, x1: cx + aw / 2, h0: sill, h1: Math.min(H - 0.8, sill + ah), d: 0.24 }; rects.push(r); wins.push(r); }
+  const r2 = Math.max(0.3, (+p.anchoArco || 1.66) / 2), hs = Math.min(hb0 - r2 - 0.2, Math.max(1, +p.arranque || 3.4)), cxB = ejes(p.ejesAbajo, nB, W);
+  const local = !!p.local && nB >= 2, puerta = !!p.puerta && nB >= 1;
+  const rp = Math.max(0.3, (+p.anchoPuerta || 2 * r2) / 2);
+  cxB.forEach((cx, i) => {
+    const esPuerta = puerta && i === nB - 1 && !(local && i < 2), r = esPuerta ? rp : r2;
+    arcs.push({ cx, hs, r, d: 0.32 });
+    if (local && i < 2) { if (i === 0) rects.push({ x0: cxB[0] - r2 - 0.12, x1: cxB[1] + r2, h0: 0.22, h1: hs, d: 0.32 }); }
+    else if (esPuerta) rects.push({ x0: cx - r, x1: cx + r, h0: 0.22, h1: hs, d: 0.32 });
+    else rects.push({ x0: cx - r2, x1: cx + r2, h0: 1, h1: hs, d: 0.32 });
+  });
+  // muro: celdas entre todos los bordes de vanos; solo se hacen las caras que se ven
+  const uniq = (a) => [...new Set(a.map(v => +v.toFixed(4)))].sort((x, y) => x - y);
+  const xs = uniq([0, W, ...rects.flatMap(r => [r.x0, r.x1]), ...arcs.flatMap(a => [a.cx - a.r, a.cx + a.r])].filter(x => x >= 0 && x <= W));
+  const ys = uniq([0, H, ...rects.flatMap(r => [r.h0, r.h1]), ...arcs.flatMap(a => [a.hs, a.hs + a.r])].filter(y => y >= 0 && y <= H));
+  const tipo = (i, j) => {
+    if (i < 0 || j < 0 || i >= xs.length - 1 || j >= ys.length - 1) return 'fuera';
+    const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2;
+    if (rects.some(r => cx > r.x0 && cx < r.x1 && cy > r.h0 && cy < r.h1)) return 'vano';
+    if (arcs.some(a => cx > a.cx - a.r && cx < a.cx + a.r && cy > a.hs && cy < a.hs + a.r)) return 'arco';
+    return 'muro';
+  };
+  for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) {
+    if (tipo(i, j) !== 'muro') continue;
+    const x0 = X(xs[i]), x1 = X(xs[i + 1]), y0 = ys[j], y1 = ys[j + 1];
+    cara([[x0, y0, t], [x1, y0, t], [x1, y1, t], [x0, y1, t]], 0, 1);
+    cara([[x1, y0, -t], [x0, y0, -t], [x0, y1, -t], [x1, y1, -t]], 1, 1);
+    const ve = (k) => k === 'vano' || (k === 'fuera');
+    if (ve(tipo(i - 1, j))) cara([[x0, y0, t], [x0, y1, t], [x0, y1, -t], [x0, y0, -t]], 1, 1);
+    if (ve(tipo(i + 1, j))) cara([[x1, y0, -t], [x1, y1, -t], [x1, y1, t], [x1, y0, t]], 1, 1);
+    if (ve(tipo(i, j - 1)) && y0 > 0) cara([[x0, y0, t], [x0, y0, -t], [x1, y0, -t], [x1, y0, t]], 1, 1);
+    if (ve(tipo(i, j + 1))) cara([[x0, y1, -t], [x0, y1, t], [x1, y1, t], [x1, y1, -t]], 1, 1);
+  }
+  // arcos: enjutas (lo que queda entre el medio círculo y su caja), intradós y fondo
+  const N = 16;
+  for (const a of arcs) {
+    const P = (ang) => [a.cx + a.r * Math.cos(ang), a.hs + a.r * Math.sin(ang)];
+    const O = (ang) => { const c = Math.cos(ang), s2 = Math.sin(ang), tx = Math.abs(c) > 1e-9 ? a.r / Math.abs(c) : Infinity, ty = s2 > 1e-9 ? a.r / s2 : Infinity, k = Math.min(tx, ty); return [a.cx + k * c, a.hs + k * s2]; };
+    const ang = (k) => Math.PI - (k / N) * Math.PI;
+    for (let k = 0; k < N; k++) {
+      const p0 = P(ang(k)), p1 = P(ang(k + 1)), o0 = O(ang(k)), o1 = O(ang(k + 1));
+      cara([[X(p0[0]), p0[1], t], [X(p1[0]), p1[1], t], [X(o1[0]), o1[1], t], [X(o0[0]), o0[1], t]], 0, 1);
+      cara([[X(o0[0]), o0[1], -t], [X(o1[0]), o1[1], -t], [X(p1[0]), p1[1], -t], [X(p0[0]), p0[1], -t]], 1, 1);
+      cara([[X(p0[0]), p0[1], t], [X(p0[0]), p0[1], -t], [X(p1[0]), p1[1], -t], [X(p1[0]), p1[1], t]], 1, 1);   // intradós
+    }
+    const fondo = []; for (let k = N; k >= 0; k--) { const q = P(ang(k)); fondo.push([X(q[0]), q[1], t - a.d]); }
+    cara(fondo, VANO, VANO);
+    if (p.molduras !== false) {   // arquivolta (anillo) y clave
+      const w = 0.26, z1 = t + 0.06;
+      for (let k = 0; k < N; k++) {
+        const A0 = ang(k), A1 = ang(k + 1), R0 = a.r, R1 = a.r + w;
+        const q = (R, A, z) => [X(a.cx + R * Math.cos(A)), a.hs + R * Math.sin(A), z];
+        cara([q(R0, A0, z1), q(R0, A1, z1), q(R1, A1, z1), q(R1, A0, z1)], MOLD, 2);
+        cara([q(R0, A0, z1), q(R0, A0, t), q(R0, A1, t), q(R0, A1, z1)], 2, 2);
+        cara([q(R1, A1, z1), q(R1, A1, t), q(R1, A0, t), q(R1, A0, z1)], 2, 2);
+      }
+      caja(a.cx - 0.13, a.hs + a.r - 0.04, t, a.cx + 0.13, a.hs + a.r + w + 0.08, t + 0.12, MOLD, 2);
+      caja(a.cx - a.r - w - 0.06, a.hs - 0.14, t, a.cx - a.r, a.hs + 0.04, t + 0.09, MOLD, 2);   // impostas
+      caja(a.cx + a.r, a.hs - 0.14, t, a.cx + a.r + w + 0.06, a.hs + 0.04, t + 0.09, MOLD, 2);
+    }
+  }
+  for (const r of rects) cara([[X(r.x0), r.h0, t - r.d], [X(r.x1), r.h0, t - r.d], [X(r.x1), r.h1, t - r.d], [X(r.x0), r.h1, t - r.d]], VANO, VANO);   // fondo de los vanos
+  // molduras: cornisa, banda entre pisos, zócalo, marcos y repisas de las ventanas
+  if (p.cornisa !== false) { caja(0, H - 0.55, t, W, H - 0.3, t + 0.22, MOLD, 2); caja(-0.05, H - 0.3, t, W + 0.05, H, t + 0.4, MOLD, 2); }
+  caja(0, hb0, t, W, hb1, t + 0.2, MOLD, 2); caja(0, hb0 - 0.08, t, W, hb0, t + 0.1, MOLD, 2);
+  caja(0, 0, t, W, 0.22, t + 0.05, MOLD, 2);
+  for (const r of wins) {
+    if (p.molduras !== false) {
+      const k = 0.12, z1 = t + 0.05;
+      caja(r.x0 - k, r.h0 - 0.06, t, r.x0, r.h1 + k, z1, MOLD, 2); caja(r.x1, r.h0 - 0.06, t, r.x1 + k, r.h1 + k, z1, MOLD, 2);
+      caja(r.x0, r.h1, t, r.x1, r.h1 + k, z1, MOLD, 2); caja(r.x0 - 0.2, r.h1 + k, t, r.x1 + 0.2, r.h1 + k + 0.1, t + 0.1, MOLD, 2);
+    }
+    if (p.balcones !== false) {   // repisa y baranda de fierro dentro del vano
+      caja(r.x0 - 0.18, r.h0 - 0.12, t, r.x1 + 0.18, r.h0, t + 0.22, MOLD, 2);
+      const z0 = t - 0.08, z1 = t - 0.04, hr = 0.46;
+      caja(r.x0, r.h0 + hr - 0.04, z0, r.x1, r.h0 + hr, z1, 3, 3); caja(r.x0, r.h0 + 0.03, z0, r.x1, r.h0 + 0.06, z1, 3, 3);
+      const nb = Math.max(3, Math.round((r.x1 - r.x0) / 0.11));
+      for (let b = 1; b < nb; b++) { const x = r.x0 + (r.x1 - r.x0) * b / nb; caja(x - 0.012, r.h0 + 0.06, z0, x + 0.012, r.h0 + hr - 0.04, z1, 3, 3); }
+    }
+  }
+  return m;
+}
 export const ARCH = {
   pared: {
     name: 'Pared', icon: '▮', params: { largo: 4, alto: 2.8, grosor: 0.2, vano: 'ninguno', anchoVano: 1, altoVano: 2.1, antepecho: 0.9 },
@@ -300,6 +425,10 @@ export const ARCH = {
       addBox(m, ox - w / 2, top, -t, ox + w / 2, H, t);
       return m;
     },
+  },
+  fachada: {
+    name: 'Fachada', icon: '🏠', params: { ancho: 7.8, alto: 10, grosor: 0.5, altoBajo: 5.4, ventanas: 3, anchoVentana: 1.26, altoVentana: 2.57, antepecho: 0.5, arcos: 3, anchoArco: 1.66, anchoPuerta: 1.2, arranque: 3.4, local: true, puerta: true, cornisa: true, molduras: true, balcones: true, paraFoto: false, ejesArriba: '', ejesAbajo: '' },
+    build: (p) => buildFachada(p),
   },
   losa: { name: 'Piso / losa', icon: '▬', params: { ancho: 4, largo: 4, grosor: 0.2 }, build: (p) => { const m = { v: [], f: [] }; addBox(m, -p.ancho / 2, 0, -p.largo / 2, p.ancho / 2, p.grosor, p.largo / 2); return m; } },
   escalera: {

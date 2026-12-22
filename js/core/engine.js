@@ -84,7 +84,7 @@ export class Engine {
     }, false);
 
     this.scene = new THREE.Scene();
-    // Dos cámaras separadas, como en Unity: la del editor (esta) no la toca el
+    // Dos cámaras separadas, como en los editores de juegos: la del editor (esta) no la toca el
     // juego, así que puedes mirar la escena mientras el juego corre.
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.05, 600);
     this.gameCam = new THREE.PerspectiveCamera(70, 1, 0.05, 600);
