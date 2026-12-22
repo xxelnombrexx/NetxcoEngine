@@ -120,9 +120,9 @@ function scrollable(p, eje = 'y') {
 export function contenedorScroll(e, eje = 'y') { for (let p = e; p && p !== document.documentElement; p = p.parentElement) if (p.nodeType === 1 && scrollable(p, eje)) return p; return null; }
 
 // ------------------------------------------------------------------ foco (cruceta entre controles)
-const SEL = 'button,[role=button],[role=tab],[role=menuitem],a[href],input:not([type=hidden]),select,textarea,summary,canvas,.mi,.mt,.wsb,.hrow,.h-eye,.h-tri,.lz-capa,.lz-ch,.ae-row,.tp-layer,.hub-card,.uroot,.ws-badge,.rd-chk,.sb-stats,.inv-slot,[tabindex]:not([tabindex="-1"])';
+const SEL = 'button,[role=button],[role=tab],[role=menuitem],a[href],input:not([type=hidden]),select,textarea,summary,canvas,.mi,.mt,.wsb,.hrow,.h-eye,.h-tri,.lz-capa,.lz-ch,.ae-row,.tp-layer,.hub-card,.uroot,.ws-badge,.rd-chk,.sb-stats,.inv-slot,.gb-head,.pf-cats button,[tabindex]:not([tabindex="-1"])';
 // capas que se quedan con el foco mientras están abiertas (de la más importante a la menos)
-const CAPAS = ['#pad-opciones', '#pad-ayuda', '.nx-dialogo', '.nx-modal', '#menu-drop', '#hub', '#prefs', '#monitor', '#console', '.ae-pop', '#inv', '#pause-menu', '#overlay'];
+const CAPAS = ['#pad-opciones', '#pad-color', '#pad-ayuda', '.nx-dialogo', '.nx-modal', '#menu-drop', '#hub', '#prefs', '#monitor', '#console', '.ae-pop', '#inv', '#pause-menu', '#overlay'];
 const visibleEl = (e) => e && e.isConnected && !e.classList.contains('hidden') && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && e.getClientRects().length > 0;
 function cortar(a, b) { const l = Math.max(a.left, b.left), t = Math.max(a.top, b.top), r = Math.min(a.right, b.right), bt = Math.min(a.bottom, b.bottom); return r > l && bt > t ? { left: l, top: t, right: r, bottom: bt, width: r - l, height: bt - t } : null; }
 
@@ -147,7 +147,8 @@ export class Foco {
       const cs = getComputedStyle(p); const v = cs.overflowX !== 'visible' || cs.overflowY !== 'visible' ? p.getBoundingClientRect() : null;
       cache.set(p, v); return v;
     };
-    for (const e of capa.querySelectorAll(SEL)) {
+    const lim = this.limite && this.limite.isConnected && !this.esCapaModal(capa) && capa.contains(this.limite) ? this.limite : null;
+    for (const e of (lim || capa).querySelectorAll(SEL)) {
       if (e.disabled || e.closest(this.ignorar) || e.closest('.hidden,[aria-hidden="true"],[inert]')) continue;
       if (e.tagName === 'INPUT' && e.closest('label') && e.type !== 'range' && e.type !== 'text' && e.type !== 'number' && e.type !== 'search') { /* el input dentro de su etiqueta: se usa la etiqueta entera */ }
       const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
@@ -172,6 +173,7 @@ export class Foco {
   poner(e, { scroll = true } = {}) {
     if (this.actual === e) return;
     this.actual = e; this._cambio = performance.now();
+    if (e) this._firma = this.firma(e);
     if (e) { this.recuerdo.set(this.capa(), e); if (scroll) try { e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch { /* */ } }
     this.dibujar();
   }
@@ -180,7 +182,7 @@ export class Foco {
     if (recordado && C.some(c => c.e === recordado)) return recordado;
     const en = C.filter(c => !c.porScroll);
     // en un diálogo o menú, el botón principal; si no, el de más arriba a la izquierda
-    const pri = en.find(c => c.e.matches('.primary,.pri,.on.primary'));
+    const pri = en.find(c => c.e.matches('[data-pad-inicio]')) || en.find(c => c.e.matches('.primary,.pri,.on.primary'));
     return (pri || en.sort((a, b) => (a.r.top - b.r.top) * 2 + (a.r.left - b.r.left))[0] || C[0])?.e || null;
   }
   /** salta al control más cercano en esa dirección */
@@ -220,6 +222,21 @@ export class Foco {
     const fila = (r) => Math.round((r.top + r.bottom) / 2 / 14);
     return C.sort((a, b) => (fila(a.r) - fila(b.r)) || (a.r.left - b.r.left));
   }
+  /** en una columna (inspector, jerarquía): ↑↓ van a la fila de arriba o de abajo, sin saltarse ninguna
+   *  (como recorrer una lista en el sistema); dentro de la fila se elige el control más cercano en horizontal */
+  fila(dir, cont = null) {
+    const a = this.actual; if (!a || !a.isConnected) return false;
+    const r0 = a.getBoundingClientRect(), cx0 = (r0.left + r0.right) / 2, abajo = dir === 'abajo';
+    const C = this.candidatos().filter(c => c.e !== a && !c.e.contains(a) && !a.contains(c.e) && (!cont || cont.contains(c.e)));
+    const fuera = C.filter(c => abajo ? c.r.top >= r0.top + Math.min(r0.height, 16) * 0.6 && (c.r.top + c.r.bottom) / 2 > r0.bottom - 2
+                                     : c.r.bottom <= r0.bottom - Math.min(r0.height, 16) * 0.6 && (c.r.top + c.r.bottom) / 2 < r0.top + 2);
+    if (!fuera.length) return false;
+    const borde = abajo ? Math.min(...fuera.map(c => c.r.top)) : Math.max(...fuera.map(c => c.r.bottom));
+    const fila = fuera.filter(c => abajo ? c.r.top < borde + 9 : c.r.bottom > borde - 9);
+    const dx = (c) => c.r.left <= cx0 && c.r.right >= cx0 ? 0 : Math.min(Math.abs(c.r.left - cx0), Math.abs(c.r.right - cx0));
+    fila.sort((p, q) => dx(p) - dx(q) || p.r.left - q.r.left);
+    this.poner(fila[0].e); return true;
+  }
   siguiente(d, cont) {
     const L = this.ordenados(cont); if (!L.length) return false;
     const i = L.findIndex(c => c.e === this.actual);
@@ -255,7 +272,8 @@ export class Foco {
     if (e.tagName === 'SELECT') { abrirOpciones(e); return true; }
     if (e.tagName === 'INPUT' && ['text', 'number', 'search', 'email', 'url', 'password'].includes(e.type) || e.tagName === 'TEXTAREA') { e.focus(); return true; }
     if (e.tagName === 'INPUT' && e.type === 'range') return true;
-    if (e.tagName === 'INPUT' && ['checkbox', 'radio', 'color', 'file'].includes(e.type)) { e.click(); return true; }
+    if (e.tagName === 'INPUT' && e.type === 'color') { abrirColor(e); return true; }
+    if (e.tagName === 'INPUT' && ['checkbox', 'radio', 'file'].includes(e.type)) { e.click(); return true; }
     if (e.tagName === 'SUMMARY') { e.click(); return true; }
     if (e.tagName === 'CANVAS') { this.onCanvas?.(e, x, y); return true; }
     tocarElemento(e, x, y);
@@ -274,16 +292,47 @@ export class Foco {
     if (r.width < 1) { m.classList.add('hidden'); return; }
     m.classList.remove('hidden');
     Object.assign(m.style, { left: (r.left - 3) / k + 'px', top: (r.top - 3) / k + 'px', width: (r.width + 6) / k + 'px', height: (r.height + 6) / k + 'px' });
+    // cartelito con lo que hace ✕ (como "Pulse 1 para editar" en el sistema)
+    const pares = this.tip?.(e) || null, clave = pares ? JSON.stringify(pares) + mando.estilo : '';
+    if (clave !== this._tipK) {
+      this._tipK = clave; this._tipEl?.remove(); this._tipEl = null;
+      if (pares) { this._tipEl = document.createElement('span'); this._tipEl.className = 'pf-tip'; this._tipEl.append(leyenda(pares)); m.append(this._tipEl); }
+    }
+    if (this._tipEl) {
+      this._tipEl.classList.toggle('arriba', r.bottom + 26 > innerHeight - 24);
+      // que no se salga por los lados de la pantalla
+      const hw = this._tipEl.offsetWidth * k / 2, cx = (r.left + r.right) / 2;
+      const dx = cx - hw < 4 ? 4 - (cx - hw) : cx + hw > innerWidth - 4 ? innerWidth - 4 - (cx + hw) : 0;
+      this._tipEl.style.marginLeft = dx / k + 'px';
+    }
   }
   mostrar(on) { this.visible = on; if (on && !this.actual) this.poner(this.primero()); this.dibujar(); }
-  /** si el control desapareció (se cerró un menú, cambió el panel), elige el más cercano a donde estaba */
+  /** dónde está un control (para reencontrarlo si el panel se vuelve a dibujar: p. ej. el inspector al cambiar un valor) */
+  firma(e) {
+    const base = this.limite && this.limite.isConnected && this.limite.contains(e) ? this.limite : this.capa();
+    let sc = null; for (let p = e.parentElement; p && p !== base.parentElement; p = p.parentElement) if (scrollable(p)) { sc = p; break; }
+    const T = [...base.querySelectorAll(SEL)];
+    return { base, i: T.indexOf(e), n: T.length, sc, top: sc?.scrollTop || 0, txt: (e.getAttribute('aria-label') || e.title || e.textContent || '').trim().slice(0, 30), tag: e.tagName + (e.type || '') };
+  }
+  reencontrar() {
+    const f = this._firma; if (!f || !f.base.isConnected) return null;
+    if (f.sc?.isConnected && Math.abs(f.sc.scrollTop - f.top) > 1) f.sc.scrollTop = f.top;
+    const T = [...f.base.querySelectorAll(SEL)], ok = (e) => e && e.tagName + (e.type || '') === f.tag;
+    if (T.length === f.n && ok(T[f.i])) return T[f.i];
+    // la lista cambió de largo (apareció o se fue una sección): el más cercano en orden con el mismo tipo y texto
+    let mejor = null, d = Infinity;
+    T.forEach((e, i) => { if (!ok(e)) return; const t = (e.getAttribute('aria-label') || e.title || e.textContent || '').trim().slice(0, 30), dd = Math.abs(i - f.i) + (t === f.txt ? 0 : 6); if (dd < d) { d = dd; mejor = e; } });
+    return d < 12 ? mejor : null;
+  }
   revisar() {
     if (!this.visible) return;
     const capa = this.capa();
     if (this._capa !== capa) { this._capa = capa; this.actual = null; this.poner(this.primero(capa), { scroll: false }); return; }
     if (!this.actual || !this.actual.isConnected || !capa.contains(this.actual) || this.actual.closest('.hidden') || this.actual.disabled) {
       const viejo = this._ultRect; this.actual = null;
-      if (viejo) {
+      const otra = this.reencontrar();
+      if (otra && capa.contains(otra) && this.candidatos(capa).some(c => c.e === otra)) this.poner(otra, { scroll: true });
+      else if (viejo) {
         const C = this.candidatos(capa).filter(c => !c.porScroll); let mejor = null, d = Infinity;
         for (const c of C) { const dd = Math.hypot((c.r.left + c.r.right) / 2 - viejo.x, (c.r.top + c.r.bottom) / 2 - viejo.y); if (dd < d) { d = dd; mejor = c.e; } }
         this.poner(mejor || this.primero(capa), { scroll: false });
@@ -328,7 +377,7 @@ export class Puntero {
     if (this.botones & mask) return;
     this.botones |= mask; this.presion = presion;
     if (b === 0 && t.tagName === 'INPUT' && t.type === 'range') { this.slider = t; this.arrastrarSlider(); return; }
-    if (b === 0 && t.tagName === 'SELECT') { this._select = t; return; }
+    if (b === 0 && (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type === 'color'))) { this._select = t; return; }
     this.blanco = t;
     t.dispatchEvent(ev(PointerEvent, 'pointerdown', this.x, this.y, { button: b, buttons: this.botones, pressure: presion }));
     t.dispatchEvent(ev(MouseEvent, 'mousedown', this.x, this.y, { button: b, buttons: this.botones }));
@@ -339,7 +388,7 @@ export class Puntero {
     if (!(this.botones & mask)) return;
     this.botones &= ~mask;
     if (b === 0 && this.slider) { this.slider.dispatchEvent(new Event('change', { bubbles: true })); this.slider = null; return; }
-    if (b === 0 && this._select) { const s = this._select; this._select = null; if (s.isConnected && this.debajo() === s) abrirOpciones(s); return; }
+    if (b === 0 && this._select) { const s = this._select; this._select = null; if (s.isConnected && this.debajo() === s) (s.tagName === 'SELECT' ? abrirOpciones : abrirColor)(s); return; }
     const t = capturas.get(PAD_ID) || this.debajo();
     if (t) {
       t.dispatchEvent(ev(PointerEvent, 'pointerup', this.x, this.y, { button: b, buttons: this.botones }));
@@ -410,6 +459,39 @@ export class Rueda {
   cerrar() { if (!this.abierta) return; this.abierta = false; this.el.classList.add('hidden'); const f = this.onCerrar; this.onCerrar = null; f?.(); }
 }
 
+// ------------------------------------------------------------------ elegir un color con el mando (el selector del sistema no se maneja con mando)
+const PALETA_PAD = ['#000000', '#3a3a3a', '#7f7f7f', '#bfbfbf', '#ffffff', '#5a3a22', '#8b5a2b', '#c08a52', '#e8d3a8', '#f2e6c9', '#7a1f1f', '#e0383e', '#ff6f6f', '#ff9a1a', '#ffcf3a', '#1d3b2a', '#2e7d32', '#4caf50', '#9ccc65', '#0b1e3a', '#2f6fb0', '#3d7bff', '#7fb3ff', '#6a4fb0', '#ff6fb5'];
+const hex2hsv = (h) => { const n = parseInt(h.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let hh = 0; if (d) hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [((hh * 60) + 360) % 360, mx ? d / mx : 0, mx]; };
+const hsv2hex = (h, s, v) => { const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); }; return '#' + [f(5), f(3), f(1)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join(''); };
+export function abrirColor(inp) {
+  document.getElementById('pad-color')?.remove();
+  const orig = inp.value || '#ffffff'; let [H, S, V] = hex2hsv(/^#[0-9a-f]{6}$/i.test(orig) ? orig : '#ffffff');
+  const caja = document.createElement('div'); caja.id = 'pad-color';
+  const panel = document.createElement('div'); panel.className = 'po-panel pc-panel';
+  const tit = document.createElement('b'); tit.textContent = inp.title || inp.getAttribute('aria-label') || inp.closest('label,.pf-row,.row,.lz-row')?.querySelector('label,span')?.textContent?.trim().slice(0, 30) || 'Color'; panel.append(tit);
+  const prev = document.createElement('div'); prev.className = 'pc-prev';
+  const claro = (h) => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) || 0); return r * 0.3 + g * 0.59 + b * 0.11 > 150; };
+  const poner = (hex, fin) => { inp.value = hex; prev.style.background = hex; prev.textContent = hex; prev.classList.toggle('claro', claro(hex)); inp.dispatchEvent(new Event('input', { bubbles: true })); if (fin) inp.dispatchEvent(new Event('change', { bubbles: true })); };
+  const grid = document.createElement('div'); grid.className = 'pc-grid';
+  for (const c of PALETA_PAD) { const b = document.createElement('button'); b.className = 'pc-sw'; b.style.background = c; b.title = c; b.setAttribute('aria-label', 'Color ' + c); b.addEventListener('click', () => { [H, S, V] = hex2hsv(c); sync(); poner(c, true); }); grid.append(b); }
+  const sl = (txt, max, get, set) => { const l = document.createElement('label'); l.className = 'pc-sl'; const t = document.createElement('span'); t.textContent = txt; const r = document.createElement('input'); r.type = 'range'; r.min = 0; r.max = max; r.step = max / 50; r.value = get(); r.setAttribute('aria-label', txt); r.addEventListener('input', () => { set(+r.value); poner(hsv2hex(H, S, V), false); prev.dataset.v = 1; }); r.addEventListener('change', () => poner(hsv2hex(H, S, V), true)); l.append(t, r); return [l, r, get]; };
+  const S1 = sl('Tono', 360, () => H, v => { H = v; }), S2 = sl('Saturación', 1, () => S, v => { S = v; }), S3 = sl('Brillo', 1, () => V, v => { V = v; });
+  const sync = () => { for (const [, r, g] of [S1, S2, S3]) r.value = g(); };
+  const acts = document.createElement('div'); acts.className = 'pc-acts';
+  const ok = document.createElement('button'); ok.className = 'primary'; ok.textContent = 'Listo'; ok.addEventListener('click', () => { inp.dispatchEvent(new Event('change', { bubbles: true })); caja.remove(); });
+  const no = document.createElement('button'); no.className = 'po-x'; no.textContent = 'Cancelar'; no.addEventListener('click', () => { poner(orig, true); caja.remove(); });
+  acts.append(ok, no);
+  panel.append(prev, grid, S1[0], S2[0], S3[0], acts); caja.append(panel);
+  caja.addEventListener('pointerdown', (e) => { if (e.target === caja) caja.remove(); });
+  prev.style.background = orig; prev.textContent = orig; prev.classList.toggle('claro', claro(orig));
+  // el mando empieza en la muestra más parecida al color actual
+  const rgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) || 0), o = rgb(/^#[0-9a-f]{6}$/i.test(orig) ? orig : '#ffffff');
+  let cerca = null, dm = Infinity; for (const b of grid.children) { const c = rgb(b.title), d = c.reduce((s, v, i) => s + (v - o[i]) ** 2, 0); if (d < dm) { dm = d; cerca = b; } }
+  if (cerca) { cerca.dataset.padInicio = '1'; cerca.classList.add('on'); }
+  document.body.append(caja);
+  return caja;
+}
+
 // ------------------------------------------------------------------ lista para elegir una opción
 export function abrirOpciones(sel) {
   document.getElementById('pad-opciones')?.remove();
@@ -436,8 +518,8 @@ export function abrirOpciones(sel) {
 // la hoja de comandos (también se ve en Ajustes › Mando)
 export const COMANDOS = [
   ['Siempre', [['select', 'Deshacer'], ['start', 'Rehacer'], ['start', 'Mantener: paneles'], ['select', 'Mantener: puntero'], ['panel', 'Deslizar: puntero (o la vista)'], ['norte', 'Menú rápido'], ['norte+l1', 'Espacio anterior'], ['norte+r1', 'Espacio siguiente'], ['norte+dpad', 'Vistas de cámara']]],
-  ['Vista', [['ls', 'Mover la cámara'], ['rs', 'Girar'], [['l2', 'r2'], 'Alejar/acercar'], ['sur', 'Elegir en la mira'], ['este', 'Soltar'], ['oeste', 'Mover/girar/escalar'], ['r1', 'Mantener: mover el objeto'], ['l1', 'Toque: siguiente objeto'], ['l1+sur', 'Duplicar'], ['l1+este', 'Borrar'], ['l1+oeste', 'Imán'], ['l1+norte', 'Crear'], ['dpadh', 'Objeto anterior/siguiente'], ['dpadv', 'Subir/bajar'], ['l3', 'Cámara rápida'], ['r3', 'Enfocar']]],
-  ['Malla', [['dpadh', 'Vértice/arista/cara'], ['r1+sur', 'Mover'], ['r1+oeste', 'Girar'], ['r1+norte', 'Escalar'], ['r1+este', 'Extruir'], ['izq', 'Eje X (al mover)'], ['arriba', 'Eje Y'], ['der', 'Eje Z'], ['l1+sur', 'Elegir todo'], ['l1+este', 'Nada'], ['l1+oeste', 'Invertir'], ['l1+norte', 'Conectado']]],
-  ['Paneles', [['dpad', 'Elegir'], ['sur', 'Tocar'], ['este', 'Volver'], [['l2', 'r2'], 'Control anterior/siguiente'], [['l1', 'r1'], 'Otro panel'], ['rs', 'Desplazar'], ['oeste', 'Puntero aquí']]],
-  ['Puntero', [['ls', 'Mover'], ['sur', 'Tocar/arrastrar'], ['este', 'Clic derecho'], ['oeste', 'Botón central'], ['r1', 'Mantener: Mayús (sumar)'], ['l1', 'Mantener: fino'], ['rs', 'Lienzos: mover la vista · 3D: girar · paneles: desplazar'], [['l2', 'r2'], 'Lienzos: zoom · paneles: control anterior/siguiente'], ['r3', 'Ver todo']]],
+  ['Vista', [['ls', 'Mover la cámara'], ['rs', 'Girar'], [['l2', 'r2'], 'Alejar/acercar'], ['sur', 'Elegir en la mira'], ['este', 'Soltar'], ['oeste', 'Mover/girar/escalar'], ['r1', 'Mantener: mover el objeto'], ['l1', 'Toque: siguiente objeto'], ['l1+sur', 'Duplicar'], ['l1+este', 'Borrar'], ['l1+oeste', 'Imán'], ['l1+norte', 'Crear'], ['der', 'Inspector'], ['izq', 'Jerarquía'], ['arriba', 'Herramientas'], ['abajo', 'Espacios'], ['l1+dpad', 'Paneles (en Animación y Puntero)'], ['l3', 'Cámara rápida'], ['r3', 'Enfocar']]],
+  ['Malla', [['oeste', 'Vértice/arista/cara'], ['r1+sur', 'Mover'], ['r1+oeste', 'Girar'], ['r1+norte', 'Escalar'], ['r1+este', 'Extruir'], ['izq', 'Eje X (al mover)'], ['arriba', 'Eje Y'], ['der', 'Eje Z'], ['l1+sur', 'Elegir todo'], ['l1+este', 'Nada'], ['l1+oeste', 'Invertir'], ['l1+norte', 'Conectado']]],
+  ['Paneles', [['dpad', 'Elegir (hacia la vista: volver)'], ['sur', 'Tocar'], ['este', 'Volver'], [['l2', 'r2'], 'Control anterior/siguiente'], [['l1', 'r1'], 'Otro panel'], ['rs', 'Desplazar'], ['oeste', 'Puntero aquí']]],
+  ['Puntero', [['ls', 'Mover'], ['sur', 'Tocar/arrastrar'], ['este', 'Clic derecho'], ['oeste', 'Botón central'], ['r1', 'Mantener: Mayús (sumar)'], ['l1', 'Mantener: fino'], ['rs', 'Lienzos: mover la vista · 3D: girar · paneles: desplazar'], [['l2', 'r2'], 'Lienzos: zoom · paneles: control anterior/siguiente'], ['dpad', 'Panel: entrar · UV: mover lo elegido · Textura: tamaño y herramienta'], ['r3', 'Ver todo']]],
 ];

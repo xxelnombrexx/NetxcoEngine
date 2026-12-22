@@ -16,8 +16,8 @@ import { prefs, WS_ALL } from './prefs.js';
 
 const DEF_MODO = { escena: 'vista', malla: 'vista', animacion: 'vista', render: 'vista', dibujo: 'vista', uv: 'cursor', pintura: 'cursor', material: 'cursor', logica: 'cursor', lienzo: 'cursor', mapas: 'cursor' };
 const NOMBRE_MODO = { vista: 'Vista', interfaz: 'Paneles', cursor: 'Puntero', lienzo: 'Dibujo', rueda: 'Menú rápido' };
-const ZONAS = ['#menubar', '#toolbar', '#dock-left', '#sheet', '#lienzo2d', '#animed', '#render', '#tpaint', '#uved', '#nodeed', '#logic', '#uied', '#dock-right', '#wsbar'];
-const NOMBRE_ZONA = { '#menubar': 'Menú', '#toolbar': 'Herramientas', '#wsbar': 'Espacios', '#lienzo2d': 'Lienzo 2D', '#animed': 'Animación', '#render': 'Render', '#tpaint': 'Pintura', '#uved': 'UV', '#nodeed': 'Nodos', '#logic': 'Lógica', '#uied': 'Lienzo UI', '#prefs': 'Ajustes', '#menu-drop': 'Menú', '#statusbar': 'Barra de estado' };
+const ZONAS = ['#menubar', '#toolbar', '#wbar', '#wshelf', '#vgizmo', '#dock-left', '#sheet', '#lienzo2d', '#animed', '#render', '#tpaint', '#uved', '#nodeed', '#logic', '#uied', '#dock-right', '#wsbar'];
+const NOMBRE_ZONA = { '#menubar': 'Menú', '#toolbar': 'Herramientas', '#wbar': 'Barra del editor', '#wshelf': 'Herramientas', '#vgizmo': 'Vista', '#wsbar': 'Espacios', '#lienzo2d': 'Lienzo 2D', '#animed': 'Animación', '#render': 'Render', '#tpaint': 'Pintura', '#uved': 'UV', '#nodeed': 'Nodos', '#logic': 'Lógica', '#uied': 'Lienzo UI', '#prefs': 'Ajustes', '#menu-drop': 'Menú', '#statusbar': 'Barra de estado' };
 const MANTENER = 420;   // ms para que SHARE u OPTIONS cuenten como "mantener"
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const zr = () => parseFloat(document.documentElement.style.zoom) || 1;
@@ -28,6 +28,7 @@ export class PadEditor {
     this.app = app; this.modo = 'vista'; this.previo = 'vista'; this.porEspacio = {};
     this.foco = new Foco({ onCanvas: (cv, x, y) => this.canvasTocado(cv, x, y), ignorar: '#pad-foco,#pad-foco-juego,#pad-puntero,#pad-rueda,#pad-ayuda-x,#statusbar .sb-keys,#viewport canvas,#viewport' });
     this.puntero = new Puntero(); this.rueda = new Rueda();
+    this.foco.tip = (e) => this.tipFoco(e);
     const abrir = this.rueda.abrir.bind(this.rueda), cerrar = this.rueda.cerrar.bind(this.rueda);
     this.rueda.abrir = (...a) => { abrir(...a); this.visuales(); };   // también los submenús (colores, espacios…)
     this.rueda.cerrar = () => { cerrar(); this.visuales(); };
@@ -67,6 +68,7 @@ export class PadEditor {
     if (this.modo === 'cursor') this.puntero.soltarTodo();
     if (this._manip) this.finManipular();
     if (m === 'interfaz' && this.modo !== 'interfaz') this.previo = this.modo;
+    if (m !== 'interfaz') { this.panelFijo = null; this.foco.limite = null; }
     if (m === 'cursor' && this.modo !== 'cursor') {
       this.previoCursor = this.modo;
       if (performance.now() - (this._tactilT || 0) > 400) {   // si vino del panel táctil, el puntero ya está donde va
@@ -84,7 +86,7 @@ export class PadEditor {
   }
   alternarPaneles() {
     if (this.modoEf() === 'interfaz') { if (this._modal) this.volver(); else this.ponerModo(this.previo === 'interfaz' ? 'vista' : this.previo); }
-    else this.ponerModo('interfaz');
+    else { this.ponerModo('interfaz'); const e = this.foco.actual; if (!e || e.closest('#menubar')) { const ins = document.getElementById('dock-right'); const L = ins && this.foco.ordenados(ins).filter(c => !c.porScroll); if (L?.length) this.foco.poner(L[0].e); } }
   }
   alActivar(on) {
     if (on && this._ws !== this.ws) this.cambioEspacio();
@@ -184,7 +186,6 @@ export class PadEditor {
         this._tpx = e.clientX; this._tpy = e.clientY;
         if (Math.abs(dx) < 200 && Math.abs(dy) < 200) this.orbitar(-dx / innerWidth * Math.PI * 2, -dy / innerHeight * Math.PI);
       } else if (e.type === 'pointerdown') {
-        if (!bloq) { try { this.app.engine.renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* este navegador no bloquea el puntero */ } }
         const c = this.centroVista(); this.app.editor.pick(c.x, c.y);
       } else if (e.type === 'wheel') {
         if (e.ctrlKey) this.dolly(Math.exp(e.deltaY * 0.01)); else this.panear(e.deltaX * 0.0016, e.deltaY * 0.0016);
@@ -284,13 +285,26 @@ export class PadEditor {
     if (this.capas.norte && !pal) return;   // la combinación ya se atendió en down()
     if (m === 'interfaz') {
       if ((dir === 'izq' || dir === 'der') && this.foco.ajustable()) { this.foco.ajustar(dir, rep); return; }
-      if (!this.foco.mover(dir) && !rep) this.foco.revisar();
+      // en una columna (inspector, jerarquía, ventanas) ↑↓ recorren fila por fila, sin saltarse ninguna
+      const colCont = this.panelFijo && this.foco.limite ? null : this.foco.actual?.closest('#dock-left,#dock-right,#sheet');
+      const col = (dir === 'abajo' || dir === 'arriba') && !!((this.panelFijo && this.foco.limite) || colCont);
+      if (!(col ? this.foco.fila(dir, colCont) || (!this.panelFijo && this.foco.mover(dir)) : this.foco.mover(dir))) {
+        // en un panel lateral: empujar hacia la vista vuelve a la vista (como salir de una columna en el sistema)
+        if (!rep && this.panelFijo && !this._modal && dir === this.panelFijo._haciaVista) return this.salirPanel();
+        if (!rep && this.panelFijo && (dir === 'abajo' || dir === 'arriba')) { this.foco.desplazar(0, dir === 'abajo' ? 120 : -120); if (!(col ? this.foco.fila(dir) : this.foco.mover(dir))) mando.vibrar(0.08, 0.15, 30); }
+        else if (!rep) this.foco.revisar();
+      }
       return;
     }
     if (pal) return;   // en los otros modos la palanca no salta: mueve
+    if (this.capas.l1 && !rep && m !== 'lienzo') { this.capas.l1.combo = true; return this.entrarPanel(dir); }   // L1 + cruceta: ir al panel de ese lado
     if (m === 'cursor') {
       const w = this.app.worldEd;
       if (w?.modal && !rep) { const k = { izq: 'x', arriba: 'y', der: 'z' }[dir]; if (k) { this.tecla(k); this.toast('Eje ' + k.toUpperCase()); } return; }   // fijar eje
+      const z = this.zonaPuntero();
+      if ((z.tipo === 'panel' || z.tipo === 'barra') && z.cont && !rep) return this.entrarPanelAqui(z);
+      if (z.tipo === 'uv' && this.dpadUV(dir)) return;
+      if (z.tipo === 'textura' && this.dpadTextura(dir)) return;
       const k = 4; this.puntero.mover(dir === 'izq' ? -k : dir === 'der' ? k : 0, dir === 'arriba' ? -k : dir === 'abajo' ? k : 0); return;
     }
     if (m === 'lienzo') return this.app.lienzo2d.padNav(dir, rep);
@@ -302,12 +316,110 @@ export class PadEditor {
       else if (dir === 'abajo' && !rep) { A.playing = !A.playing; if (A.playing && A.t >= A.dur - 1e-6) A.t = 0; A.render(); }
       return;
     }
-    const w = this.app.worldEd;
-    if (w?.active && w.tab === 'malla' && w.meshG && (dir === 'izq' || dir === 'der') && !rep) {   // vértice / arista / cara
-      const M = ['vertice', 'arista', 'cara'], i = M.indexOf(w.M.mode), k = M[(i + (dir === 'der' ? 1 : -1) + 3) % 3];
-      w.setMeshMode(k); this.toast({ vertice: '• Vértices', arista: '╱ Aristas', cara: '■ Caras' }[k]); return;
+    if (!rep) this.entrarPanel(dir);   // la cruceta lleva a los paneles: → inspector, ← jerarquía, ↑ herramientas, ↓ espacios
+  }
+
+  // ------------------------------------------------------------ paneles laterales con la cruceta
+  /** el panel que está hacia ese lado de la vista 3D (si es un panel lateral cerrado, lo abre) */
+  zonaEnDireccion(dir) {
+    const V = (document.getElementById('viewport') || this.app.engine.renderer.domElement).getBoundingClientRect();
+    const SEL = ZONAS;
+    const lim = this.foco.limite; this.foco.limite = null;
+    const C = this.foco.candidatos().filter(c => !c.porScroll); this.foco.limite = lim;
+    let mejor = null, md = Infinity;
+    for (const s of SEL) {
+      const el = document.querySelector(s); if (!el || !C.some(c => el.contains(c.e))) continue;
+      const r = el.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+      const ok = dir === 'der' ? r.left >= V.left + V.width * 0.5 && r.height > 60 : dir === 'izq' ? r.right <= V.left + V.width * 0.5 && r.height > 60 : dir === 'arriba' ? r.bottom <= V.top + V.height * 0.5 && r.width > r.height : r.top >= V.top + V.height * 0.5 && r.width > r.height;
+      if (!ok) continue;
+      const d = dir === 'der' ? r.left - V.left : dir === 'izq' ? V.right - r.right : dir === 'arriba' ? V.bottom - r.bottom : r.top - V.top;
+      if (d < md) { md = d; mejor = el; }
+      void cx; void cy;
     }
-    if (dir === 'izq' || dir === 'der') this.siguienteObjeto(dir === 'der' ? 1 : -1);
+    return mejor;
+  }
+  entrarPanel(dir) {
+    const ui = this.app.ui;
+    let z = null;
+    if ((dir === 'der' || dir === 'izq') && ui.toggleDock && !this.app.uiEd?.active) {   // los lados son el inspector y la jerarquía (se abren si están cerrados)
+      const lado = dir === 'der' ? 'right' : 'left', d = document.getElementById('dock-' + lado);
+      if (d && !(this.app.worldEd?.active && getComputedStyle(d).display === 'none')) {
+        let abierto = false;
+        if (!ui.dockOpen?.(lado)) { ui.toggleDock(lado, true); if (dir === 'izq') ui.renderHierarchy?.(); else ui.renderInspector?.(); abierto = true; }
+        if (this.foco.ordenados(d).some(c => !c.porScroll)) z = d;
+        else if ((abierto || getComputedStyle(d).transform !== 'none') && !this._esperaPanel) {   // el panel todavía entra deslizándose (celular vertical)
+          this._esperaPanel = true; this.ponerModo('interfaz'); this.panelFijo = d; this.foco.limite = d;
+          setTimeout(() => { this._esperaPanel = false; if (this.panelFijo === d) this.entrarPanel(dir); }, 320);
+          return;
+        }
+      }
+    }
+    if (!z) z = this.zonaEnDireccion(dir);
+    if (!z) { this.toast('No hay un panel hacia ese lado'); mando.vibrar(0.1, 0.2, 40); return; }
+    z._haciaVista = { der: 'izq', izq: 'der', arriba: 'abajo', abajo: 'arriba' }[dir];
+    this.panelFijo = z; this.foco.limite = z;
+    if (this.modo !== 'interfaz') this.ponerModo('interfaz');
+    this.panelFijo = z; this.foco.limite = z;
+    const rec = this._zonaRec?.get(z), T = this.foco.ordenados(z), L = T.filter(c => !c.porScroll);
+    const sel = z.querySelector('.hrow.sel');
+    // lo último que se usó en ese panel; si el panel se rehízo (otro objeto), el control en el mismo lugar
+    const vivo = rec && T.some(c => c.e === rec.e) ? rec.e : rec && rec.i >= 0 && T.length === rec.n ? T[rec.i]?.e : null;
+    const e = (dir !== 'izq' && vivo) || (sel && L.some(c => c.e === sel) && sel) || vivo || L[0]?.e;
+    if (e) this.foco.poner(e);
+    this.toast('🎮 ' + (this.nombreZona('#' + z.id, z) || 'Panel') + ' · ' + mando.etiqueta('este') + ' vuelve');
+    this._capaT = 0; this.visuales();
+  }
+  /** desde el puntero: la cruceta sobre un panel entra a ese panel, en el control que está debajo */
+  entrarPanelAqui(z) {
+    const bajo = this.puntero.debajo(), L = this.foco.ordenados(z.cont).filter(c => !c.porScroll);
+    const e = L.find(c => c.e === bajo || c.e.contains(bajo))?.e || L.sort((a, b) => Math.hypot((a.r.left + a.r.right) / 2 - this.puntero.x, (a.r.top + a.r.bottom) / 2 - this.puntero.y) - Math.hypot((b.r.left + b.r.right) / 2 - this.puntero.x, (b.r.top + b.r.bottom) / 2 - this.puntero.y))[0]?.e;
+    const V = (document.getElementById('viewport') || this.app.engine.renderer.domElement).getBoundingClientRect(), r = z.cont.getBoundingClientRect();
+    z.cont._haciaVista = r.left > V.left + V.width / 2 && r.height > 60 ? 'izq' : r.right < V.left + V.width / 2 && r.height > 60 ? 'der' : r.top > V.top + V.height / 2 ? 'arriba' : 'abajo';
+    this.ponerModo('interfaz'); this.panelFijo = z.cont; this.foco.limite = z.cont;
+    if (e) this.foco.poner(e);
+    this.previo = 'cursor';
+    this._capaT = 0; this.visuales();
+  }
+  salirPanel() {
+    const z = this.panelFijo; if (z && this.foco.actual) { const L = this.foco.ordenados(z); (this._zonaRec ||= new Map()).set(z, { e: this.foco.actual, i: L.findIndex(c => c.e === this.foco.actual), n: L.length }); }
+    this.ponerModo(this.previo && this.previo !== 'interfaz' ? this.previo : 'vista');
+  }
+  /** UV: la cruceta mueve lo elegido (con R1: ←→ gira, ↑↓ escala) */
+  dpadUV(dir) {
+    const uv = this.app.worldEd?.uv; if (!uv?.sel?.size) return false;
+    if (this.capas.r1) { if (dir === 'izq' || dir === 'der') uv.transform('rot', (dir === 'der' ? -1 : 1) * Math.PI / 12); else uv.transform('scale', dir === 'arriba' ? 1.1 : 1 / 1.1); return true; }
+    const k = 1 / 128, du = dir === 'izq' ? -k : dir === 'der' ? k : 0, dv = dir === 'arriba' ? k : dir === 'abajo' ? -k : 0;
+    for (const p of uv.selPoints()) { p[0] += du; p[1] += dv; }
+    uv.commit(); return true;
+  }
+  /** Textura: ↑↓ tamaño del pincel, ←→ herramienta */
+  dpadTextura(dir) {
+    const tp = this.app.worldEd?.tp; if (!tp) return false;
+    if (dir === 'arriba' || dir === 'abajo') {
+      tp.opt.size = clamp(Math.round(tp.opt.size * (dir === 'arriba' ? 1.18 : 0.85) + (dir === 'arriba' ? 1 : -1)), 1, 300);
+      if (tp.sizeIn) { tp.sizeIn.value = tp.opt.size; tp.sizeOut.textContent = tp.opt.size + ' px'; }
+      tp.saveOpt?.(); tp.draw?.(); this.toast('Pincel ' + tp.opt.size + ' px'); return true;
+    }
+    const T = [['pincel', '🖌 Pincel'], ['borrar', '⌫ Borrador'], ['difuminar', '💧 Difuminar'], ['rellenar', '🪣 Rellenar'], ['gotero', '💉 Gotero'], ['mano', '✋ Mover la vista']];
+    const i = T.findIndex(t => t[0] === tp.tool), k = T[(i + (dir === 'der' ? 1 : -1) + T.length) % T.length];
+    tp.setTool(k[0]); this.toast(k[1]); return true;
+  }
+  /** cartelito junto al control elegido: qué hace ✕ y si la cruceta cambia el valor */
+  tipFoco(e) {
+    if (!e || !this.activo) return null;
+    const t = e.tagName, ty = e.type, nom = etiquetaDe(e), N = (x) => nom ? nom + ': ' + x.toLowerCase() : x;
+    if (e.classList.contains('gb-head')) return [['sur', 'Abrir o cerrar']];
+    if (e.classList.contains('pc-sw')) return [['sur', 'Usar este color']];
+    if (t === 'SELECT') return [['sur', N('Elegir')], ['dpadh', 'Cambiar']];
+    if (t === 'INPUT' && ty === 'range') return [['dpadh', N('Ajustar') + ' (' + (+e.value).toFixed(+e.step >= 1 ? 0 : 2) + ')']];
+    if (t === 'INPUT' && ty === 'number') return [['dpadh', N('Ajustar')], ['sur', 'Escribir']];
+    if (t === 'INPUT' && ty === 'color') return [['sur', N('Elegir color')]];
+    if (t === 'INPUT' && (ty === 'checkbox' || ty === 'radio')) return [['sur', e.checked ? 'Quitar' : 'Marcar']];
+    if (t === 'INPUT' || t === 'TEXTAREA') return [['sur', 'Escribir']];
+    if (t === 'CANVAS') return [['sur', 'Usar con puntero']];
+    if (e.classList.contains('hrow')) return [['sur', 'Elegir']];
+    if (e.classList.contains('h-tri')) return [['sur', 'Abrir o cerrar']];
+    return [['sur', 'Tocar']];
   }
   deshacer() { if (this.ws === 'escena' && !this.app.worldEd?.active && !this.app.lienzo2d?.isOpen) this.app.undo(); else this.tecla('z', { ctrlKey: true }); this.toast('↶ Deshacer'); }
   rehacer() { if (this.ws === 'escena' && !this.app.worldEd?.active && !this.app.lienzo2d?.isOpen) this.app.redo(); else this.tecla('y', { ctrlKey: true }); this.toast('↷ Rehacer'); }
@@ -356,6 +468,7 @@ export class PadEditor {
       else if (malla) w.meshOp('nada');
       return;
     }
+    if (n === 'oeste' && malla) { const M = ['vertice', 'arista', 'cara'], k = M[(M.indexOf(w.M.mode) + 1) % 3]; w.setMeshMode(k); this.toast({ vertice: '• Vértices', arista: '╱ Aristas', cara: '■ Caras' }[k]); return; }
     if (n === 'oeste') { const sig = { translate: 'rotate', rotate: 'scale', scale: 'translate' }[ed.mode] || 'translate'; app.ui.tool(sig); this.toast({ translate: '✥ Mover', rotate: '⟳ Girar', scale: '⤢ Escalar' }[sig]); return; }
     if (n === 'l3') { this.turbo = !this.turbo; this.toast(this.turbo ? '⏩ Cámara rápida' : 'Cámara normal'); return; }
     if (n === 'r3') { const g = app.objects.get(app.selected); if (g) ed.focus(g); else { ed.orbit.target.set(0, 0, 0); ed.orbit.update(); } return; }
@@ -406,6 +519,7 @@ export class PadEditor {
       return;
     }
     if (ui.stack?.length && !document.getElementById('sheet')?.classList.contains('hidden') && this.foco.actual?.closest('#sheet')) { if (ui.stack.length > 1) ui.back(); else ui.close(); return; }
+    if (this.panelFijo) return this.salirPanel();
     this.ponerModo(this.previo && this.previo !== 'interfaz' ? this.previo : 'vista');
   }
   espacio(d) {
@@ -416,14 +530,17 @@ export class PadEditor {
     ws.go(k);
   }
   zona(d) {
+    const lim = this.foco.limite; this.foco.limite = null;
     const C = this.foco.candidatos().filter(c => !c.porScroll);
     const zonas = ZONAS.map(s => document.querySelector(s)).filter(z => z && C.some(c => z.contains(c.e)));
-    if (!zonas.length) return;
+    if (!zonas.length) { this.foco.limite = lim; return; }
     const act = zonas.findIndex(z => this.foco.actual && z.contains(this.foco.actual));
     const zz = zonas[(act + d + zonas.length) % zonas.length];
     const recordado = this._zonaRec?.get(zz);
     const e = recordado && C.some(c => c.e === recordado) ? recordado : C.filter(c => zz.contains(c.e)).sort((a, b) => (a.r.top - b.r.top) * 2 + (a.r.left - b.r.left))[0]?.e;
     if (this.foco.actual) { (this._zonaRec ||= new Map()).set(zonas[act], this.foco.actual); }
+    if (lim || this.panelFijo) { const V = (document.getElementById('viewport') || this.app.engine.renderer.domElement).getBoundingClientRect(), r = zz.getBoundingClientRect(); zz._haciaVista = r.left > V.left + V.width / 2 && r.height > 60 ? 'izq' : r.right < V.left + V.width / 2 && r.height > 60 ? 'der' : r.top > V.top + V.height / 2 ? 'arriba' : 'abajo'; this.panelFijo = zz; this.foco.limite = zz; }
+    else this.foco.limite = lim;
     if (e) this.foco.poner(e);
   }
   canvasTocado(cv, x, y) {
@@ -622,7 +739,8 @@ export class PadEditor {
       { icono: '⧉', label: 'Duplicar', off: !sel, fn: () => app.duplicate(app.selected) },
       { icono: '🗑', label: 'Borrar', off: !sel, fn: () => app.ui.tool('del') },
       { icono: '◎', label: 'Enfocar', off: !sel, fn: () => app.ui.tool('focus') },
-      { icono: '🧲', label: app.editor.snap ? 'Imán: sí' : 'Imán: no', fn: () => app.ui.tool('snap') },
+      { icono: '☷', label: 'Inspector', fn: () => this.entrarPanel('der') },
+      { icono: '☰', label: 'Jerarquía', fn: () => this.entrarPanel('izq') },
       { icono: '▶', label: 'Jugar', fn: () => app.startPlay() },
     ];
     if (ws === 'animacion' && app.animEd?.isOpen) {
@@ -660,14 +778,17 @@ export class PadEditor {
     if (m === 'interfaz') {
       const z = this.zonaFoco(), aj = this.foco.ajustable(), e = this.foco.actual;
       const que = !e ? 'Tocar' : e.tagName === 'SELECT' ? 'Abrir lista' : e.matches?.('input[type=text],input[type=number],textarea,input[type=search]') ? 'Escribir' : e.matches?.('input[type=checkbox]') ? 'Marcar' : e.tagName === 'CANVAS' ? 'Usar con puntero' : 'Tocar';
-      return { title: '🎮 Paneles' + (z.nombre ? ' · ' + z.nombre : ''), hints: [['p:dpad', 'Elegir'], ['p:sur', que], ['p:este', this._modal ? 'Cerrar' : 'Volver'], ...(aj ? [['p:dpadh', 'Cambiar valor']] : []), [['p:l2', 'p:r2'], 'Control anterior/siguiente'], ...(this._modal ? [] : [[['p:l1', 'p:r1'], 'Otro panel']]), ['p:rs', 'Desplazar'], ...sistema, ['p:start', 'Mantener: salir']] };
+      const vuelta = this.panelFijo && !this._modal ? [['p:' + this.panelFijo._haciaVista, 'Volver a la vista']] : [];
+      return { title: '🎮 Paneles' + (z.nombre ? ' · ' + z.nombre : ''), hints: [['p:dpad', 'Elegir'], ...vuelta, ['p:sur', que], ['p:este', this._modal ? 'Cerrar' : 'Volver'], ...(aj ? [['p:dpadh', 'Cambiar valor']] : []), [['p:l2', 'p:r2'], 'Control anterior/siguiente'], ...(this._modal ? [] : [[['p:l1', 'p:r1'], 'Otro panel']]), ['p:rs', 'Desplazar'], ...sistema, ['p:start', 'Mantener: salir']] };
     }
     if (m === 'cursor') {
       if (w?.modal || w?.uv?.modal) return { title: '🎮 ' + ({ G: 'Mover', R: 'Rotar', S: 'Escalar', B: 'Biselar' }[(w.modal || w.uv.modal)?.type] || 'Moviendo'), hints: [['p:ls', 'Mover'], ['p:sur', 'Confirmar'], ['p:este', 'Cancelar'], ...(w.modal ? [['p:izq', 'Eje X'], ['p:arriba', 'Eje Y'], ['p:der', 'Eje Z']] : []), ['p:l1', 'Mantener: fino']] };
       const z = this.zonaPuntero(), base = [['p:ls', 'Puntero'], ['p:sur', 'Tocar/arrastrar'], ['p:r1', 'Mantener: sumar'], ['p:este', 'Clic derecho']];
       const porZona = z.v ? [['p:rs', 'Mover la vista'], [['p:l2', 'p:r2'], 'Alejar/acercar'], ['p:r3', 'Ver todo'], ['p:oeste', 'Botón central']]
         : z.tipo === 'vista3d' ? [['p:rs', 'Girar'], [['p:l2', 'p:r2'], 'Zoom'], ['p:oeste', 'Botón central']]
-        : [['p:rs', 'Desplazar'], [['p:l2', 'p:r2'], 'Control anterior/siguiente']];
+        : [['p:rs', 'Desplazar'], [['p:l2', 'p:r2'], 'Control anterior/siguiente'], ['p:dpad', 'Entrar al panel']];
+      if (z.tipo === 'uv') porZona.push(['p:dpad', 'Mover lo elegido'], ['p:r1', '+ cruceta: girar/escalar']);
+      if (z.tipo === 'textura') porZona.push(['p:dpadv', 'Tamaño del pincel'], ['p:dpadh', 'Herramienta']);
       return { title: '🎮 Puntero' + (z.nombre ? ' · ' + z.nombre : ''), hints: [...base, ...porZona, ['p:l1', 'Mantener: fino'], ...sistema, ['p:select', 'Mantener: salir']] };
     }
     if (m === 'lienzo') return app.lienzo2d.padHints();
@@ -680,11 +801,11 @@ export class PadEditor {
     if (this.capas.r1 && malla) return { title: '🎮 R1 + …', hints: [['p:sur', 'Mover'], ['p:oeste', 'Girar'], ['p:norte', 'Escalar'], ['p:este', 'Extruir']] };
     const sel = !!app.selected, anim = this.ws === 'animacion' && app.animEd?.isOpen;
     const tv = mando.prefs.panelVista ? [['p:panel', 'Gira la vista']] : [];
-    if (malla) return { title: '🎮 Malla · ' + ({ vertice: 'vértices', arista: 'aristas', cara: 'caras' }[w.M.mode] || ''), hints: [['p:ls', 'Mover'], ['p:rs', 'Girar'], [['p:l2', 'p:r2'], 'Zoom'], ['p:sur', 'Elegir (mira)'], ['p:dpadh', 'Vértice/arista/cara'], ['p:r1', 'Mantener: mover/girar/escalar'], ['p:l1', 'Mantener: selección'], ['p:este', 'Nada'], ...tv, ...sistema] };
+    if (malla) return { title: '🎮 Malla · ' + ({ vertice: 'vértices', arista: 'aristas', cara: 'caras' }[w.M.mode] || ''), hints: [['p:ls', 'Mover'], ['p:rs', 'Girar'], [['p:l2', 'p:r2'], 'Zoom'], ['p:sur', 'Elegir (mira)'], ['p:oeste', 'Vértice/arista/cara'], ['p:r1', 'Mantener: mover/girar/escalar'], ['p:dpad', 'Paneles'], ['p:l1', 'Mantener: selección'], ['p:este', 'Nada'], ...tv, ...sistema] };
     return { title: '🎮 Vista', hints: [
       ['p:ls', 'Mover'], ['p:rs', 'Girar'], [['p:l2', 'p:r2'], 'Zoom'], ['p:sur', w?.active ? 'Tocar en la mira' : 'Elegir (mira)'],
       ...(sel ? [['p:r1', 'Mantener: mover objeto'], ['p:oeste', { translate: 'Mover', rotate: 'Girar', scale: 'Escalar' }[app.editor.mode] + ' → cambiar'], ['p:este', 'Soltar']] : []),
-      ...(anim ? [['p:dpadh', 'Fotograma'], ['p:arriba', 'Clave'], ['p:abajo', 'Reproducir']] : [['p:dpadh', 'Objeto anterior/siguiente'], ['p:dpadv', 'Subir/bajar']]),
+      ...(anim ? [['p:dpadh', 'Fotograma'], ['p:arriba', 'Clave'], ['p:abajo', 'Reproducir'], ['p:l1', '+ cruceta: paneles']] : [['p:der', 'Inspector'], ['p:izq', 'Jerarquía'], ['p:dpadv', 'Herramientas/espacios']]),
       ['p:l1', 'Mantener: comandos'], ...tv, ...sistema, ['p:start', 'Mantener: paneles'],
     ] };
   }
@@ -701,5 +822,15 @@ function puntoVisible(e) {
   let pt = centro(); if (ok(pt)) return pt;
   try { e.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch { /* */ }
   return centro();
+}
+/** el nombre que se ve junto a un control (para el cartelito del foco) */
+function etiquetaDe(e) {
+  const a = e.getAttribute('aria-label') || e.title; if (a) return a.slice(0, 22);
+  const l = e.closest('label'); if (l) { const t = [...l.childNodes].filter(n => n !== e && n.textContent?.trim()).map(n => n.textContent.trim()).join(' '); if (t) return t.slice(0, 22); }
+  for (let p = e.parentElement, k = 0; p && k < 3; p = p.parentElement, k++) {
+    const c = [...p.children].find(c => c !== e && !c.contains(e) && /^(LABEL|SPAN|B|DIV)$/.test(c.tagName) && c.textContent.trim() && !c.querySelector('input,select,button'));
+    if (c && !/^[-+\d.,\s%px°#]+$/i.test(c.textContent.trim())) return c.textContent.trim().slice(0, 22);
+  }
+  return '';
 }
 export { iconoPad };

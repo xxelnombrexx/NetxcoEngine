@@ -1402,9 +1402,9 @@ body.lz-on #toolbar{display:none}
 #statusbar .pad-ico{height:14px;width:auto;margin-right:1px}
 .pad-k{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 .pad-k .pad-ico{height:18px;width:auto}
-#pad-foco,#pad-foco-juego{position:fixed;z-index:990;pointer-events:none;border:2.5px solid #ff9a1a;border-radius:7px;box-shadow:0 0 0 2px #000a,0 0 14px #ff9a1a99;transition:left .09s,top .09s,width .09s,height .09s}
+#pad-foco,#pad-foco-juego{position:fixed;z-index:998;pointer-events:none;border:2.5px solid #ff9a1a;border-radius:7px;box-shadow:0 0 0 2px #000a,0 0 14px #ff9a1a99;transition:left .09s,top .09s,width .09s,height .09s}
 #pad-foco.hidden,#pad-foco-juego.hidden,#pad-puntero.hidden,#pad-mira.hidden,#pad-rueda.hidden{display:none}
-#pad-puntero{position:fixed;left:0;top:0;z-index:991;pointer-events:none;filter:drop-shadow(0 1px 2px #000a);will-change:transform}
+#pad-puntero{position:fixed;left:0;top:0;z-index:999;pointer-events:none;filter:drop-shadow(0 1px 2px #000a);will-change:transform}
 #pad-mira{position:fixed;left:0;top:0;z-index:17;pointer-events:none;width:0;height:0}
 #pad-mira::before,#pad-mira::after{content:'';position:absolute;background:#fff;box-shadow:0 0 0 1px #000a}
 #pad-mira::before{left:-9px;top:-1px;width:18px;height:2px}
@@ -1450,3 +1450,20 @@ body.pad-on:not(.playing),body.pad-on:not(.playing) *{cursor:none!important}
 .pf-padcmd{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
 .pf-padcmd .pad-ico{height:16px;width:auto}
 #pad-ayuda,#prefs,#pad-rueda,#pad-opciones{--padbg:#53575f}.pad-k .pad-mas,.pad-k .pad-o{font-style:normal;opacity:.7;font-size:10px;margin:0 -1px}
+/* v3.18: cartel junto al foco y selector de color del mando */
+#pad-foco .pf-tip{position:absolute;left:50%;top:calc(100% + 5px);transform:translateX(-50%);white-space:nowrap;background:#111d;color:#fff;border-radius:10px;padding:2px 8px;font:600 11px system-ui,sans-serif;--padbg:#53575f;display:flex;gap:8px;box-shadow:0 2px 8px #0008}
+#pad-foco .pf-tip.arriba{top:auto;bottom:calc(100% + 5px)}
+#pad-foco .pf-tip .pad-ico{height:15px;width:auto}
+#pad-color{position:fixed;inset:0;z-index:996;background:#0008;display:grid;place-items:center;padding:10px}
+#pad-color .pc-panel{background:#2b2c31;color:#eee;border:1px solid #000;border-radius:10px;padding:10px;width:min(330px,94vw);max-height:92vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;font:13px system-ui,sans-serif;box-shadow:0 8px 30px #000a}
+#pad-color .pc-prev{height:30px;border-radius:6px;border:2px solid #fff3;display:grid;place-items:center;font:600 12px monospace;color:#fff;text-shadow:0 1px 2px #000}
+#pad-color .pc-prev.claro{color:#111;text-shadow:none}
+#pad-color .pc-grid{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+#pad-color .pc-sw{height:26px;min-width:0;padding:0;border:1px solid #000;border-radius:5px}
+#pad-color .pc-sl{display:flex;align-items:center;gap:8px}
+#pad-color .pc-sl span{width:78px;font-size:11px;opacity:.8}
+#pad-color .pc-sl input{flex:1;accent-color:#ff9a1a}
+#pad-color .pc-acts{display:flex;gap:6px;justify-content:flex-end}
+#pad-color .pc-acts button{font:inherit;color:#eee;background:#3a3b40;border:1px solid #111;border-radius:6px;padding:7px 12px;min-height:36px}
+#pad-color .pc-acts .primary{background:#ff9a1a;color:#111;font-weight:700}
+@media (max-height:420px){#pad-color .pc-grid{grid-template-columns:repeat(13,1fr)}#pad-color .pc-sw{height:22px}}
