@@ -120,7 +120,7 @@ function scrollable(p, eje = 'y') {
 export function contenedorScroll(e, eje = 'y') { for (let p = e; p && p !== document.documentElement; p = p.parentElement) if (p.nodeType === 1 && scrollable(p, eje)) return p; return null; }
 
 // ------------------------------------------------------------------ foco (cruceta entre controles)
-const SEL = 'button,[role=button],[role=tab],[role=menuitem],a[href],input:not([type=hidden]),select,textarea,summary,canvas,.mi,.mt,.wsb,.hrow,.h-eye,.h-tri,.lz-capa,.lz-ch,.ae-row,.tp-layer,.hub-card,.uroot,.ws-badge,.rd-chk,.sb-stats,.inv-slot,.gb-head,.pf-cats button,[tabindex]:not([tabindex="-1"])';
+const SEL = 'button,[role=button],[role=tab],[role=menuitem],a[href],input:not([type=hidden]),select,textarea,summary,canvas,.mi,.mt,.wsb,.hrow,.h-eye,.h-tri,.lz-capa,.lz-ch,.ae-row,.tp-layer,.hub-card,.uroot,.ws-badge,.rd-chk,.sb-stats,.inv-slot,.gb-head,.pf-cats button,.ne-sock,[tabindex]:not([tabindex="-1"])';
 // capas que se quedan con el foco mientras están abiertas (de la más importante a la menos)
 const CAPAS = ['#pad-opciones', '#pad-color', '#pad-ayuda', '.nx-dialogo', '.nx-modal', '#menu-drop', '#hub', '#prefs', '#monitor', '#console', '.ae-pop', '#inv', '#pause-menu', '#overlay'];
 const visibleEl = (e) => e && e.isConnected && !e.classList.contains('hidden') && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && e.getClientRects().length > 0;
@@ -260,7 +260,9 @@ export class Foco {
     let paso = e.step === 'any' || !e.step ? (isFinite(max - min) ? (max - min) / 100 : 1) : +e.step;
     if (e.type === 'range' && isFinite(max - min) && (max - min) / paso > 60) paso *= rapido ? 4 : 2;
     const v0 = e.value === '' ? (isFinite(min) ? min : 0) : +e.value, v = Math.min(max, Math.max(min, v0 + s * paso));
-    e.value = String(Math.round(v / paso) * paso === v ? v : +v.toFixed(4));
+    // sin colas de decimales (1.9000000000000001 → 1.9): tantos decimales como el paso
+    const dec = Math.min(6, Math.max((String(paso).split('.')[1] || '').length, e.step === 'any' || !e.step ? 3 : 0));
+    e.value = String(+v.toFixed(dec));
     e.dispatchEvent(new Event('input', { bubbles: true }));
     clearTimeout(this._chT); this._chT = setTimeout(() => e.isConnected && e.dispatchEvent(new Event('change', { bubbles: true })), 260);
     return true;
@@ -517,9 +519,10 @@ export function abrirOpciones(sel) {
 
 // la hoja de comandos (también se ve en Ajustes › Mando)
 export const COMANDOS = [
-  ['Siempre', [['select', 'Deshacer'], ['start', 'Rehacer'], ['start', 'Mantener: paneles'], ['select', 'Mantener: puntero'], ['panel', 'Deslizar: puntero (o la vista)'], ['norte', 'Menú rápido'], ['norte+l1', 'Espacio anterior'], ['norte+r1', 'Espacio siguiente'], ['norte+dpad', 'Vistas de cámara']]],
-  ['Vista', [['ls', 'Mover la cámara'], ['rs', 'Girar'], [['l2', 'r2'], 'Alejar/acercar'], ['sur', 'Elegir en la mira'], ['este', 'Soltar'], ['oeste', 'Mover/girar/escalar'], ['r1', 'Mantener: mover el objeto'], ['l1', 'Toque: siguiente objeto'], ['l1+sur', 'Duplicar'], ['l1+este', 'Borrar'], ['l1+oeste', 'Imán'], ['l1+norte', 'Crear'], ['der', 'Inspector'], ['izq', 'Jerarquía'], ['arriba', 'Herramientas'], ['abajo', 'Espacios'], ['l1+dpad', 'Paneles (en Animación y Puntero)'], ['l3', 'Cámara rápida'], ['r3', 'Enfocar']]],
+  ['Siempre', [['select', 'Deshacer'], ['start', 'Rehacer'], ['start', 'Mantener: paneles'], ['select', 'Mantener: puntero'], ['panel', 'Deslizar: puntero (o la vista)'], ['norte', 'Menú rápido'], ['norte+l1', 'Espacio anterior'], ['norte+r1', 'Espacio siguiente'], ['norte+dpad', 'Vistas de cámara'], ['l3', 'Volver a la mira (desde Puntero, Paneles o un menú)']]],
+  ['Vista', [['ls', 'Mover la cámara'], ['rs', 'Girar'], [['l2', 'r2'], 'Alejar/acercar'], ['sur', 'Elegir en la mira'], ['este', 'Soltar'], ['oeste', 'Mover/girar/escalar'], ['r1', 'Mantener: mover el objeto'], ['l1', 'Toque: pestaña siguiente (sin pestañas: objeto siguiente)'], ['l1+ls', 'Subir/bajar la cámara'], ['l1+sur', 'Duplicar'], ['l1+este', 'Borrar'], ['l1+oeste', 'Imán'], ['l1+norte', 'Crear'], ['der', 'Inspector'], ['izq', 'Jerarquía'], ['arriba', 'Herramientas'], ['abajo', 'Espacios'], ['l1+dpad', 'Paneles (en Animación, Dibujo y Puntero)'], ['l3', 'Cámara rápida'], ['r3', 'Enfocar']]],
   ['Malla', [['oeste', 'Vértice/arista/cara'], ['r1+sur', 'Mover'], ['r1+oeste', 'Girar'], ['r1+norte', 'Escalar'], ['r1+este', 'Extruir'], ['izq', 'Eje X (al mover)'], ['arriba', 'Eje Y'], ['der', 'Eje Z'], ['l1+sur', 'Elegir todo'], ['l1+este', 'Nada'], ['l1+oeste', 'Invertir'], ['l1+norte', 'Conectado']]],
-  ['Paneles', [['dpad', 'Elegir (hacia la vista: volver)'], ['sur', 'Tocar'], ['este', 'Volver'], [['l2', 'r2'], 'Control anterior/siguiente'], [['l1', 'r1'], 'Otro panel'], ['rs', 'Desplazar'], ['oeste', 'Puntero aquí']]],
-  ['Puntero', [['ls', 'Mover'], ['sur', 'Tocar/arrastrar'], ['este', 'Clic derecho'], ['oeste', 'Botón central'], ['r1', 'Mantener: Mayús (sumar)'], ['l1', 'Mantener: fino'], ['rs', 'Lienzos: mover la vista · 3D: girar · paneles: desplazar'], [['l2', 'r2'], 'Lienzos: zoom · paneles: control anterior/siguiente'], ['dpad', 'Panel: entrar · UV: mover lo elegido · Textura: tamaño y herramienta'], ['r3', 'Ver todo']]],
+  ['Nodos', [['r1', 'Mantener sobre un bloque: sacar un cable'], ['dpad', 'Elegir la entrada'], ['ls', 'Elegir la entrada'], ['r1', 'Soltar: conectar'], ['este', 'Cancelar el cable']]],
+  ['Paneles', [['dpad', 'Elegir (hacia la vista: volver)'], ['sur', 'Tocar'], ['este', 'Volver'], [['l2', 'r2'], 'Control anterior/siguiente'], [['l1', 'r1'], 'Otro panel'], ['rs', 'Desplazar'], ['oeste', 'Puntero aquí'], ['l3', 'Volver a la mira']]],
+  ['Puntero', [['ls', 'Mover'], ['sur', 'Tocar/arrastrar'], ['este', 'Clic derecho'], ['oeste', 'Botón central'], ['r1', 'Mantener: Mayús (sumar)'], ['l1', 'Toque: pestaña · mantener: fino'], ['l3', 'Volver a la mira'], ['rs', 'Lienzos: mover la vista · 3D: girar · paneles: desplazar'], [['l2', 'r2'], 'Lienzos: zoom · paneles: control anterior/siguiente'], ['dpad', 'Panel: entrar · UV: mover lo elegido · Textura: tamaño y herramienta'], ['r3', 'Ver todo']]],
 ];

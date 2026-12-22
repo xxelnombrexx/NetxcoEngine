@@ -16,8 +16,8 @@ import { prefs, WS_ALL } from './prefs.js';
 
 const DEF_MODO = { escena: 'vista', malla: 'vista', animacion: 'vista', render: 'vista', dibujo: 'vista', uv: 'cursor', pintura: 'cursor', material: 'cursor', logica: 'cursor', lienzo: 'cursor', mapas: 'cursor' };
 const NOMBRE_MODO = { vista: 'Vista', interfaz: 'Paneles', cursor: 'Puntero', lienzo: 'Dibujo', rueda: 'Menú rápido' };
-const ZONAS = ['#menubar', '#toolbar', '#wbar', '#wshelf', '#vgizmo', '#dock-left', '#sheet', '#lienzo2d', '#animed', '#render', '#tpaint', '#uved', '#nodeed', '#logic', '#uied', '#dock-right', '#wsbar'];
-const NOMBRE_ZONA = { '#menubar': 'Menú', '#toolbar': 'Herramientas', '#wbar': 'Barra del editor', '#wshelf': 'Herramientas', '#vgizmo': 'Vista', '#wsbar': 'Espacios', '#lienzo2d': 'Lienzo 2D', '#animed': 'Animación', '#render': 'Render', '#tpaint': 'Pintura', '#uved': 'UV', '#nodeed': 'Nodos', '#logic': 'Lógica', '#uied': 'Lienzo UI', '#prefs': 'Ajustes', '#menu-drop': 'Menú', '#statusbar': 'Barra de estado' };
+const ZONAS = ['#menubar', '#toolbar', '#wbar', '#wshelf', '#vgizmo', '#dock-left', '#sheet', '.lz-tools', '.lz-side', '.lz-bar', '#lienzo2d', '#animed', '#render', '#tpaint', '#uved', '#nodeed', '#logic', '#uied', '#dock-right', '#wsbar'];
+const NOMBRE_ZONA = { '#menubar': 'Menú', '#toolbar': 'Herramientas', '#wbar': 'Barra del editor', '#wshelf': 'Herramientas', '#vgizmo': 'Vista', '.lz-tools': 'Herramientas de dibujo', '.lz-side': 'Opciones del dibujo', '.lz-bar': 'Barra del lienzo', '#wsbar': 'Espacios', '#lienzo2d': 'Lienzo 2D', '#animed': 'Animación', '#render': 'Render', '#tpaint': 'Pintura', '#uved': 'UV', '#nodeed': 'Nodos', '#logic': 'Lógica', '#uied': 'Lienzo UI', '#prefs': 'Ajustes', '#menu-drop': 'Menú', '#statusbar': 'Barra de estado' };
 const MANTENER = 420;   // ms para que SHARE u OPTIONS cuenten como "mantener"
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const zr = () => parseFloat(document.documentElement.style.zoom) || 1;
@@ -66,6 +66,8 @@ export class PadEditor {
   ponerModo(m, { recordar = true } = {}) {
     if (m === this.modo) return;
     if (this.modo === 'cursor') this.puntero.soltarTodo();
+    if (this.modo === 'vista' && this.app.lienzo2d?.isOpen) this.app.lienzo2d.padSoltar?.();   // un trazo a medias no queda abierto
+    this.cancelarCable();
     if (this._manip) this.finManipular();
     if (m === 'interfaz' && this.modo !== 'interfaz') this.previo = this.modo;
     if (m !== 'interfaz') { this.panelFijo = null; this.foco.limite = null; }
@@ -90,12 +92,13 @@ export class PadEditor {
   }
   alActivar(on) {
     if (on && this._ws !== this.ws) this.cambioEspacio();
-    if (!on) { this.puntero.soltarTodo(); if (this._manip) this.finManipular(); this.rueda.cerrar(); this.app.lienzo2d?.padSoltar?.(); this.soltarCapas(); this.salirBloqueo(); }
+    if (!on) { this.cancelarCable(); this.puntero.soltarTodo(); if (this._manip) this.finManipular(); this.rueda.cerrar(); this.app.lienzo2d?.padSoltar?.(); this.soltarCapas(); this.salirBloqueo(); }
     this.visuales();
   }
-  soltarCapas() { this.capas = { l1: null, r1: null, norte: null }; modsPad.shift = false; clearTimeout(this._tSel); clearTimeout(this._tStart); this._sistema = {}; }
+  soltarCapas() { this.capas = { l1: null, r1: null, norte: null }; modsPad.shift = false; this.lentoL1 = false; this._dueno = {}; clearTimeout(this._tSel); clearTimeout(this._tStart); this._sistema = {}; }
   cambioEspacio() {
     this._ws = this.ws;
+    this.cancelarCable();
     if (this.modo === 'cursor') this.puntero.soltarTodo();
     if (this._mantener) { this.modo = this._mantener; this.previo = DEF_MODO[this._ws] === 'cursor' ? 'cursor' : 'vista'; this._mantener = null; }
     else this.modo = this.porEspacio[this._ws] || DEF_MODO[this._ws] || 'vista';
@@ -205,8 +208,14 @@ export class PadEditor {
       // como un panel táctil de portátil: el puntero del motor se mueve lo mismo que el dedo (no salta a otro lado)
       const dx = e.movementX || e.clientX - (this._ox ?? e.clientX), dy = e.movementY || e.clientY - (this._oy ?? e.clientY);
       this._ox = e.clientX; this._oy = e.clientY;
-      if (m === 'rueda') return;
-      if (m !== 'cursor') this.ponerModo('cursor');
+      if (m === 'rueda' || this._cable) return;
+      if (m !== 'cursor') {
+        // solo un deslizamiento de verdad pasa al puntero: un roce o el dedo apoyado no cambian el modo (la mira no se pierde)
+        const t = performance.now(); if (t - (this._accT || 0) > 250) this._acc = 0;
+        this._accT = t; this._acc = (this._acc || 0) + Math.min(40, Math.hypot(dx, dy));
+        if (this._acc < 30) return;
+        this._acc = 0; this.ponerModo('cursor');
+      }
       if (Math.abs(dx) < 300 && Math.abs(dy) < 300) this.puntero.mover(dx, dy);
       this.app.engine._ultInput = performance.now();
       return;
@@ -214,7 +223,8 @@ export class PadEditor {
     const b = e.button === 2 ? 2 : e.button === 1 ? 1 : 0;
     if (e.type === 'pointerdown') {
       if (m === 'interfaz') { this._tapPanel = true; this.foco.revisar(); this.foco.activar(); return; }   // tocar el panel táctil = tocar el control elegido
-      if (m !== 'cursor') this.ponerModo('cursor');
+      if (m === 'vista' && b === 0) { this._tapPanel = true; const c = this.centroVista(); this.app.editor.pick(c.x, c.y); this.app.engine.invalidate(); return; }   // en la Vista: tocar = elegir en la mira (no cambia de modo)
+      if (m !== 'cursor') { this._tapPanel = true; return; }   // en el menú rápido o en Dibujo, un toque suelto no cambia el modo
       this.puntero.presionar(b); return;
     }
     if (e.type === 'pointerup' || e.type === 'pointercancel') { if (this._tapPanel) { this._tapPanel = false; return; } this.puntero.soltar(b); this.alSoltarModal(); }
@@ -225,12 +235,14 @@ export class PadEditor {
   down(n) {
     if (!this.activo) return;
     const now = performance.now(), m = this.modoEf();
+    if (n === 'l3' && m !== 'vista' && m !== 'lienzo') return this.inicio();   // L3: volver al inicio (la mira) desde cualquier lado
     if (m === 'rueda') {
       if (n === 'sur') this.rueda.elegir();
       else if (n === 'este' || n === 'start') this.rueda.cerrar();
       else if (n === 'norte') { this.rueda.cerrar(); this.capas.norte = { t: now, combo: true }; }
       return;
     }
+    if (this._cable) return this.botonCable(n);   // con un cable en la mano, solo ○ (cancelar) y soltar R1 (conectar)
     // --- botones de sistema: tocar = deshacer/rehacer, mantener = Puntero/Paneles
     if (n === 'select' || n === 'start') {
       (this._sistema ||= {})[n] = { t: now, usado: false };
@@ -239,18 +251,26 @@ export class PadEditor {
       this[T] = setTimeout(() => this.act(() => { const s = this._sistema?.[n]; if (!s || s.usado || !mando.b[n]) return; s.usado = true; mando.vibrar(0.15, 0.3, 40); if (n === 'select') this.alternarPuntero(); else this.alternarPaneles(); this._capaT = 0; this.visuales(); }), MANTENER);
       return;
     }
-    if (n === 'panel') { if (now - (this._tactilT || 0) > 600) this.alternarPuntero(); return; }
+    if (n === 'panel') {   // el clic del panel táctil también llega como ratón: solo cuenta si no llegó un toque del ratón
+      clearTimeout(this._tPanel);
+      this._tPanel = setTimeout(() => this.act(() => { if (performance.now() - (this._tactilT || 0) > 350 && !this._modal) { this.alternarPuntero(); this._capaT = 0; this.visuales(); } }), 160);
+      return;
+    }
     // --- △ mantenido + otro botón = combinación; △ solo = menú rápido (al soltar)
     if (this.capas.norte && ['l1', 'r1', 'arriba', 'abajo', 'izq', 'der'].includes(n)) { this.capas.norte.combo = true; return this.comboTriangulo(n); }
     if (n === 'norte' && !this.capas.l1 && !this.capas.r1) { this.capas.norte = { t: now, combo: false }; return; }
+    (this._dueno ||= {})[n] = m;   // al soltar, el botón vuelve a quien lo recibió (aunque el modo haya cambiado entre medio)
     if (m === 'interfaz') return this.downPaneles(n);
     if (m === 'cursor') return this.downPuntero(n);
-    if (m === 'lienzo') return this.app.lienzo2d.padBoton(n, true);
+    if (m === 'lienzo') { if (n === 'l1') { this.capas.l1 = { t: now, combo: false }; return; } return this.app.lienzo2d.padBoton(n, true); }
     return this.downVista(n);
   }
   up(n) {
     if (!this.activo) return;
-    const m = this.modoEf();
+    let m = this.modoEf();
+    const dueno = this._dueno?.[n]; if (dueno) delete this._dueno[n];
+    if (dueno && n !== 'norte' && n !== 'select' && n !== 'start') m = dueno;
+    if (this._cable && n === 'r1') return this.soltarCable();
     if (n === 'select' || n === 'start') {
       const s = this._sistema?.[n]; clearTimeout(n === 'select' ? this._tSel : this._tStart);
       if (s && !s.usado && performance.now() - s.t < MANTENER + 200) { s.usado = true; n === 'select' ? this.deshacer() : this.rehacer(); }
@@ -264,9 +284,11 @@ export class PadEditor {
     }
     if (n === 'l1' || n === 'r1') {
       const c = this.capas[n]; this.capas[n] = null; if (n === 'r1') modsPad.shift = false;
-      if (m === 'vista' && n === 'l1' && c && !c.combo && performance.now() - c.t < 380) return this.siguienteObjeto(1);
+      const toque = c && !c.combo && performance.now() - c.t < 380;
+      if (m === 'vista' && n === 'l1' && toque) return this.siguientePestana(1) || (this.app.worldEd?.active ? this.toast('Aquí no hay pestañas') : this.siguienteObjeto(1));   // L1 tocado: pestaña siguiente (si no hay, el objeto siguiente)
       if (m === 'vista' && n === 'r1' && this._manip) return this.finManipular();
-      if (m === 'cursor' && n === 'l1') this.lentoL1 = false;
+      if (m === 'cursor' && n === 'l1') { this.lentoL1 = false; if (toque && Math.hypot(this.puntero.x - c.x, this.puntero.y - c.y) < 8) this.siguientePestana(1); }
+      if (m === 'lienzo' && n === 'l1' && toque) return this.app.lienzo2d.padBoton('l1', true);   // en Dibujo: herramienta anterior (mantener + cruceta = paneles)
       return;
     }
     if (m === 'cursor') {
@@ -282,11 +304,12 @@ export class PadEditor {
     if (!this.activo) return;
     const m = this.modoEf();
     if (m === 'rueda') { if (!pal) this.rueda.mover(dir); return; }
+    if (this._cable) { if (!rep || pal) this.moverCable(dir); return; }
     if (this.capas.norte && !pal) return;   // la combinación ya se atendió en down()
     if (m === 'interfaz') {
       if ((dir === 'izq' || dir === 'der') && this.foco.ajustable()) { this.foco.ajustar(dir, rep); return; }
       // en una columna (inspector, jerarquía, ventanas) ↑↓ recorren fila por fila, sin saltarse ninguna
-      const colCont = this.panelFijo && this.foco.limite ? null : this.foco.actual?.closest('#dock-left,#dock-right,#sheet');
+      const colCont = this.panelFijo && this.foco.limite ? null : this.foco.actual?.closest('#dock-left,#dock-right,#sheet,.lz-side');
       const col = (dir === 'abajo' || dir === 'arriba') && !!((this.panelFijo && this.foco.limite) || colCont);
       if (!(col ? this.foco.fila(dir, colCont) || (!this.panelFijo && this.foco.mover(dir)) : this.foco.mover(dir))) {
         // en un panel lateral: empujar hacia la vista vuelve a la vista (como salir de una columna en el sistema)
@@ -297,7 +320,7 @@ export class PadEditor {
       return;
     }
     if (pal) return;   // en los otros modos la palanca no salta: mueve
-    if (this.capas.l1 && !rep && m !== 'lienzo') { this.capas.l1.combo = true; return this.entrarPanel(dir); }   // L1 + cruceta: ir al panel de ese lado
+    if (this.capas.l1 && !rep) { this.capas.l1.combo = true; return this.entrarPanel(dir); }   // L1 + cruceta: ir al panel de ese lado
     if (m === 'cursor') {
       const w = this.app.worldEd;
       if (w?.modal && !rep) { const k = { izq: 'x', arriba: 'y', der: 'z' }[dir]; if (k) { this.tecla(k); this.toast('Eje ' + k.toUpperCase()); } return; }   // fijar eje
@@ -321,8 +344,15 @@ export class PadEditor {
 
   // ------------------------------------------------------------ paneles laterales con la cruceta
   /** el panel que está hacia ese lado de la vista 3D (si es un panel lateral cerrado, lo abre) */
+  /** el rectángulo de la vista principal (la 3D, o el lienzo del Lienzo 2D): los paneles se buscan alrededor de él */
+  rectVista() {
+    const L = this.app.lienzo2d;
+    if (L?.isOpen && L.view?.offsetWidth) return L.view.getBoundingClientRect();
+    for (const e of [document.getElementById('viewport'), this.app.engine.renderer.domElement]) { if (e?.offsetWidth > 40) return e.getBoundingClientRect(); }
+    return { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth, height: innerHeight };
+  }
   zonaEnDireccion(dir) {
-    const V = (document.getElementById('viewport') || this.app.engine.renderer.domElement).getBoundingClientRect();
+    const V = this.rectVista();
     const SEL = ZONAS;
     const lim = this.foco.limite; this.foco.limite = null;
     const C = this.foco.candidatos().filter(c => !c.porScroll); this.foco.limite = lim;
@@ -341,7 +371,7 @@ export class PadEditor {
   entrarPanel(dir) {
     const ui = this.app.ui;
     let z = null;
-    if ((dir === 'der' || dir === 'izq') && ui.toggleDock && !this.app.uiEd?.active) {   // los lados son el inspector y la jerarquía (se abren si están cerrados)
+    if ((dir === 'der' || dir === 'izq') && ui.toggleDock && !this.app.uiEd?.active && !this.app.lienzo2d?.isOpen) {   // en el Lienzo 2D los lados son sus herramientas y opciones   // los lados son el inspector y la jerarquía (se abren si están cerrados)
       const lado = dir === 'der' ? 'right' : 'left', d = document.getElementById('dock-' + lado);
       if (d && !(this.app.worldEd?.active && getComputedStyle(d).display === 'none')) {
         let abierto = false;
@@ -355,8 +385,12 @@ export class PadEditor {
       }
     }
     if (!z) z = this.zonaEnDireccion(dir);
+    if (!z && this.app.lienzo2d?.isOpen && (dir === 'der' || dir === 'izq')) {   // celular vertical: las opciones quedan abajo y las herramientas arriba
+      const q = document.querySelector(dir === 'der' ? '#lienzo2d .lz-side' : '#lienzo2d .lz-tools'); if (q?.offsetWidth && this.foco.ordenados(q).length) z = q;
+    }
     if (!z) { this.toast('No hay un panel hacia ese lado'); mando.vibrar(0.1, 0.2, 40); return; }
     z._haciaVista = { der: 'izq', izq: 'der', arriba: 'abajo', abajo: 'arriba' }[dir];
+    if (z.matches('.lz-tools,.lz-side,.lz-bar')) { const V = this.rectVista(), r = z.getBoundingClientRect(); z._haciaVista = r.left >= V.right - 2 ? 'izq' : r.right <= V.left + 2 ? 'der' : r.top >= V.bottom - 2 ? 'arriba' : 'abajo'; }
     this.panelFijo = z; this.foco.limite = z;
     if (this.modo !== 'interfaz') this.ponerModo('interfaz');
     this.panelFijo = z; this.foco.limite = z;
@@ -366,14 +400,14 @@ export class PadEditor {
     const vivo = rec && T.some(c => c.e === rec.e) ? rec.e : rec && rec.i >= 0 && T.length === rec.n ? T[rec.i]?.e : null;
     const e = (dir !== 'izq' && vivo) || (sel && L.some(c => c.e === sel) && sel) || vivo || L[0]?.e;
     if (e) this.foco.poner(e);
-    this.toast('🎮 ' + (this.nombreZona('#' + z.id, z) || 'Panel') + ' · ' + mando.etiqueta('este') + ' vuelve');
+    this.toast('🎮 ' + (this.nombreZona(z.id ? '#' + z.id : ZONAS.find(q => z.matches(q)), z) || 'Panel') + ' · ' + mando.etiqueta('este') + ' vuelve');
     this._capaT = 0; this.visuales();
   }
   /** desde el puntero: la cruceta sobre un panel entra a ese panel, en el control que está debajo */
   entrarPanelAqui(z) {
     const bajo = this.puntero.debajo(), L = this.foco.ordenados(z.cont).filter(c => !c.porScroll);
     const e = L.find(c => c.e === bajo || c.e.contains(bajo))?.e || L.sort((a, b) => Math.hypot((a.r.left + a.r.right) / 2 - this.puntero.x, (a.r.top + a.r.bottom) / 2 - this.puntero.y) - Math.hypot((b.r.left + b.r.right) / 2 - this.puntero.x, (b.r.top + b.r.bottom) / 2 - this.puntero.y))[0]?.e;
-    const V = (document.getElementById('viewport') || this.app.engine.renderer.domElement).getBoundingClientRect(), r = z.cont.getBoundingClientRect();
+    const V = this.rectVista(), r = z.cont.getBoundingClientRect();
     z.cont._haciaVista = r.left > V.left + V.width / 2 && r.height > 60 ? 'izq' : r.right < V.left + V.width / 2 && r.height > 60 ? 'der' : r.top > V.top + V.height / 2 ? 'arriba' : 'abajo';
     this.ponerModo('interfaz'); this.panelFijo = z.cont; this.foco.limite = z.cont;
     if (e) this.foco.poner(e);
@@ -384,6 +418,141 @@ export class PadEditor {
     const z = this.panelFijo; if (z && this.foco.actual) { const L = this.foco.ordenados(z); (this._zonaRec ||= new Map()).set(z, { e: this.foco.actual, i: L.findIndex(c => c.e === this.foco.actual), n: L.length }); }
     this.ponerModo(this.previo && this.previo !== 'interfaz' ? this.previo : 'vista');
   }
+  // ------------------------------------------------------------ L3: volver al inicio
+  /** el estado de inicio del espacio: la mira al centro si hay vista 3D (o Dibujo en el Lienzo 2D); si no, el puntero */
+  modoInicio() {
+    const v = document.getElementById('viewport');
+    if (this.app.lienzo2d?.isOpen) return 'vista';
+    return v && v.offsetWidth > 120 && v.offsetHeight > 80 && !this.app.uiEd?.active ? 'vista' : DEF_MODO[this.ws] === 'cursor' ? 'cursor' : 'vista';
+  }
+  /** L3 desde Puntero, Paneles, menú rápido o un menú abierto: cierra todo, suelta lo que se mantenía y vuelve a la mira */
+  inicio() {
+    this.cancelarCable();
+    if (this.rueda.abierta) this.rueda.cerrar();
+    try { if (document.activeElement?.matches?.('input,textarea,select')) document.activeElement.blur(); } catch { /* */ }
+    for (let k = 0; k < 4; k++) { this._capaT = 0; if (!this.foco.esCapaModal()) break; this._modal = true; this.volver(); }
+    this.puntero.soltarTodo(); if (this._manip) this.finManipular();
+    this.soltarCapas(); this._repL2R2 = null;
+    const m = this.modoInicio();
+    this.ponerModo(m); this.porEspacio[this.ws] = m;
+    this._capaT = 0; this.visuales();
+    mando.vibrar(0.12, 0.25, 40);
+    this.toast(m === 'vista' ? (this.app.lienzo2d?.isOpen ? '🎨 Dibujo' : '⌖ Vista · mira al centro') : '➚ Puntero');
+  }
+
+  // ------------------------------------------------------------ L1 tocado: pestañas del editor
+  /** las pestañas del editor que se ve ahora (Malla/Esculpir/Pintar/Arquitectura, Render, Animación, Pintura) */
+  pestanas() {
+    const vis = (e) => e && e.offsetWidth > 0 && e.offsetHeight > 0 && !e.closest('.hidden');
+    const esTab = /^(⛰|🎨|◇|🏛)/u;   // las pestañas del editor de mundo también están en su barra de arriba
+    const G = [['.wtabs', '.wt'], ['#wbar', '.wb', (b) => esTab.test(b.title || '')], ['.rd-tabs', '.rd-tab'], ['#animed .ae-seg', 'button'], ['.tp-tabs', 'button']];
+    for (const [g, it, f] of G) {
+      const cont = [...document.querySelectorAll(g)].find(vis); if (!cont) continue;
+      const L = [...cont.querySelectorAll(it)].filter(b => vis(b) && !b.disabled && (!f || f(b))); if (L.length < 2) continue;
+      return { L, i: L.findIndex(b => b.matches('.on,.sel,[aria-selected="true"]')) };
+    }
+    return null;
+  }
+  siguientePestana(d = 1, avisar = false) {
+    const P = this.pestanas();
+    if (!P) { if (avisar) this.toast('Aquí no hay pestañas'); return false; }
+    const b = P.L[((P.i < 0 ? -d : P.i) + d + P.L.length) % P.L.length];
+    b.click(); this.toast('▸ ' + (b.title || b.textContent).trim().slice(0, 28));
+    this._capaT = 0; this.visuales(); return true;
+  }
+
+  // ------------------------------------------------------------ cables con el mando (editor de nodos del material)
+  /** R1 mantenido sobre un bloque: sale un cable desde su salida; la cruceta o la palanca eligen la entrada; soltar R1 conecta, ○ cancela */
+  empezarCable(fuente) {
+    const ne = this.app.nodeEd; if (!ne?.isOpen || !ne.g) return false;
+    const el = fuente === 'foco' ? this.foco.actual : this.puntero.debajo();
+    const nodo = el?.closest?.('#nodeed .ne-node'); if (!nodo) return false;
+    const sock = el.closest('.ne-sock');
+    let from = null;
+    if (sock?.dataset.io === 'in') {   // una entrada ya conectada: el cable se suelta de ahí y se vuelve a llevar
+      const l = ne.g.links.find(q => q.t[0] === sock.dataset.node && q.t[1] === sock.dataset.name);
+      if (l) { ne.g.links = ne.g.links.filter(q => q !== l); ne.render(); ne.schedule(); from = l.f; }
+    }
+    if (!from) {
+      const outs = sock?.dataset.io === 'out' ? [sock] : [...nodo.querySelectorAll('.ne-sock[data-io="out"]')];
+      if (!outs.length) { this.toast('Este bloque es el final: no tiene salida'); mando.vibrar(0.1, 0.2, 40); return true; }
+      from = [outs[0].dataset.node, outs[0].dataset.name];
+    }
+    this._cable = { from, fuente, destino: null };
+    this._cable.destino = this.destinoCable(null);
+    this.dibujarCable(); mando.vibrar(0.1, 0.2, 30);
+    const nom = ne.g.nodes.find(q => q.id === from[0]);
+    this.toast('🔌 Cable desde ' + (nom ? (nom.label || nom.type) : 'el bloque') + ' · ' + from[1]);
+    return true;
+  }
+  socketsCable() {
+    const ne = this.app.nodeEd, C = this._cable; if (!ne?.nodeEls || !C) return [];
+    const out = [];
+    for (const [id, el] of ne.nodeEls) { if (id === C.from[0]) continue; for (const s of el.querySelectorAll('.ne-sock[data-io="in"]')) { const r = s.getBoundingClientRect(); if (r.width) out.push({ s, k: [id, s.dataset.name], x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }); } }
+    return out;
+  }
+  elSocket(k) { return k && this.app.nodeEd?.nodeEls?.get(k[0])?.querySelector(`.ne-sock[data-io="in"][data-name="${CSS.escape(k[1])}"]`) || null; }
+  /** el primer destino: la entrada más cercana a la derecha de la salida (mejor si es del mismo tipo); dir = mover desde el actual */
+  destinoCable(dir) {
+    const ne = this.app.nodeEd, C = this._cable, S = this.socketsCable(); if (!S.length) return null;
+    const src = ne.nodeEls.get(C.from[0])?.querySelector(`.ne-sock[data-io="out"][data-name="${CSS.escape(C.from[1])}"]`);
+    if (!dir) {
+      const r = src?.getBoundingClientRect(), sx = r ? (r.left + r.right) / 2 : 0, sy = r ? (r.top + r.bottom) / 2 : 0, col = src?.style.background;
+      let best = null, bs = Infinity;
+      for (const c of S) { const d = Math.hypot(c.x - sx, c.y - sy) * (c.x > sx ? 1 : 3) * (c.s.style.background === col ? 0.7 : 1) * (ne.g.links.some(l => l.t[0] === c.k[0] && l.t[1] === c.k[1]) ? 1.4 : 1); if (d < bs) { bs = d; best = c; } }
+      return best?.k || null;
+    }
+    const cur = this.elSocket(C.destino); if (!cur) return this.destinoCable(null);
+    const r0 = cur.getBoundingClientRect(), x0 = (r0.left + r0.right) / 2, y0 = (r0.top + r0.bottom) / 2;
+    let best = null, bs = Infinity;
+    for (const c of S) {
+      const dx = c.x - x0, dy = c.y - y0, prim = dir === 'der' ? dx : dir === 'izq' ? -dx : dir === 'abajo' ? dy : -dy, orto = dir === 'der' || dir === 'izq' ? Math.abs(dy) : Math.abs(dx);
+      if (prim < 3) continue;
+      const sc = prim + orto * 2.2; if (sc < bs) { bs = sc; best = c; }
+    }
+    return best?.k || null;
+  }
+  moverCable(dir) {
+    const k = this.destinoCable(dir);
+    if (!k) { mando.vibrar(0.08, 0.15, 30); return; }
+    this._cable.destino = k; this.dibujarCable();
+  }
+  dibujarCable() {
+    const ne = this.app.nodeEd, C = this._cable; if (!ne || !C) return;
+    document.querySelectorAll('.ne-sock.pad-destino').forEach(e => e.classList.remove('pad-destino'));
+    const a = ne.sockPos(C.from[0], 'out', C.from[1]), el = this.elSocket(C.destino);
+    if (!a) return this.cancelarCable();
+    if (el) {
+      el.classList.add('pad-destino');
+      try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch { /* */ }
+      const r = el.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+      ne.drawLinks([a, ne.toWorld(x, y)]);
+      if (C.fuente === 'puntero') this.puntero.irA(x, y); else this.foco.poner(el, { scroll: false });
+    } else ne.drawLinks();
+  }
+  soltarCable() {
+    const ne = this.app.nodeEd, C = this._cable; this._cable = null;
+    document.querySelectorAll('.ne-sock.pad-destino').forEach(e => e.classList.remove('pad-destino'));
+    if (!ne || !C) return;
+    if (!C.destino) { ne.drawLinks(); return this.toast('Sin entrada: no se conectó'); }
+    const antes = ne.g.links.length;
+    ne.link(C.from, C.destino);
+    const ok = ne.g.links.some(l => l.f[0] === C.from[0] && l.f[1] === C.from[1] && l.t[0] === C.destino[0] && l.t[1] === C.destino[1]);
+    if (ok) { mando.vibrar(0.2, 0.4, 50); this.toast('✓ Conectado a ' + C.destino[1]); this.app.changed?.(); }
+    void antes;
+    const el = this.elSocket(C.destino); if (el && C.fuente === 'foco' && this.modoEf() === 'interfaz') this.foco.poner(el, { scroll: false });
+  }
+  cancelarCable() {
+    if (!this._cable) return;
+    this._cable = null;
+    document.querySelectorAll('.ne-sock.pad-destino').forEach(e => e.classList.remove('pad-destino'));
+    this.app.nodeEd?.drawLinks?.();
+  }
+  botonCable(n) {
+    if (n === 'este' || n === 'l3') { this.cancelarCable(); this.toast('Cable cancelado'); return; }
+    if (n === 'sur') { /* ✕ mientras se mantiene R1: no hace nada (se conecta al soltar R1) */ }
+  }
+
   /** UV: la cruceta mueve lo elegido (con R1: ←→ gira, ↑↓ escala) */
   dpadUV(dir) {
     const uv = this.app.worldEd?.uv; if (!uv?.sel?.size) return false;
@@ -408,6 +577,8 @@ export class PadEditor {
   tipFoco(e) {
     if (!e || !this.activo) return null;
     const t = e.tagName, ty = e.type, nom = etiquetaDe(e), N = (x) => nom ? nom + ': ' + x.toLowerCase() : x;
+    if (this._cable) return [['r1', 'Soltar: conectar aquí'], ['este', 'Cancelar']];
+    if (e.classList.contains('ne-sock')) return e.dataset.io === 'out' ? [['r1', 'Mantener: cable desde ' + e.dataset.name]] : [['r1', 'Mantener: mover el cable']];
     if (e.classList.contains('gb-head')) return [['sur', 'Abrir o cerrar']];
     if (e.classList.contains('pc-sw')) return [['sur', 'Usar este color']];
     if (t === 'SELECT') return [['sur', N('Elegir')], ['dpadh', 'Cambiar']];
@@ -419,6 +590,7 @@ export class PadEditor {
     if (t === 'CANVAS') return [['sur', 'Usar con puntero']];
     if (e.classList.contains('hrow')) return [['sur', 'Elegir']];
     if (e.classList.contains('h-tri')) return [['sur', 'Abrir o cerrar']];
+    if (e.closest?.('#nodeed .ne-node')) return [['sur', 'Tocar'], ['r1', 'Mantener: cable']];
     return [['sur', 'Tocar']];
   }
   deshacer() { if (this.ws === 'escena' && !this.app.worldEd?.active && !this.app.lienzo2d?.isOpen) this.app.undo(); else this.tecla('z', { ctrlKey: true }); this.toast('↶ Deshacer'); }
@@ -478,15 +650,16 @@ export class PadEditor {
     if (n === 'este') { this.volver(); return; }
     if (n === 'oeste') { if (this.foco.actual && !this._modal) this.ponerModo('cursor'); return; }
     if (n === 'l2' || n === 'r2') { this.foco.revisar(); if (!this.foco.siguiente(n === 'r2' ? 1 : -1, this.zonaFoco().cont)) mando.vibrar(0.1, 0.2, 30); this._repL2R2 = { n, t: performance.now() + 380 }; return; }
+    if (n === 'r1' && !this._modal && this.empezarCable('foco')) return;   // en los nodos: R1 mantenido sobre un bloque = cable
     if ((n === 'l1' || n === 'r1') && !this._modal) return this.zona(n === 'r1' ? 1 : -1);
   }
   downPuntero(n) {
     if (n === 'sur') { this.puntero.presionar(0, 0.5); return; }
     if (n === 'este') { if (this._modal) { this._oCerro = true; this.volver(); return; } this.puntero.presionar(2); return; }
     if (n === 'oeste') { this.puntero.presionar(1); return; }
+    if (n === 'r1' && this.empezarCable('puntero')) return;   // en los nodos: R1 sobre un bloque tira un cable
     if (n === 'r1') { this.capas.r1 = { t: performance.now() }; modsPad.shift = true; return; }   // Mayús: sumar a la selección
-    if (n === 'l1') { this.capas.l1 = { t: performance.now() }; this.lentoL1 = true; return; }       // preciso mientras se mantiene
-    if (n === 'l3') { this.lento = !this.lento; this.toast(this.lento ? 'Puntero preciso' : 'Puntero normal'); return; }
+    if (n === 'l1') { this.capas.l1 = { t: performance.now(), x: this.puntero.x, y: this.puntero.y }; this.lentoL1 = true; return; }   // preciso mientras se mantiene; tocado = pestaña siguiente
     const z = this.zonaPuntero();
     if (n === 'r3') { if (z.v) z.v.fit(); else if (z.tipo === 'vista3d') this.downVista('r3'); return; }
     if ((n === 'l2' || n === 'r2') && (z.tipo === 'panel' || z.tipo === 'barra' || z.tipo === 'otro')) { this.saltarControl(n === 'r2' ? 1 : -1, z); this._repL2R2 = { n, t: performance.now() + 380 }; }
@@ -539,7 +712,7 @@ export class PadEditor {
     const recordado = this._zonaRec?.get(zz);
     const e = recordado && C.some(c => c.e === recordado) ? recordado : C.filter(c => zz.contains(c.e)).sort((a, b) => (a.r.top - b.r.top) * 2 + (a.r.left - b.r.left))[0]?.e;
     if (this.foco.actual) { (this._zonaRec ||= new Map()).set(zonas[act], this.foco.actual); }
-    if (lim || this.panelFijo) { const V = (document.getElementById('viewport') || this.app.engine.renderer.domElement).getBoundingClientRect(), r = zz.getBoundingClientRect(); zz._haciaVista = r.left > V.left + V.width / 2 && r.height > 60 ? 'izq' : r.right < V.left + V.width / 2 && r.height > 60 ? 'der' : r.top > V.top + V.height / 2 ? 'arriba' : 'abajo'; this.panelFijo = zz; this.foco.limite = zz; }
+    if (lim || this.panelFijo) { const V = this.rectVista(), r = zz.getBoundingClientRect(); zz._haciaVista = r.left > V.left + V.width / 2 && r.height > 60 ? 'izq' : r.right < V.left + V.width / 2 && r.height > 60 ? 'der' : r.top > V.top + V.height / 2 ? 'arriba' : 'abajo'; this.panelFijo = zz; this.foco.limite = zz; }
     else this.foco.limite = lim;
     if (e) this.foco.poner(e);
   }
@@ -569,6 +742,7 @@ export class PadEditor {
     // △ mantenido y palanca: la rueda se abre y se elige al soltar
     if (this.capas.norte && !this.capas.norte.combo && m !== 'rueda' && Math.hypot(mando.lx, mando.ly) > 0.6) { this.capas.norte.combo = true; this.abrirRueda(); this.capas.norte.rueda = true; return; }
     if (m === 'rueda') { this.rueda.apuntar(mando.lx, mando.ly); return; }
+    if (this._cable) { if (!mando.b.r1) this.soltarCable(); return; }   // si R1 se soltó sin que llegara el evento, conecta igual
     // L2/R2 mantenidos: repetir el salto entre controles
     const R = this._repL2R2;
     if (R && mando.b[R.n] && now >= R.t && (m === 'interfaz' || m === 'cursor')) { R.t = now + 140; if (m === 'interfaz') this.foco.siguiente(R.n === 'r2' ? 1 : -1, this.zonaFoco().cont); else { const z = this.zonaPuntero(); if (z.tipo === 'panel' || z.tipo === 'barra' || z.tipo === 'otro') this.saltarControl(R.n === 'r2' ? 1 : -1, z); } }
@@ -586,7 +760,7 @@ export class PadEditor {
   }
   tickPuntero(dt) {
     const eng = this.app.engine, P = mando.prefs;
-    const k = (this.lento ? 0.35 : 1) * (this.lentoL1 ? 0.3 : 1) * (this.app.worldEd?.modal ? 0.4 : 1) * 950 * P.sens;   // al mover vértices, más preciso
+    const k = (this.lentoL1 ? 0.3 : 1) * (this.app.worldEd?.modal ? 0.4 : 1) * 950 * P.sens;   // al mover vértices, más preciso
     const dx = mando.curva(mando.lx) * k * dt, dy = mando.curva(mando.ly) * k * dt;
     if (dx || dy) { this.puntero.mover(dx, dy); eng._ultInput = performance.now(); }
     const z = this.zonaPuntero(), rx = mando.curva(mando.rx), ry = mando.curva(mando.ry), zz = mando.v.r2 - mando.v.l2;
@@ -626,8 +800,9 @@ export class PadEditor {
   camara(dt) {
     const ed = this.app.editor, o = ed.orbit, cam = ed.camera, P = mando.prefs;
     const rx = mando.curva(mando.rx), ry = mando.curva(mando.ry) * (P.invertirY ? -1 : 1);
-    const lx = mando.curva(mando.lx), ly = mando.curva(mando.ly), zz = mando.v.r2 - mando.v.l2;
-    const sube = this.ws !== 'animacion' && !this.capas.norte ? (mando.b.arriba ? 1 : 0) - (mando.b.abajo ? 1 : 0) : 0;
+    const lx = mando.curva(mando.lx), zz = mando.v.r2 - mando.v.l2; let ly = mando.curva(mando.ly);
+    let sube = 0;
+    if (this.capas.l1 && (Math.abs(ly) > 0 || Math.abs(lx) > 0)) { this.capas.l1.combo = true; sube = -ly; ly = 0; }   // L1 + palanca izquierda: subir y bajar la cámara
     if (!rx && !ry && !lx && !ly && Math.abs(zz) < 0.06 && !sube) return;
     _off.copy(cam.position).sub(o.target);
     const dist = _off.length(), vel = Math.max(1.5, dist) * 0.9 * dt * (this.turbo ? 3 : 1) * P.sens;
@@ -709,6 +884,7 @@ export class PadEditor {
 
   // ------------------------------------------------------------ menú rápido (△) y ayuda
   abrirRueda() {
+    if (this.app.lienzo2d?.isOpen && this.app.lienzo2d.trazo) this.app.lienzo2d.padSoltar?.();   // el trazo a medias se termina antes de abrir el menú
     const items = this.app.lienzo2d?.isOpen && this.modo !== 'interfaz' ? this.app.lienzo2d.padRueda() : this.itemsRueda();
     this.rueda.abrir(items, { titulo: 'Menú rápido', onCerrar: () => this.visuales() });
   }
@@ -774,12 +950,13 @@ export class PadEditor {
     const m = this.modoEf(), app = this.app, w = app.worldEd;
     const sistema = [[['p:select', 'p:start'], 'Deshacer/rehacer'], ['p:norte', 'Menú rápido']];
     if (m === 'rueda') return { title: 'Menú rápido', hints: [['p:ls', 'Elegir'], ['p:sur', 'Aceptar'], ['p:este', 'Cerrar']] };
+    if (this._cable) return { title: '🎮 Cable · elige la entrada', hints: [['p:dpad', 'Elegir entrada'], ['p:ls', 'Elegir entrada'], ['p:r1', 'Soltar: conectar'], ['p:este', 'Cancelar']] };
     if (this.capas.norte) return { title: '🎮 △ + …', hints: [[['p:l1', 'p:r1'], 'Espacio'], ['p:arriba', 'Desde arriba'], ['p:izq', 'De frente'], ['p:der', 'De lado'], ['p:abajo', 'Perspectiva/orto'], ['p:ls', 'Abrir menú y elegir']] };
     if (m === 'interfaz') {
       const z = this.zonaFoco(), aj = this.foco.ajustable(), e = this.foco.actual;
       const que = !e ? 'Tocar' : e.tagName === 'SELECT' ? 'Abrir lista' : e.matches?.('input[type=text],input[type=number],textarea,input[type=search]') ? 'Escribir' : e.matches?.('input[type=checkbox]') ? 'Marcar' : e.tagName === 'CANVAS' ? 'Usar con puntero' : 'Tocar';
       const vuelta = this.panelFijo && !this._modal ? [['p:' + this.panelFijo._haciaVista, 'Volver a la vista']] : [];
-      return { title: '🎮 Paneles' + (z.nombre ? ' · ' + z.nombre : ''), hints: [['p:dpad', 'Elegir'], ...vuelta, ['p:sur', que], ['p:este', this._modal ? 'Cerrar' : 'Volver'], ...(aj ? [['p:dpadh', 'Cambiar valor']] : []), [['p:l2', 'p:r2'], 'Control anterior/siguiente'], ...(this._modal ? [] : [[['p:l1', 'p:r1'], 'Otro panel']]), ['p:rs', 'Desplazar'], ...sistema, ['p:start', 'Mantener: salir']] };
+      return { title: '🎮 Paneles' + (z.nombre ? ' · ' + z.nombre : ''), hints: [['p:dpad', 'Elegir'], ...vuelta, ['p:sur', que], ['p:este', this._modal ? 'Cerrar' : 'Volver'], ...(aj ? [['p:dpadh', 'Cambiar valor']] : []), [['p:l2', 'p:r2'], 'Control anterior/siguiente'], ...(this._modal ? [] : [[['p:l1', 'p:r1'], 'Otro panel']]), ['p:rs', 'Desplazar'], ['p:l3', 'Volver a la mira'], ...sistema, ['p:start', 'Mantener: salir']] };
     }
     if (m === 'cursor') {
       if (w?.modal || w?.uv?.modal) return { title: '🎮 ' + ({ G: 'Mover', R: 'Rotar', S: 'Escalar', B: 'Biselar' }[(w.modal || w.uv.modal)?.type] || 'Moviendo'), hints: [['p:ls', 'Mover'], ['p:sur', 'Confirmar'], ['p:este', 'Cancelar'], ...(w.modal ? [['p:izq', 'Eje X'], ['p:arriba', 'Eje Y'], ['p:der', 'Eje Z']] : []), ['p:l1', 'Mantener: fino']] };
@@ -789,7 +966,7 @@ export class PadEditor {
         : [['p:rs', 'Desplazar'], [['p:l2', 'p:r2'], 'Control anterior/siguiente'], ['p:dpad', 'Entrar al panel']];
       if (z.tipo === 'uv') porZona.push(['p:dpad', 'Mover lo elegido'], ['p:r1', '+ cruceta: girar/escalar']);
       if (z.tipo === 'textura') porZona.push(['p:dpadv', 'Tamaño del pincel'], ['p:dpadh', 'Herramienta']);
-      return { title: '🎮 Puntero' + (z.nombre ? ' · ' + z.nombre : ''), hints: [...base, ...porZona, ['p:l1', 'Mantener: fino'], ...sistema, ['p:select', 'Mantener: salir']] };
+      return { title: '🎮 Puntero' + (z.nombre ? ' · ' + z.nombre : ''), hints: [...base, ...porZona, ['p:l3', 'Volver a la mira'], ['p:l1', 'Toque: pestaña · mantener: fino'], ...sistema, ['p:select', 'Mantener: salir']] };
     }
     if (m === 'lienzo') return app.lienzo2d.padHints();
     if (this._manip) {
@@ -797,16 +974,16 @@ export class PadEditor {
       return { title: '🎮 ' + ({ translate: 'Moviendo', rotate: 'Girando', scale: 'Escalando' }[mo]) + ' el objeto', hints: mo === 'translate' ? [['p:ls', 'Mover en el suelo'], ['p:rs', 'Subir y bajar'], ['p:r1', 'Soltar: listo']] : mo === 'rotate' ? [['p:ls', 'Girar'], ['p:rs', 'Inclinar'], ['p:r1', 'Soltar: listo']] : [['p:ls', 'Agrandar o achicar'], ['p:r1', 'Soltar: listo']] };
     }
     const malla = w?.active && w.tab === 'malla' && w.meshG;
-    if (this.capas.l1) return { title: '🎮 L1 + …', hints: malla ? [['p:sur', 'Todo'], ['p:este', 'Nada'], ['p:oeste', 'Invertir'], ['p:norte', 'Conectado']] : [['p:sur', 'Duplicar'], ['p:este', 'Borrar'], ['p:oeste', 'Imán'], ['p:norte', 'Crear objeto'], ['p:l1', 'Soltar rápido: siguiente objeto']] };
+    if (this.capas.l1) return { title: '🎮 L1 + …', hints: malla ? [['p:sur', 'Todo'], ['p:este', 'Nada'], ['p:oeste', 'Invertir'], ['p:norte', 'Conectado'], ['p:ls', 'Subir/bajar la cámara'], ['p:dpad', 'Paneles'], ['p:l1', 'Soltar rápido: pestaña']] : [['p:sur', 'Duplicar'], ['p:este', 'Borrar'], ['p:oeste', 'Imán'], ['p:norte', 'Crear objeto'], ['p:ls', 'Subir/bajar la cámara'], ['p:l1', 'Soltar rápido: pestaña u objeto siguiente']] };
     if (this.capas.r1 && malla) return { title: '🎮 R1 + …', hints: [['p:sur', 'Mover'], ['p:oeste', 'Girar'], ['p:norte', 'Escalar'], ['p:este', 'Extruir']] };
     const sel = !!app.selected, anim = this.ws === 'animacion' && app.animEd?.isOpen;
     const tv = mando.prefs.panelVista ? [['p:panel', 'Gira la vista']] : [];
-    if (malla) return { title: '🎮 Malla · ' + ({ vertice: 'vértices', arista: 'aristas', cara: 'caras' }[w.M.mode] || ''), hints: [['p:ls', 'Mover'], ['p:rs', 'Girar'], [['p:l2', 'p:r2'], 'Zoom'], ['p:sur', 'Elegir (mira)'], ['p:oeste', 'Vértice/arista/cara'], ['p:r1', 'Mantener: mover/girar/escalar'], ['p:dpad', 'Paneles'], ['p:l1', 'Mantener: selección'], ['p:este', 'Nada'], ...tv, ...sistema] };
+    if (malla) return { title: '🎮 Malla · ' + ({ vertice: 'vértices', arista: 'aristas', cara: 'caras' }[w.M.mode] || ''), hints: [['p:ls', 'Mover'], ['p:rs', 'Girar'], [['p:l2', 'p:r2'], 'Zoom'], ['p:sur', 'Elegir (mira)'], ['p:oeste', 'Vértice/arista/cara'], ['p:r1', 'Mantener: mover/girar/escalar'], ['p:dpad', 'Paneles'], ['p:l1', 'Toque: pestaña · mantener: selección'], ['p:este', 'Nada'], ...tv, ...sistema] };
     return { title: '🎮 Vista', hints: [
       ['p:ls', 'Mover'], ['p:rs', 'Girar'], [['p:l2', 'p:r2'], 'Zoom'], ['p:sur', w?.active ? 'Tocar en la mira' : 'Elegir (mira)'],
       ...(sel ? [['p:r1', 'Mantener: mover objeto'], ['p:oeste', { translate: 'Mover', rotate: 'Girar', scale: 'Escalar' }[app.editor.mode] + ' → cambiar'], ['p:este', 'Soltar']] : []),
       ...(anim ? [['p:dpadh', 'Fotograma'], ['p:arriba', 'Clave'], ['p:abajo', 'Reproducir'], ['p:l1', '+ cruceta: paneles']] : [['p:der', 'Inspector'], ['p:izq', 'Jerarquía'], ['p:dpadv', 'Herramientas/espacios']]),
-      ['p:l1', 'Mantener: comandos'], ...tv, ...sistema, ['p:start', 'Mantener: paneles'],
+      ['p:l1', 'Toque: pestaña · mantener: comandos'], ['p:l3', 'Cámara rápida'], ...tv, ...sistema, ['p:start', 'Mantener: paneles'],
     ] };
   }
 }

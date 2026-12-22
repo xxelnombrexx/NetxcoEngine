@@ -671,9 +671,9 @@ export class Lienzo2D {
   padAncho(d) { const g = this.filasDe(this.glifo), w = clamp(g.ancho + d, 1, this.G * 2); this.fEditar(() => ({ ancho: w, filas: g.filas.map(f => (f + '0'.repeat(64)).slice(0, w)) })); }
   padHints() {
     const t = '🎮 ' + (this.modo === 'fuente' ? 'Letras' : 'Dibujo');
-    if (this.modo === 'fuente') return { title: t + ' «' + this.glifo + '»', hints: [['p:ls', 'Mover el cuadro'], ['p:sur', 'Pintar o borrar'], ['p:oeste', 'Borrar'], [['p:l1', 'p:r1'], 'Letra'], ['p:este', 'Deshacer'], ['p:norte', 'Guardar y más'], [['p:select', 'p:start'], 'Deshacer/rehacer'], ['p:start', 'Mantener: paneles']] };
+    if (this.modo === 'fuente') return { title: t + ' «' + this.glifo + '»', hints: [['p:ls', 'Mover el cuadro'], ['p:sur', 'Pintar o borrar'], ['p:oeste', 'Borrar'], [['p:l1', 'p:r1'], 'Letra'], ['p:l1', 'Mantener + cruceta: paneles'], ['p:este', 'Deshacer'], ['p:norte', 'Guardar y más'], [['p:select', 'p:start'], 'Deshacer/rehacer'], ['p:start', 'Mantener: paneles']] };
     const T = HERR.find(x => x[0] === this.herr)?.[2]?.split(' (')[0] || '';
-    return { title: t + ' · ' + T, hints: [['p:ls', 'Mover el pincel'], ['p:r2', 'Dibujar (presión)'], ['p:l2', 'Borrar'], ['p:sur', ['relleno', 'gotero', 'texto'].includes(this.herr) ? 'Usar' : 'Dibujar'], ['p:rs', 'Mover la vista'], ['p:dpadv', 'Tamaño'], ['p:dpadh', 'Zoom'], [['p:l1', 'p:r1'], 'Herramienta'], ['p:oeste', 'Tomar color'], ['p:este', 'Deshacer'], ['p:norte', 'Herramientas y colores'], [['p:select', 'p:start'], 'Deshacer/rehacer'], ['p:start', 'Mantener: paneles']] };
+    return { title: t + ' · ' + T, hints: [['p:ls', 'Mover el pincel'], ['p:r2', 'Dibujar (presión)'], ['p:l2', 'Borrar'], ['p:sur', ['relleno', 'gotero', 'texto'].includes(this.herr) ? 'Usar' : 'Dibujar'], ['p:rs', 'Mover la vista'], ['p:dpadv', 'Tamaño'], ['p:dpadh', 'Zoom'], [['p:l1', 'p:r1'], 'Herramienta'], ['p:l1', 'Mantener + cruceta: paneles'], ['p:oeste', 'Tomar color'], ['p:este', 'Deshacer'], ['p:norte', 'Herramientas y colores'], [['p:select', 'p:start'], 'Deshacer/rehacer'], ['p:start', 'Mantener: paneles']] };
   }
 
   // ------------------------------------------------------------ modo Fuente

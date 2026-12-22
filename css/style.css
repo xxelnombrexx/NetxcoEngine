@@ -1467,3 +1467,7 @@ body.pad-on:not(.playing),body.pad-on:not(.playing) *{cursor:none!important}
 #pad-color .pc-acts button{font:inherit;color:#eee;background:#3a3b40;border:1px solid #111;border-radius:6px;padding:7px 12px;min-height:36px}
 #pad-color .pc-acts .primary{background:#ff9a1a;color:#111;font-weight:700}
 @media (max-height:420px){#pad-color .pc-grid{grid-template-columns:repeat(13,1fr)}#pad-color .pc-sw{height:22px}}
+/* v3.19: con mando, la barra del objeto elegido sobra (△ abre el menú rápido con lo mismo) */
+body.pad-on #ctxbar{display:none!important}
+/* cable con el mando: la entrada elegida */
+#nodeed .ne-sock.pad-destino{outline:3px solid #ff9a1a;outline-offset:2px;box-shadow:0 0 10px #ff9a1a;transform:scale(1.35)}
