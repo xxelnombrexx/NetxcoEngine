@@ -673,7 +673,7 @@ export class Lienzo2D {
     const t = '🎮 ' + (this.modo === 'fuente' ? 'Letras' : 'Dibujo');
     if (this.modo === 'fuente') return { title: t + ' «' + this.glifo + '»', hints: [['p:ls', 'Mover el cuadro'], ['p:sur', 'Pintar o borrar'], ['p:oeste', 'Borrar'], [['p:l1', 'p:r1'], 'Letra'], ['p:l1', 'Mantener + cruceta: paneles'], ['p:este', 'Deshacer'], ['p:norte', 'Guardar y más'], [['p:select', 'p:start'], 'Deshacer/rehacer'], ['p:start', 'Mantener: paneles']] };
     const T = HERR.find(x => x[0] === this.herr)?.[2]?.split(' (')[0] || '';
-    return { title: t + ' · ' + T, hints: [['p:ls', 'Mover el pincel'], ['p:r2', 'Dibujar (presión)'], ['p:l2', 'Borrar'], ['p:sur', ['relleno', 'gotero', 'texto'].includes(this.herr) ? 'Usar' : 'Dibujar'], ['p:rs', 'Mover la vista'], ['p:dpadv', 'Tamaño'], ['p:dpadh', 'Zoom'], [['p:l1', 'p:r1'], 'Herramienta'], ['p:l1', 'Mantener + cruceta: paneles'], ['p:oeste', 'Tomar color'], ['p:este', 'Deshacer'], ['p:norte', 'Herramientas y colores'], [['p:select', 'p:start'], 'Deshacer/rehacer'], ['p:start', 'Mantener: paneles']] };
+    return { title: t + ' · ' + T, hints: [['p:ls', 'Mover el pincel'], ['p:r2', 'Dibujar (presión)'], ['p:l2', 'Borrar'], ['p:sur', ['relleno', 'gotero', 'texto'].includes(this.herr) ? 'Usar' : 'Dibujar'], ['p:rs', 'Mover la vista'], ['p:dpad', 'Barras y paneles'], [['p:r1', 'p:dpadv'], 'Tamaño'], [['p:r1', 'p:dpadh'], 'Zoom'], [['p:l1', 'p:r1'], 'Tocar: herramienta'], ['p:oeste', 'Tomar color'], ['p:este', 'Deshacer'], ['p:norte', 'Herramientas y colores'], [['p:select', 'p:start'], 'Deshacer/rehacer'], ['p:start', 'Mantener: paneles']] };
   }
 
   // ------------------------------------------------------------ modo Fuente

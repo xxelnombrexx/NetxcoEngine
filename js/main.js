@@ -46,7 +46,7 @@ import { registerFonts } from './ui/canvas.js';
 import { CajaNegra, cajaNegra } from './core/cajanegra.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.19';
+export const VERSION = '3.20';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {

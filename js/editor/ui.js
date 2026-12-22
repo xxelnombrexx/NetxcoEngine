@@ -10,7 +10,8 @@ import { QUALITY } from '../core/engine.js';
 import { PERF_PRESETS, normalizePerf } from '../core/optimize.js';
 import { bakeOcclusion, bakeImpostors, bakeVertexLight, resumenBake } from '../core/bake.js';
 import { NIVELES, forzarNivel, nivelForzado, resumenGPU, sombreadoForzado, forzarSombreado, sombreadoEnUso } from '../core/gpu.js';
-import { cajaNegra, CajaNegra } from '../core/cajanegra.js';
+import { cajaNegra, CajaNegra, memoriaLienzos } from '../core/cajanegra.js';
+import { medirEscena } from './monitor.js';
 import { applyClip, setKey, snapshot } from '../core/animation.js';
 import { audio, SOUND_LABELS, AUDIO_DEFAULTS } from '../core/audio.js';
 import { h, cell, group, footer, btn, bar, select, num, chk, txt, color, range, fmtSize, fmtDate, stripExt } from './dom.js';
@@ -61,6 +62,22 @@ const TITLES = {
   projects: 'Proyectos', hierarchy: 'Jerarquía', create: 'Crear objeto', assets: 'Recursos del proyecto', scene: 'Mundo y cielo', inspector: 'Inspector',
   fsm: 'Máquina de estados', events: 'Eventos', mapa: 'Editor de mapas (OpenStreetMap)', edificio: 'Edificio', gestos: 'Gestos táctiles', compilar: 'Compilar juego web', exportar: 'Exportar GLB', escenas: 'Escenas (orden del juego)', particles: 'Partículas', animation: 'Animación', about: 'Acerca de Nextco Engine', rendimiento: 'Rendimiento y diagnóstico',
 };
+
+/** v3.20: lo que pide el programa de memoria, para el monitor de Rendimiento */
+function memoriaTexto(app) {
+  const pm = performance.memory, i = app.engine.renderer.info, lz = memoriaLienzos();
+  let gpu = 0; try { gpu = Math.round(medirEscena(app).gpuMB || 0); } catch { /* */ }
+  const tp = app.worldEd?.tp?.doc, capas = tp ? tp.layers.length : 0;
+  const L = [
+    `memoria del programa  ${pm ? Math.round(pm.usedJSHeapSize / 1048576) + ' MB de ' + Math.round(pm.jsHeapSizeLimit / 1048576) + ' MB' : '— (el navegador no lo dice)'}`,
+    `texturas 3D           ${i.memory.textures}${gpu ? ' · ≈' + gpu + ' MB de video' : ''}`,
+    `lienzos 2D            ${lz.n} · ≈${lz.mb} MB${lz.grande ? ' (el más grande ' + lz.grande + ')' : ''}`,
+    `pintura abierta       ${tp ? capas + ' capa(s) de ' + tp.res + '×' + tp.res : 'no (sus capas ya se soltaron)'}`,
+    `deshacer              ${app.history?.stack?.length ?? 0} pasos`,
+  ];
+  if (lz.mb > 160) L.push('', '⚠ Muchos lienzos 2D en memoria: en el celular comparten la memoria de video con la vista 3D. Cierra Pintura o el Lienzo 2D si no los usas.');
+  return L;
+}
 
 export class UI {
   constructor(app) {
@@ -735,6 +752,8 @@ export class UI {
         `programas de sombreado ${i.programs?.length ?? '—'}`,
         `resolución            ${app.engine.renderer.getPixelRatio().toFixed(2)}×`,
         `contexto gráfico      ${app.engine.contextLost ? '⚠ PERDIDO — recarga la página' : 'bien'}`,
+        '',
+        ...memoriaTexto(app),
       ];
       if (o) lineas.push('', `simplificados ${o.stats.lod} · carteles ${o.stats.cartel} · ocultos ${o.stats.ocultos}`, `celda de oclusión ${o.stats.celda} · luces activas ${o.stats.luces}`);
       vivo.textContent = lineas.join('\n');

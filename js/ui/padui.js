@@ -150,6 +150,7 @@ export class Foco {
     const lim = this.limite && this.limite.isConnected && !this.esCapaModal(capa) && capa.contains(this.limite) ? this.limite : null;
     for (const e of (lim || capa).querySelectorAll(SEL)) {
       if (e.disabled || e.closest(this.ignorar) || e.closest('.hidden,[aria-hidden="true"],[inert]')) continue;
+      if (e.tagName !== 'BUTTON' && e.parentElement?.closest('button')) continue;   // lo que va dentro de un botón (la muestra de un pincel) es parte del botón
       if (e.tagName === 'INPUT' && e.closest('label') && e.type !== 'range' && e.type !== 'text' && e.type !== 'number' && e.type !== 'search') { /* el input dentro de su etiqueta: se usa la etiqueta entera */ }
       const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
       if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
@@ -197,7 +198,8 @@ export class Foco {
       if (c.e === this.actual || c.e.contains(this.actual) || this.actual.contains(c.e)) continue;
       const r = c.r, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
       // primero, solo los que quedan enteros hacia ese lado; si no hay, los que tienen el centro hacia ese lado
-      if (estricto && (dir === 'abajo' ? r.top < a.bottom - 4 : dir === 'arriba' ? r.bottom > a.top + 4 : dir === 'der' ? r.left < a.right - 4 : r.right > a.left + 4)) continue;
+      // (si se montan un poco, como en una barra apretada, vale que su centro ya quede del otro lado del borde)
+      if (estricto && (dir === 'abajo' ? r.top < a.bottom - 4 && cy <= a.bottom : dir === 'arriba' ? r.bottom > a.top + 4 && cy >= a.top : dir === 'der' ? r.left < a.right - 4 && cx <= a.right : r.right > a.left + 4 && cx >= a.left)) continue;
       let prim, gap, orto, ovl;
       if (dir === 'abajo' || dir === 'arriba') {
         prim = dir === 'abajo' ? cy - acy : acy - cy; if (prim < 4) continue;
@@ -245,6 +247,21 @@ export class Foco {
     this.poner(L[k].e); return true;
   }
   /** los deslizadores, listas y números cambian con izquierda/derecha */
+  /** ¿el control está en una barra horizontal (varias cosas en fila, poca altura)? Ahí ←→ recorren la barra
+   *  y los valores (deslizador, número, lista) se cambian con ↑↓; en las columnas es al revés. */
+  enBarra(e = this.actual) {
+    if (!e) return false;
+    if (e._nxBarra !== undefined && e._nxBarraT > performance.now() - 1500) return e._nxBarra;
+    let r = false;
+    for (let p = e.parentElement, k = 0; p && k < 4 && p !== document.body; p = p.parentElement, k++) {
+      const cs = getComputedStyle(p); if (!/flex/.test(cs.display) || /column/.test(cs.flexDirection)) continue;
+      const b = p.getBoundingClientRect(); if (b.height > 64 || b.width < b.height * 3) continue;
+      const n = [...p.querySelectorAll(SEL)].filter(x => x.offsetWidth > 0 && !x.disabled).length;
+      if (n >= 4) { r = true; break; }
+    }
+    e._nxBarra = r; e._nxBarraT = performance.now();
+    return r;
+  }
   ajustable(e = this.actual) { return !!e && ((e.tagName === 'INPUT' && ['range', 'number'].includes(e.type)) || e.tagName === 'SELECT'); }
   ajustar(dir, rapido = false) {
     const e = this.actual; if (!this.ajustable(e)) return false;
@@ -519,10 +536,11 @@ export function abrirOpciones(sel) {
 
 // la hoja de comandos (también se ve en Ajustes › Mando)
 export const COMANDOS = [
-  ['Siempre', [['select', 'Deshacer'], ['start', 'Rehacer'], ['start', 'Mantener: paneles'], ['select', 'Mantener: puntero'], ['panel', 'Deslizar: puntero (o la vista)'], ['norte', 'Menú rápido'], ['norte+l1', 'Espacio anterior'], ['norte+r1', 'Espacio siguiente'], ['norte+dpad', 'Vistas de cámara'], ['l3', 'Volver a la mira (desde Puntero, Paneles o un menú)']]],
+  ['Siempre', [['select', 'Deshacer'], ['start', 'Rehacer'], ['start', 'Mantener: paneles'], ['select', 'Mantener: puntero'], ['panel', 'Deslizar: puntero (o la vista)'], ['norte', 'Menú rápido'], ['norte+l1', 'Espacio anterior'], ['norte+r1', 'Espacio siguiente'], ['norte+dpad', 'Vistas de cámara'], [['home', 'l3'], 'Volver a la mira (desde Puntero, Paneles o un menú)']]],
   ['Vista', [['ls', 'Mover la cámara'], ['rs', 'Girar'], [['l2', 'r2'], 'Alejar/acercar'], ['sur', 'Elegir en la mira'], ['este', 'Soltar'], ['oeste', 'Mover/girar/escalar'], ['r1', 'Mantener: mover el objeto'], ['l1', 'Toque: pestaña siguiente (sin pestañas: objeto siguiente)'], ['l1+ls', 'Subir/bajar la cámara'], ['l1+sur', 'Duplicar'], ['l1+este', 'Borrar'], ['l1+oeste', 'Imán'], ['l1+norte', 'Crear'], ['der', 'Inspector'], ['izq', 'Jerarquía'], ['arriba', 'Herramientas'], ['abajo', 'Espacios'], ['l1+dpad', 'Paneles (en Animación, Dibujo y Puntero)'], ['l3', 'Cámara rápida'], ['r3', 'Enfocar']]],
   ['Malla', [['oeste', 'Vértice/arista/cara'], ['r1+sur', 'Mover'], ['r1+oeste', 'Girar'], ['r1+norte', 'Escalar'], ['r1+este', 'Extruir'], ['izq', 'Eje X (al mover)'], ['arriba', 'Eje Y'], ['der', 'Eje Z'], ['l1+sur', 'Elegir todo'], ['l1+este', 'Nada'], ['l1+oeste', 'Invertir'], ['l1+norte', 'Conectado']]],
+  ['Lienzo 2D', [['dpad', 'Barras y paneles (← herramientas, → opciones, ↑ barra)'], ['r1+dpadv', 'Tamaño del pincel'], ['r1+dpadh', 'Zoom'], [['l1', 'r1'], 'Tocar: herramienta'], ['r2', 'Dibujar (presión)'], ['l2', 'Borrar'], ['norte', 'Herramientas y colores']]],
   ['Nodos', [['r1', 'Mantener sobre un bloque: sacar un cable'], ['dpad', 'Elegir la entrada'], ['ls', 'Elegir la entrada'], ['r1', 'Soltar: conectar'], ['este', 'Cancelar el cable']]],
-  ['Paneles', [['dpad', 'Elegir (hacia la vista: volver)'], ['sur', 'Tocar'], ['este', 'Volver'], [['l2', 'r2'], 'Control anterior/siguiente'], [['l1', 'r1'], 'Otro panel'], ['rs', 'Desplazar'], ['oeste', 'Puntero aquí'], ['l3', 'Volver a la mira']]],
-  ['Puntero', [['ls', 'Mover'], ['sur', 'Tocar/arrastrar'], ['este', 'Clic derecho'], ['oeste', 'Botón central'], ['r1', 'Mantener: Mayús (sumar)'], ['l1', 'Toque: pestaña · mantener: fino'], ['l3', 'Volver a la mira'], ['rs', 'Lienzos: mover la vista · 3D: girar · paneles: desplazar'], [['l2', 'r2'], 'Lienzos: zoom · paneles: control anterior/siguiente'], ['dpad', 'Panel: entrar · UV: mover lo elegido · Textura: tamaño y herramienta'], ['r3', 'Ver todo']]],
+  ['Paneles', [['dpad', 'Elegir (hacia la vista: volver)'], ['sur', 'Tocar'], ['este', 'Volver'], [['l2', 'r2'], 'Control anterior/siguiente'], [['l1', 'r1'], 'Otro panel'], ['rs', 'Desplazar'], ['oeste', 'Puntero aquí'], [['home', 'l3'], 'Volver a la mira']]],
+  ['Puntero', [['ls', 'Mover'], ['sur', 'Tocar/arrastrar'], ['este', 'Clic derecho'], ['oeste', 'Botón central'], ['r1', 'Mantener: Mayús (sumar)'], ['l1', 'Toque: pestaña · mantener: fino'], [['home', 'l3'], 'Volver a la mira'], ['rs', 'Lienzos: mover la vista · 3D: girar · paneles: desplazar'], [['l2', 'r2'], 'Lienzos: zoom · paneles: control anterior/siguiente'], ['dpad', 'Panel: entrar · UV: mover lo elegido · Textura: tamaño y herramienta'], ['r3', 'Ver todo']]],
 ];

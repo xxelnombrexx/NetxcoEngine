@@ -77,6 +77,7 @@ export class Workspaces {
       return;
     }
     this.rememberLayout();
+    if (this.ui.stack.at?.(-1) === 'create') this.ui.close();   // «Crear objeto» no se queda encima de otro espacio
     this.cur = k; this._busy = true;
     this.limpiar(k);
     this.restoreLayout(k);
@@ -192,8 +193,21 @@ export class Workspaces {
     else if (w.active && this.cur === 'pintura' && w.tab !== 'pintar') k = 'malla';
     else if (this.cur !== 'escena' && !this.propia(this.cur, e)) k = 'escena';
     if (k !== this.cur) this.adoptar(k);
+    else this.revisarSobrantes(e);
     if (this.cur === 'logica') this.logic.tick();
     if (this.cur === 'material' && this._neSel !== app.selected) { this._neSel = app.selected; this.nodes.open(); }
+  }
+  /** v3.20: si quedó abierta una herramienta que no es del espacio actual (p. ej. Pintura encima del Lienzo 2D,
+   *  que deja la vista 3D en negro), se cierra. Puede pasar si algo terminó de abrirse tarde, después de cambiar. */
+  revisarSobrantes(e = this.estado()) {
+    const cur = this.cur, w = this.app.worldEd, malla = MESH_WS.includes(cur);
+    const sobra = (e.malla && !malla) || (w.tp?.isOpen && cur !== 'pintura' && !(w.active && w.tab === 'pintar' && malla))
+      || (e.dibujo && cur !== 'dibujo') || (e.lienzo && cur !== 'lienzo') || (e.logica && cur !== 'logica') || (e.material && cur !== 'material')
+      || (e.render && cur !== 'render') || (e.animacion && cur !== 'animacion') || (e.mapa && cur !== 'mapas');
+    if (!sobra) return;
+    const t = performance.now(); if (t - (this._sobT || 0) < 400) return; this._sobT = t;   // sin pelear con algo que se está cerrando
+    window.nxLog?.('espacio: se cerró lo que sobraba en', cur);
+    this.limpiar(cur); this._prev = this.estado();
   }
   /** ¿sigue abierta la herramienta que define el espacio k? */
   propia(k, e = this.estado()) {

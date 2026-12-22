@@ -277,6 +277,7 @@ export class TexPaint {
   get isOpen() { return this.open_; }
   /** abre el editor con el material de la malla elegida (o el que pidió el panel de materiales) */
   async open() {
+    if (!this.we.active) return;   // Pintura vive dentro del editor de malla: si se cerró (se cambió de espacio), no se abre tarde encima de otro
     this.open_ = true; this.el.classList.remove('hidden'); document.body.classList.add('tp-on');
     const g = this.we.mpGroup?.() || this.app.objects.get(this.app.selected); const d = g?.userData.entity;
     if (!d || d.type !== 'malla') { this.drawEmpty('Elige una malla editable para pintar su textura'); return; }
@@ -311,7 +312,22 @@ export class TexPaint {
     this.g = g;
     await this.openTarget(mat, want?.ch || this.target?.ch || 'color');
   }
-  async close() { if (!this.open_) return; if (this._pregunta) { this._pregunta.caja.remove(); this._pregunta.ok(null); this._pregunta = null; } this.sheetTab(-1); this.open_ = false; this.el.classList.add('hidden'); document.body.classList.remove('tp-on'); await this.flush(); }
+  async close() {
+    if (!this.open_) return; if (this._pregunta) { this._pregunta.caja.remove(); this._pregunta.ok(null); this._pregunta = null; }
+    this.sheetTab(-1); this.open_ = false; this.el.classList.add('hidden'); document.body.classList.remove('tp-on');
+    await this.flush();
+    // v3.20: al salir de Pintura se sueltan las capas (cada una es una imagen grande que vive en la memoria de video
+    // del celular). Ya quedaron guardadas: el material vuelve a usar la textura guardada y al volver se recargan.
+    if (!this.open_ && this.doc) this.soltarMemoria();
+  }
+  soltarMemoria() {
+    const doc = this.doc, T = this.target; if (!doc) return;
+    if (T) MAT.setLiveMap(T.mat, T.ch, null);
+    try { doc.tex?.dispose?.(); } catch { /* */ }
+    for (const L of doc.layers || []) { if (L.cv) { L.cv.width = 0; L.cv.height = 0; } }
+    for (const k of ['comp', 'tmp', 'stroke']) if (doc[k]?.getContext) { doc[k].width = 0; doc[k].height = 0; }
+    this.doc = null;
+  }
   async openTarget(matId, ch = 'color') {
     if (!matId) return;
     if (this.doc && this.target && (this.target.mat !== matId || this.target.ch !== ch)) { await this.flush(); MAT.setLiveMap(this.target.mat, this.target.ch, null); }

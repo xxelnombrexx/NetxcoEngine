@@ -33,6 +33,12 @@ class Mando {
     const DEL_MANDO = { ArrowUp: 'arriba', ArrowDown: 'abajo', ArrowLeft: 'izq', ArrowRight: 'der', Enter: 'sur', ' ': 'sur', Escape: 'este', GoBack: 'este', BrowserBack: 'este' };
     addEventListener('keydown', (e) => {
       if (!e.isTrusted || !this.conectado) return;
+      // el botón central del mando: algunos sistemas no lo dan como botón sino como tecla "inicio"
+      if (e.key === 'GoHome' || e.key === 'BrowserHome' || (e.key === 'Home' && this.activo)) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (!e.repeat && performance.now() - (this._ultBoton.home || 0) > 300) { this._ultBoton.home = performance.now(); this.emit('down', 'home'); this.emit('up', 'home'); }
+        return;
+      }
       const b = DEL_MANDO[e.key], reciente = performance.now() - (this._ultBoton[b] || 0) < 160;
       if (/^Gamepad/.test(e.key) || e.key === 'Unidentified' || (b && (reciente || this.b[b]))) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);

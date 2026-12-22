@@ -33,7 +33,7 @@ class CajaNegra {
         tope: pm ? Math.round(pm.jsHeapSizeLimit / 1048576) : null,
         geo: i?.memory.geometries ?? null, tex: i?.memory.textures ?? null, prog: i?.programs?.length ?? null,
         hist: hist.length, histMB: Math.round(histKB / 102.4) / 10, pinturaMB: Math.round(pinKB / 102.4) / 10,
-        obj: a?.objects?.size ?? null,
+        obj: a?.objects?.size ?? null, lzMB: memoriaLienzos().mb,
       };
       this.memoria.push(m); if (this.memoria.length > 18) this.memoria.shift();
       this.sucio = true;
@@ -103,7 +103,7 @@ class CajaNegra {
     if (c.ua) l.push(c.ua);
     if (c.memoria?.length) {
       l.push('', 'Memoria (cada 10 s): JS usado/tope MB · geometrías · texturas · sombreadores · deshacer · pintura');
-      for (const m of c.memoria.slice(-12)) l.push(`  ${String(m.s).padStart(5)} s  ${m.heap ?? '?'}/${m.tope ?? '?'} MB · geo ${m.geo} · tex ${m.tex} · prog ${m.prog} · deshacer ${m.hist} (${m.histMB} MB) · pintura ${m.pinturaMB} MB`);
+      for (const m of c.memoria.slice(-12)) l.push(`  ${String(m.s).padStart(5)} s  ${m.heap ?? '?'}/${m.tope ?? '?'} MB · geo ${m.geo} · tex ${m.tex} · prog ${m.prog} · deshacer ${m.hist} (${m.histMB} MB) · pintura ${m.pinturaMB} MB · lienzos 2D ${m.lzMB ?? '?'} MB`);
     }
     l.push('', 'Últimas operaciones (segundos desde el arranque):');
     for (const o of (c.ops || []).slice(-25)) l.push(`  ${String(o.s).padStart(6)} s  ${o.op}${o.det ? ' · ' + o.det : ''}${o.n > 1 ? `  ×${o.n}` : ''}`);
@@ -115,3 +115,27 @@ export const cajaNegra = new CajaNegra();
 export { CajaNegra };
 // atajo global para anotar desde cualquier módulo sin importar nada
 window.nxLog = (op, det) => cajaNegra.anota(op, det);
+
+// v3.20: cuánta memoria usan los lienzos 2D (la pintura de texturas, el Lienzo 2D, las vistas previas).
+// En los celulares Chrome los pone en la tarjeta de video, y si se juntan muchos grandes el sistema
+// puede quitarle el contexto a la vista 3D. Se anota cada lienzo que se crea (sin retenerlo).
+const _lienzos = [];
+if (typeof document !== 'undefined' && typeof WeakRef !== 'undefined') {
+  const crear = document.createElement.bind(document);
+  document.createElement = function (tag, ...r) {
+    const e = crear(tag, ...r);
+    if (typeof tag === 'string' && tag.toLowerCase() === 'canvas') { _lienzos.push(new WeakRef(e)); if (_lienzos.length > 4000) memoriaLienzos(); }
+    return e;
+  };
+}
+/** { n: lienzos vivos con tamaño, mb: megas aproximados, grande: el más grande "AxB" } */
+export function memoriaLienzos() {
+  let n = 0, bytes = 0, max = 0, grande = '';
+  for (let i = _lienzos.length - 1; i >= 0; i--) {
+    const c = _lienzos[i].deref();
+    if (!c) { _lienzos.splice(i, 1); continue; }
+    const px = (c.width || 0) * (c.height || 0); if (px < 64 * 64) continue;
+    n++; bytes += px * 4; if (px > max) { max = px; grande = c.width + '×' + c.height; }
+  }
+  return { n, mb: Math.round(bytes / 1048576), grande };
+}

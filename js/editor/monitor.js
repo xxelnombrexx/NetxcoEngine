@@ -3,7 +3,7 @@
 // calcula el programa por cuadro, cuánto dibuja, cuánta memoria ocupa y cuántos
 // elementos hay. Sirve para ver venir un problema antes de que el celular se caiga.
 import { h } from './dom.js';
-import { cajaNegra, CajaNegra } from '../core/cajanegra.js';
+import { cajaNegra, CajaNegra, memoriaLienzos } from '../core/cajanegra.js';
 import { NIVELES, resumenGPU, sombreadoEnUso } from '../core/gpu.js';
 
 const MB = (b) => b / 1048576;
@@ -56,7 +56,7 @@ export function medirEscena(app) {
     gpuMB: MB(bGeo + bTex + bRT), geoMB: MB(bGeo), texMB: MB(bTex), rtMB: MB(bRT),
     geos: geos.size, texs: texs.size, mallas, luces, lucesSombra, vertsGPU,
     jsMB: pm ? MB(pm.usedJSHeapSize) : null, jsTopeMB: pm ? MB(pm.jsHeapSizeLimit) : null,
-    histMB, hist: app.history?.stack?.length || 0, pinMB,
+    histMB, hist: app.history?.stack?.length || 0, pinMB, lz2d: memoriaLienzos(),
     objetos: app.objects.size, porTipo, vEdit, cEdit,
     colisiones: app.playing ? app.play?.colliders?.length || 0 : null,
     pantalla: `${W}×${H}`,
@@ -116,7 +116,8 @@ export class Monitor {
         fila('GPU (estimada)', `${f1(m.gpuMB)} MB`, m.gpuMB > 400),
         fila('  texturas · geometría · lienzos', `${f1(m.texMB)} · ${f1(m.geoMB)} · ${f1(m.rtMB)} MB`),
         fila('Deshacer', `${m.hist} copias · ${f1(m.histMB)} MB`),
-        fila('Pintura (deshacer)', `${f1(m.pinMB)} MB`, m.pinMB > 80)),
+        fila('Pintura (deshacer)', `${f1(m.pinMB)} MB`, m.pinMB > 80),
+        fila('Lienzos 2D (pintura, dibujo)', `${m.lz2d.n} · ${m.lz2d.mb} MB`, m.lz2d.mb > 160)),
       sec('Elementos',
         fila('Objetos', String(m.objetos)),
         h('div', { class: 'mn-nota' }, tipos || '—'),
@@ -157,7 +158,7 @@ export class Monitor {
       `GPU: ${resumenGPU(e.gpuInfo)} · nivel ${e.nivel}`,
       `Cálculo: ${e.fps} FPS · lógica ${f1(e.msLogica || 0)} ms · dibujo ${f1(e.msDibujo || 0)} ms (${Math.round(st.uso * 100)}% del presupuesto)`,
       `Dibujo: ${i.render.calls} llamadas · ${i.render.triangles} triángulos · ${i.programs?.length} sombreadores · ${m.luces} luces (${m.lucesSombra} con sombra)`,
-      `Memoria: JS ${m.jsMB != null ? Math.round(m.jsMB) + '/' + Math.round(m.jsTopeMB) + ' MB' : '?'} · GPU≈${f1(m.gpuMB)} MB (texturas ${f1(m.texMB)}, geometría ${f1(m.geoMB)}, lienzos ${f1(m.rtMB)}) · deshacer ${f1(m.histMB)} MB · pintura ${f1(m.pinMB)} MB`,
+      `Memoria: JS ${m.jsMB != null ? Math.round(m.jsMB) + '/' + Math.round(m.jsTopeMB) + ' MB' : '?'} · GPU≈${f1(m.gpuMB)} MB (texturas ${f1(m.texMB)}, geometría ${f1(m.geoMB)}, lienzos ${f1(m.rtMB)}) · deshacer ${f1(m.histMB)} MB · pintura ${f1(m.pinMB)} MB · lienzos 2D ${m.lz2d.n} (${m.lz2d.mb} MB)`,
       `Elementos: ${m.objetos} objetos · ${m.mallas} mallas dibujadas · ${m.geos} geometrías · ${m.texs} texturas · ${m.vertsGPU} vértices`,
       '', CajaNegra.informe({ fecha: Date.now(), motivo: 'consulta desde el monitor', ops: cajaNegra.ops, memoria: cajaNegra.memoria }),
     ];
