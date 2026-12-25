@@ -1,4 +1,6 @@
 // GameObjects: datos serializables (JSON) -> objetos 3D
+import { NPC_DEFAULTS, ponerLogica } from './elementos.js';
+import { buildPersona } from '../game/personas.js';
 import { threeMaterial, ensureMats, objectMaterials } from './materials.js';
 import { buildVehicleMesh, VEHICLE_DEFAULTS } from '../game/vehicles.js';
 import { LIFE_DEFAULTS, MISSION_DEFAULTS } from '../play/citylife.js';
@@ -46,6 +48,7 @@ export const TYPES = {
   luz:      { label: 'Luz',       icon: '💡' },
   spawn:    { label: 'Spawn',     icon: '🚩' },
   enemigo:  { label: 'Enemigo',   icon: '👹' },
+  npc:      { label: 'NPC (personaje)', icon: '🧑' },
   pickup:   { label: 'Pickup',    icon: '✚' },
   objeto:   { label: 'Objeto recogible', icon: '◇' },
   salida:   { label: 'Salida',    icon: '🏁' },
@@ -65,7 +68,7 @@ export const TYPES = {
   mision:   { label: 'Misión', icon: '❗' },
 };
 export const MESH_TYPES = ['cubo', 'plano', 'cilindro', 'esfera', 'cono', 'piramide', 'prisma', 'capsula', 'toroide', 'icosaedro', 'rampa', 'escalera', 'arco'];
-export const TAGS = ['Untagged', 'Player', 'Enemigo', 'Pared', 'Suelo', 'Techo', 'Interactuable', 'Trigger', 'Decoración'];
+export const TAGS = ['Untagged', 'Player', 'Enemigo', 'NPC', 'Pared', 'Suelo', 'Techo', 'Interactuable', 'Trigger', 'Decoración'];
 
 export const SPRITE_DEFAULTS = { proc: '', cols: 1, rows: 1, frames: 1, fps: 8, loop: true, billboard: 'completo' };
 export const BILLBOARDS = { completo: 'Siempre de frente', vertical: 'Gira solo en Y (sprite clásico)', fijo: 'Fijo (plano)' };
@@ -97,6 +100,7 @@ export function defaultData(type, extra = {}) {
     case 'luz': d.pos = [0, 2.6, 0]; d.color = '#ffcc88'; d.light = { intensity: 3, distance: 14 }; break;
     case 'spawn': d.tag = 'Player'; d.player = controllerFromPreset('inercia'); break;
     case 'enemigo': d.tag = 'Enemigo'; d.scl = [1.4, 1.8, 1]; d.enemy = { hp: 3, speed: 2.2, damage: 10, range: 16 }; d.asset = ''; d.sprite = { ...SPRITE_DEFAULTS, proc: 'demonio_andar', billboard: 'vertical' }; break;
+    case 'npc': d.tag = 'NPC'; d.name = 'NPC'; d.npc = { ...NPC_DEFAULTS }; d.asset = ''; ponerLogica(d); break;
     case 'pickup': d.pickup = { kind: 'salud', amount: 25 }; d.scl = [0.7, 0.7, 0.7]; d.sprite = { ...SPRITE_DEFAULTS }; break;
     case 'objeto': d.tag = 'Recogible'; d.item = { id: 'botiquin_obj', qty: 1 }; d.scl = [0.6, 0.6, 0.6]; break;
     case 'trigger': d.tag = 'Trigger'; d.pos = [0, 1, 0]; d.scl = [3, 2, 3]; d.color = '#ff9a2a'; d.events = []; break;
@@ -266,6 +270,9 @@ export async function buildVisual(g, d) {
       g.add(editorOnly(cone), editorOnly(body));
       break;
     }
+    case 'npc':
+      if (!d.asset) { g.add(buildPersona({ ...NPC_DEFAULTS, ...(d.npc || {}) })); break; }
+    // falls through (con una imagen propia se dibuja como sprite)
     case 'enemigo': case 'pickup': case 'sprite': {
       const sp = { ...SPRITE_DEFAULTS, ...(d.sprite || {}) };
       let src = null;
@@ -292,6 +299,7 @@ export async function buildVisual(g, d) {
         if (sp.billboard === 'vertical') g.userData.billboardY = obj;
       }
       if (d.type === 'sprite') obj.scale.x = aspect;
+      if (d.type === 'npc') obj.scale.set(1.75 * aspect, 1.75, 1);
       if (!tex) mat.color.set('#ff00ff');
       g.add(obj);
       g.userData.sprite = obj;

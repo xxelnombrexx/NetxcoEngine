@@ -95,7 +95,8 @@ export class Vehicle {
     const K = VEHICLE_KINDS[kind] || VEHICLE_KINDS.sedan;
     this.g = g; this.kind = kind; this.K = K;
     this.pos = g.position; this.yaw = g.rotation.y; this.pitch = 0; this.roll = 0;
-    this.speed = 0; this.steer = 0; this.hp = opts.hp ?? 100; this.max = opts.speed || K.speed; this.acc = K.acc;
+    this.speed = 0; this.steer = 0; this.hp = opts.hp ?? 100; this.base = opts.speed || K.speed; this.max = this.base; this.acc = this.acc0 = opts.acc || K.acc;
+    this.log = !!opts.log; this.golpe = 0;   // log: su lógica con bloques decide cuánta resistencia pierde
     this.r = K.radius; this.len = K.len; this.hit = 0; this.dead = false; this._p = new THREE.Vector3();
   }
   get fwd() { return { x: -Math.sin(this.yaw), z: -Math.cos(this.yaw) }; }
@@ -118,7 +119,7 @@ export class Vehicle {
     world.collide(p, this.r, this.pos.y, 1.4);
     const pushed = Math.hypot(p.x - bx, p.z - bz);
     this.crash = 0;
-    if (pushed > 0.02 && Math.abs(sp) > 1.5) { this.crash = Math.abs(sp); this.hp -= Math.max(0, Math.abs(sp) - 4) * 1.6; this.speed *= -0.25; this.hit = 0.4; }
+    if (pushed > 0.02 && Math.abs(sp) > 1.5) { this.crash = Math.abs(sp); this.golpe = Math.max(0, Math.abs(sp) - 4) * 1.6; if (!this.log) this.hp -= this.golpe; this.speed *= -0.25; this.hit = 0.4; }
     else if (pushed > 0.02) this.speed *= 0.6;
     // terreno: altura del frente y de atrás → inclinación (los cerros de Valparaíso)
     const hl = this.len * 0.4;

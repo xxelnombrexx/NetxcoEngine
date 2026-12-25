@@ -4,8 +4,10 @@
 import { EVENT_ACTIONS } from './events.js';
 import { dataIns, outsOf } from './logic.js';
 import { J_LEER } from './jugador.js';
+import { EL_LEER } from './elementos.js';
 import { DATOS, conversion, valorDe, compilarCondicion } from './logicdata.js';
 
+const LEER = { ...J_LEER, ...EL_LEER };
 export const TOPE_PASOS = 4000;   // bloques por cuadro antes de cortar un círculo sin Esperar
 
 /** prepara el grafo G del objeto g. Devuelve { nodos: Map id → bloque listo, vars } */
@@ -48,9 +50,9 @@ export function prepararGrafo(E, g, G) {
       if (conv) return de === tipo ? get : () => conv(get());
       E.avisar(`"${d.name}": un cable de datos no calza con la entrada "${k}"`);
     }
-    if (c?.n.k === 'cuando' && J_LEER[c.n.t]) {   // dato que trae el propio disparador (cuánto daño…)
-      const lee = J_LEER[c.n.t], P = E.ctx.play, conv = conversion('num', tipo);
-      if (conv) return tipo === 'num' ? () => lee(P) : () => conv(lee(P));
+    if (c?.n.k === 'cuando' && LEER[c.n.t]) {   // dato que trae el propio disparador (cuánto daño…)
+      const lee = LEER[c.n.t], P = E.ctx.play, conv = conversion('num', tipo);
+      if (conv) return tipo === 'num' ? () => lee(P, g) : () => conv(lee(P, g));
     }
     if (tipo === 'obj') { const o = E.refObjeto(escrito, g); return () => o; }
     if (typeof escrito === 'string' && escrito.includes('{')) return tipo === 'text' ? () => E.text(escrito, L) : () => valorDe(tipo, E.text(escrito, L));
@@ -90,7 +92,7 @@ export function prepararGrafo(E, g, G) {
     return () => {
       for (let i = 0; i < vivos.length; i++) p[vivos[i][0]] = vivos[i][1]();
       if (lista) lista[0] = uno();
-      E.hacer(g, n.t, p, lista || (!A.target ? null : donde === 'self' ? propio : E.resolve(donde, g)));
+      if (E.hacer(g, n.t, p, lista || (!A.target ? null : donde === 'self' ? propio : E.resolve(donde, g))) === false) return;   // p. ej. mochila llena
       seguir(sigue);
     };
   };

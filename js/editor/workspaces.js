@@ -4,7 +4,7 @@ import { h } from './dom.js';
 import { prefs, applyPrefs, PrefsWindow, WS_INFO, icon, uiZoom } from './prefs.js';
 import { defaultData, TYPES } from '../core/gameobject.js';
 import { EVENT_TRIGGERS, EVENT_ACTIONS, EVENT_PRESETS, emptyEvent } from '../core/events.js';
-import { FSM_TEMPLATES, emptyFsm } from '../core/fsm.js';
+import { FSM_TEMPLATES } from '../core/fsm.js';
 import { StatusBar } from './statusbar.js';
 import { NodeEditor } from './nodeeditor.js';
 import { RenderPanel } from './renderpanel.js';
@@ -13,6 +13,7 @@ import { Lienzo2D } from './lienzo2d.js';
 import { LogicGraph } from './logicgraph.js';
 import { LogicVars } from './logicvars.js';
 import { J_TOPES, ponerLogicaJugador } from '../core/jugador.js';
+import { ELEMENTOS, ponerLogica, tieneOriginal } from '../core/elementos.js';
 import { eventsToLogic, emptyLogic } from '../core/logic.js';
 
 const LKEY = 'nextco_wslayouts';
@@ -311,6 +312,7 @@ export class Workspaces {
 }
 
 // ======================= espacio Lógica: eventos y estados como bloques conectados =======================
+const ESTADOS = { idle: 'vigila', persecucion: 'persigue', ataque: 'ataca', herido: 'herido', muerto: 'muerto', quieto: 'quieto', espera: 'espera', patrulla: 'camina', mira: 'mira al jugador', habla: 'habla', sigue: 'sigue al jugador', huye: 'huye' };
 class LogicView {
   constructor(app, ws) {
     this.app = app; this.ws = ws; this.isOpen = false;
@@ -320,27 +322,35 @@ class LogicView {
   open() { this.isOpen = true; this.el.classList.remove('hidden'); document.body.classList.add('logic-on'); this._sel = undefined; this.render(); }
   close() { this.isOpen = false; this.el.classList.add('hidden'); document.body.classList.remove('logic-on'); }
   tick() { if (!this.isOpen) return; const j = !!this.app.playing; if (this._sel !== this.app.selected || this._jug !== j || this._loaded !== this.ent() || this._st !== this.app.settings || this._num !== this.numeros()) this.render();   // también tras deshacer, que cambia los datos por otros
-    this.lg?.vivo();
+    this.lg?.vivo(); if (j && this.ahora) { const t = this.estadoAhora(); if (this.ahora.textContent !== t) this.ahora.textContent = t; }
   }
+  /** en vivo: qué está haciendo el elemento */
+  estadoAhora() { const rt = this.app.objects.get(this.app.selected)?.userData.rt, e = rt?.sm?.current || rt?.estado; return e ? 'Ahora: ' + (ESTADOS[e] || e) : ''; }
   /** números del controlador que se ven en los bloques: si cambian en el inspector, se vuelven a dibujar */
-  numeros() { const d = this.ent(); if (d?.type !== 'spawn') return ''; let s = ''; for (const k in J_TOPES) s += d.player?.[k] + '|'; return s; }
-  restaurarJugador() {
-    const d = this.ent(); if (d?.type !== 'spawn') return;
+  numeros() {
+    const d = this.ent(), f = d?.fsm;
+    let s = f ? f.initial + f.enabled + f.states.map(q => q.name + q.action + JSON.stringify(q.params)) + JSON.stringify(f.transitions) : '';   // la máquina de estados también se edita en su panel
+    if (tieneOriginal(d)) return s + JSON.stringify(d[ELEMENTOS[d.type].dato]);
+    if (d?.type !== 'spawn') return s;
+    for (const k in J_TOPES) s += d.player?.[k] + '|'; return s; }
+  restaurar() {
+    const d = this.ent(), spawn = d?.type === 'spawn'; if (!spawn && !tieneOriginal(d)) return;
     if (this.app.playing) return this.app.ui.toast('Detén el juego para cambiar la lógica');
-    ponerLogicaJugador(d, true); this._loaded = null; this.changed(); this.app.ui.renderInspector(); this.app.ui.toast('Lógica original del jugador restaurada. Tus otros bloques siguen ahí', 3200);
+    if (spawn) ponerLogicaJugador(d, true); else ponerLogica(d, true);
+    this._loaded = null; this.changed(); this.app.ui.renderInspector(); this.app.ui.toast('Lógica original restaurada. Tus otros bloques siguen ahí', 3200);
   }
   ent() { return this.app.objects.get(this.app.selected)?.userData.entity || null; }
   changed() { this.app.changed(); this.render(); if (this.app.ui.current === 'events' || this.app.ui.current === 'fsm') this.app.ui.refresh(); }
   render() {
     const app = this.app, d = this.ent(); this._sel = app.selected; this._jug = !!app.playing; this._st = app.settings;
-    // el Spawn muestra cómo funciona el jugador. Se agrega sin contar como cambio: el juego anda igual con o sin él
-    if (d?.type === 'spawn' && !app.playing) ponerLogicaJugador(d);
+    // cada elemento con comportamiento propio muestra cómo funciona. Se agrega sin contar como cambio: el juego anda igual con o sin él
+    if (d && !app.playing) { if (d.type === 'spawn') ponerLogicaJugador(d); else ponerLogica(d); }
     this._num = this.numeros(); const numCambio = this._loaded === d && this._numPrev !== this._num; this._numPrev = this._num;
     const lg = this.lg ||= new LogicGraph(app);
     const vars = this.vars ||= new LogicVars(app, lg);
     // la lista de eventos antigua pasa a bloques con cables la primera vez que se abre aquí (funcionan igual)
     if (d?.events?.length && !app.playing) { eventsToLogic(d.events, d.logic ||= emptyLogic()); const n = d.events.length; d.events = []; app.changed(); app.ui.toast(`${n} evento(s) de "${d.name}" pasaron a bloques con cables`, 4000); }
-    const withLogic = [...app.objects.values()].map(g => g.userData.entity).filter(e => e.logic?.nodes?.length || e.events?.length || e.fsm || e.type === 'spawn');
+    const withLogic = [...app.objects.values()].map(g => g.userData.entity).filter(e => e.logic?.nodes?.length || e.events?.length || e.fsm || e.type === 'spawn' || tieneOriginal(e));
     const railBtn = (ic, label, fn, cls = '') => { const b = h('button', { class: 'lg-rb ' + cls, title: label, 'aria-label': label, onclick: () => fn(b) }, ic); return b; };
     const need = (fn) => (b) => { if (!d) return app.ui.toast('Elige un objeto en la escena o en la Jerarquía'); if (app.playing) return app.ui.toast('Detén el juego para cambiar la lógica'); fn(b); };
     const rail = h('div', { class: 'lg-rail' },
@@ -354,7 +364,7 @@ class LogicView {
       railBtn('🗑', 'Borrar el bloque (Supr)', () => lg.delSel()),
       railBtn('⤢', 'Encuadrar (F)', () => lg.fit()),
       h('div', { class: 'lg-sep' }),
-      railBtn('🧠', 'Máquina de estados', need(() => { if (!d.fsm) { d.fsm = emptyFsm(); app.changed(); } app.ui.open('fsm'); })),
+      railBtn('🧠', 'Agregar un ESTADO (máquina de estados)', need(() => { lg.est.agregar(); this.changed(); requestAnimationFrame(() => lg.fit()); }), 'lg-k-estado'),
       railBtn('☰', 'Jerarquía', () => app.ui.toggleDock('left')));
     const F = d?.fsm;
     const head = h('div', { class: 'lg-head' },
@@ -364,9 +374,10 @@ class LogicView {
         h('option', { value: '' }, withLogic.length ? `Objetos con lógica (${withLogic.length})…` : 'Ningún objeto tiene lógica aún'),
         ...withLogic.map(e => h('option', { value: e.id, selected: d?.id === e.id || null }, `${TYPES[e.type]?.icon || ''} ${e.name}`))),
       F ? h('button', { class: 'lg-fsm', onclick: () => app.ui.open('fsm') }, `🧠 ${F.states.length} estados${F.enabled === false ? ' (apagada)' : ''}`) : null,
-      d?.type === 'spawn' && !app.playing ? h('button', { class: 'lg-fsm', onclick: () => this.restaurarJugador() }, '↺ Restaurar la original') : null,
+      app.playing ? this.ahora = h('span', { class: 'lg-ahora' }) : null,
+      d && !app.playing && (d.type === 'spawn' || tieneOriginal(d)) ? h('button', { class: 'lg-fsm', onclick: () => this.restaurar() }, '↺ Restaurar la original') : null,
       d && !app.playing ? h('span', { class: 'lg-recipes' }, 'Recetas:', ...Object.values(EVENT_PRESETS).map(pr => h('button', { onclick: () => { eventsToLogic([structuredClone(pr.ev)], d.logic ||= emptyLogic()); if (pr.ev.on === 'usar' && d.tag === 'Untagged') d.tag = 'Interactuable'; app.changed(); lg.load(d); } }, pr.label)),
-        ...Object.values(FSM_TEMPLATES).slice(0, 3).map(t => h('button', { onclick: () => { d.fsm = structuredClone(t.fsm); this.changed(); } }, t.label))) : null);
+        ...Object.values(FSM_TEMPLATES).slice(0, 3).map(t => h('button', { onclick: () => { d.fsm = structuredClone(t.fsm); this._loaded = null; this.changed(); } }, t.label))) : null);
     const graph = h('div', { class: 'lg-graph lg-cables' });
     if (!d) graph.append(h('div', { class: 'lg-empty' }, h('b', {}, 'Elige un objeto'), h('p', {}, 'Toca un objeto en la escena o en la Jerarquía para armar su lógica con bloques y cables: CUANDO → SI / ESPERAR / REPETIR → HACER.'),
       withLogic.length ? h('div', { class: 'lg-chips' }, ...withLogic.map(e => h('button', { onclick: () => app.select(e.id) }, `${TYPES[e.type]?.icon || ''} ${e.name}`))) : null));

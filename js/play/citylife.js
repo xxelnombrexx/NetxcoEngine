@@ -2,10 +2,10 @@
 // manejables, policía con nivel de búsqueda (estrellas), dinero y misiones encadenadas.
 // Funciona sobre cualquier Mapa OSM (o sin mapa: solo vehículos y misiones).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVehicleMesh, Vehicle, VEHICLE_KINDS, CAR_COLORS } from '../game/vehicles.js';
-import { r32Material } from '../map/retro32.js';
+import { buildPersona as buildPed, andarPersona } from '../game/personas.js';
 import { Emitter, presetConfig } from '../core/particles.js';
+import { conGrafo } from '../core/elementos.js';
 import { audio } from '../core/audio.js';
 import { mapImage } from '../map/minimap.js';
 
@@ -78,31 +78,6 @@ class RoadNet {
   }
 }
 
-// ---------------------------------------------------------------- peatones (low-poly, colores por vértice)
-const SKIN = ['#efcfae', '#d9a77c', '#a8714a', '#6e4630', '#f3dcc4'];
-const SHIRT = ['#c8332b', '#2f6fb5', '#e8e2d0', '#4d8f5a', '#e0a22a', '#8a3f8f', '#2b2b2b', '#d96a2b', '#5fa7c7', '#f2efe6'];
-const PANTS = ['#26314a', '#3a3a3a', '#5b4a3a', '#1f2a44', '#6b6b6b'];
-let PED_MAT = null;
-function colorBox(w, h, d, x, y, z, color) {
-  const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(x, y, z); g.deleteAttribute('uv');
-  const c = new THREE.Color(color), n = g.attributes.position.count, col = new Float32Array(n * 3), nor = g.attributes.normal;
-  for (let i = 0; i < n; i++) { const k = nor.getY(i) > 0.5 ? 1.1 : nor.getY(i) < -0.5 ? 0.6 : Math.abs(nor.getX(i)) > 0.5 ? 0.85 : 1; col[i * 3] = Math.min(1, c.r * k); col[i * 3 + 1] = Math.min(1, c.g * k); col[i * 3 + 2] = Math.min(1, c.b * k); }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
-}
-function buildPed() {
-  PED_MAT ||= r32Material(new THREE.MeshLambertMaterial({ vertexColors: true }), { affine: false });
-  const skin = pick(SKIN), shirt = pick(SHIRT), pants = pick(PANTS), hair = pick(['#1a1410', '#3b2a1c', '#7a5a3a', '#d9c39a', '#2a2a2a']);
-  const body = mergeGeometries([
-    colorBox(0.46, 0.6, 0.26, 0, 1.12, 0, shirt), colorBox(0.13, 0.56, 0.15, -0.3, 1.12, 0, shirt), colorBox(0.13, 0.56, 0.15, 0.3, 1.12, 0, shirt),
-    colorBox(0.11, 0.12, 0.12, -0.3, 0.8, 0, skin), colorBox(0.11, 0.12, 0.12, 0.3, 0.8, 0, skin),
-    colorBox(0.26, 0.28, 0.26, 0, 1.58, 0, skin), colorBox(0.28, 0.09, 0.28, 0, 1.74, 0.01, hair), colorBox(0.4, 0.12, 0.24, 0, 0.86, 0, pants),
-  ]);
-  const leg = colorBox(0.17, 0.8, 0.19, 0, -0.4, 0, pants);
-  const g = new THREE.Group(), b = new THREE.Mesh(body, PED_MAT), l1 = new THREE.Mesh(leg, PED_MAT), l2 = new THREE.Mesh(leg, PED_MAT);
-  l1.position.set(-0.11, 0.82, 0); l2.position.set(0.11, 0.82, 0);
-  g.add(b, l1, l2); g.userData.legs = [l1, l2];
-  return g;
-}
 function buildCash() {
   const g = new THREE.Group();
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.3), new THREE.MeshBasicMaterial({ color: '#3fbf5a' }));
@@ -113,17 +88,19 @@ function buildCash() {
 
 // ---------------------------------------------------------------- Ciudad viva
 export class CityLife {
-  constructor(play, cfg, vehicles, missions) {
-    this.p = play; this.cfg = { ...LIFE_DEFAULTS, ...(cfg || {}) };
+  constructor(play, cfg, vehicles, missions, cfgG = null) {
+    this.p = play; play.life = this; this.cfg = { ...LIFE_DEFAULTS, ...(cfg || {}) };
+    const propia = cfgG && conGrafo(cfgG.userData.entity);   // con su lógica a la vista, cada cosa la activa un bloque
+    if (propia) { cfgG.userData.rt = { life: this, d: this.cfg }; this.cfg = { ...this.cfg, traffic: 0, peds: 0, money: 0, police: false }; }
     this.scene = play.app.engine.scene; this.root = new THREE.Group(); this.root.name = 'CiudadViva'; this.scene.add(this.root);
     this.net = play.mapCity && !play.mapCity.isStreamer && play.mapCity.data?.roads?.length ? new RoadNet(play.mapCity) : null;
     this.cars = []; this.peds = []; this.police = []; this.cash = []; this.wrecks = [];
     this.driving = null; this.heat = 0; this.lastSeen = 99; this.bustT = 0; this.spawnCd = 0; this.camOff = 0; this.t = 0;
     this.vars = play.events.vars; if (this.vars.dinero === undefined) this.vars.dinero = this.cfg.startMoney;
     // vehículos colocados en el editor (estacionados, se pueden manejar)
-    this.parked = vehicles.map(g => { const d = g.userData.entity, v = new Vehicle(g, d.vehicle?.kind || 'sedan'); v.parked = true; v.locked = !!d.vehicle?.locked; return v; });
+    this.parked = vehicles.map(g => { const d = g.userData.entity, v = new Vehicle(g, d.vehicle?.kind || 'sedan', { speed: +d.vehicle?.speed, acc: +d.vehicle?.acc, log: conGrafo(d) }); g.userData.rt = v; v.parked = true; v.locked = !!d.vehicle?.locked; return v; });
     // misiones en orden
-    this.missions = missions.map(g => ({ g, d: { ...MISSION_DEFAULTS, ...(g.userData.entity.mission || {}) } })).sort((a, b) => a.d.order - b.d.order);
+    this.missions = missions.map(g => (g.userData.rt = { g, life: this, log: conGrafo(g.userData.entity), d: { ...MISSION_DEFAULTS, ...(g.userData.entity.mission || {}) } })).sort((a, b) => a.d.order - b.d.order);
     for (const m of this.missions) m.g.visible = false;
     this.mi = -1; this.mTime = 0; this.mDone = false;
     // efectos
@@ -133,6 +110,7 @@ export class CityLife {
     this.q = new THREE.Quaternion(); this.light = new THREE.PointLight('#ffb060', 0, 30); this.scene.add(this.light);
     this.world = { collide: (p, r, f, h) => { play.collide(p, r, f, h, true); this.pushOut(p, r, this._self); }, ground: (x, z, y) => play.groundAt(x, z, 0.3, y + 1.3) };
     this.voices = {};
+    if (propia) play.events.trigger(cfgG, 'c_empieza');
     this.startMission(0);
   }
   dispose() {
@@ -231,9 +209,7 @@ export class CityLife {
       const q = this.pedPos(pd), y = this.p.city ? this.p.city.heightAt(q.x, q.z) : 0;
       g.position.set(q.x, y, q.z);
       const yaw = Math.atan2(-q.dx, -q.dz); g.rotation.y += angDiff(yaw, g.rotation.y) * (1 - Math.exp(-10 * dt));
-      pd.ph += dt * pd.v * 5.2;
-      const sw = Math.sin(pd.ph) * Math.min(0.75, pd.v * 0.32), L = g.userData.legs; L[0].rotation.x = sw; L[1].rotation.x = -sw;
-      g.children[0].position.y = Math.abs(Math.cos(pd.ph)) * 0.04 * pd.v;
+      pd.ph = andarPersona(g, pd.ph, pd.v, dt);
       // atropello
       if (drv && Math.abs(drv.speed) > 3.5) {
         const dd = Math.hypot(drv.pos.x - q.x, drv.pos.z - q.z);
@@ -305,17 +281,30 @@ export class CityLife {
       this.p.message('¡Auto robado!', 1200);
       if (this.police.some(x => x.v.pos.distanceTo(this.p.pos) < 40)) this.crime(1);
     } else {
-      if (v.locked) { this.p.message('Está cerrado con llave', 1200); this.p.sfx('error', 0.5); return true; }
-      this.parked.splice(this.parked.indexOf(v), 1);
+      if (v.log) { this.p.events.trigger(v.g, 'v_subir'); return true; }
+      if (v.locked) { this.cerrado(); return true; }
     }
+    this.alVolante(v); return true;
+  }
+  cerrado() { this.p.message('Está cerrado con llave', 1200); this.p.sfx('error', 0.5); }
+  /** bloque "Subir al vehículo": false si no se puede */
+  subir(v) {
+    if (this.driving || v.dead || !this.p.fsm.is('jugando')) return false;
+    if (v.locked) { this.cerrado(); return false; }
+    this.alVolante(v);
+  }
+  alVolante(v) {
+    const i = this.parked.indexOf(v); if (i >= 0) this.parked.splice(i, 1);
     this.driving = v; v.parked = false;
     this.p.ui.classList.add('driving');
     this.p.hands.clear?.();
     this.p.sfx('puerta', 0.4, 1.8);
     this.camOff = 0;
     const cam = this.p.app.engine.gameCam; cam.rotation.order = 'YXZ';
-    return true;
   }
+  /** daño a un vehículo colocado: con su lógica a la vista, lo decide "Al recibir un golpe" */
+  golpear(v, n) { if (!v.log) { v.hp -= n; return; } v.golpe = n; this.p.events.trigger(v.g, 'v_choca'); }
+  romper(v) { if (v.exploded || v.roto) return; v.dead = v.roto = true; v.speed = 0; this.p.events.trigger(v.g, 'v_rompe'); }
   exitCar() {
     const v = this.driving; if (!v) return;
     if (Math.abs(v.speed) > 6) { this.p.message('Frena para bajarte', 900); return; }
@@ -335,14 +324,16 @@ export class CityLife {
   // cuadro de conducción: reemplaza al movimiento a pie
   driveStep(dt) {
     const v = this.driving, inp = this.p.input, cam = this.p.app.engine.gameCam;
-    if (inp.use) { this.exitCar(); return; }
-    const thr = inp.move.y, steer = inp.move.x, hand = inp.fire;
+    if (inp.use) { if (!v.log) this.exitCar(); else this.p.events.trigger(v.g, 'v_bajar'); return; }
+    let thr = inp.move.y, steer = inp.move.x, base = v.base; const hand = inp.fire;
+    if (v.log) { v.maneja = false; this.p.events.trigger(v.g, 'v_conduce'); if (this.driving !== v) return; if (v.maneja) base = v.tope; else thr = steer = 0; }
     if (inp.jump) this.p.sfx('bocina', 0.8);
-    const boost = (inp.sprintHeld || this.p.sprintOn) ? 1.25 : 1; v.max = v.K.speed * boost;
+    const boost = (inp.sprintHeld || this.p.sprintOn) ? 1.25 : 1; v.max = base * boost;
     this._self = v; v.step(dt, thr, steer, hand, this.world); this._self = null;
+    if (v.log && v.crash) { this.p.events.trigger(v.g, 'v_choca'); if (this.driving !== v) return; if (v.hp <= 0) { v.dead = true; v.hp = 0; } }
     if (v.crash > 7) { this.p.sfx('choque', Math.min(1, v.crash / 18)); this.p.shakeAdd(Math.min(0.7, v.crash / 20)); }
     if (v.hp < 35 && Math.random() < dt * 8) this.smoke.spawn(1, new THREE.Vector3(v.pos.x - Math.sin(v.yaw) * v.len * 0.4, v.pos.y + 1, v.pos.z - Math.cos(v.yaw) * v.len * 0.4), this.q);
-    if (v.dead && !v.exploded) { this.explode(v, true); return; }
+    if (v.dead && !v.exploded) { if (!v.log) this.explode(v, true); else this.romper(v); if (this.driving !== v) return; }
     // cámara de persecución (se puede girar arrastrando; vuelve sola)
     const look = inp.look.x; inp.look.set(0, 0);
     if (Math.abs(look) > 1e-4) { this.camOff -= look * 1.4; this.camHold = 1.2; } else if ((this.camHold -= dt) <= 0) this.camOff = damp(this.camOff, 0, 2.5, dt);
@@ -416,7 +407,7 @@ export class CityLife {
       // embestir al jugador
       if (this.driving) {
         const D = this.driving, ex = D.pos.x - v.pos.x, ez = D.pos.z - v.pos.z, dd = Math.hypot(ex, ez), rr = D.r + v.r;
-        if (dd < rr && dd > 0.01) { D.pos.x += ex / dd * (rr - dd); D.pos.z += ez / dd * (rr - dd); const imp = Math.abs(v.speed - D.speed * Math.cos(angDiff(v.yaw, D.yaw))); if (imp > 3) { D.hp -= imp * 0.6; this.p.sfx('choque', 0.7); this.p.shakeAdd(0.3); } }
+        if (dd < rr && dd > 0.01) { D.pos.x += ex / dd * (rr - dd); D.pos.z += ez / dd * (rr - dd); const imp = Math.abs(v.speed - D.speed * Math.cos(angDiff(v.yaw, D.yaw))); if (imp > 3) { this.golpear(D, imp * 0.6); this.p.sfx('choque', 0.7); this.p.shakeAdd(0.3); } }
       }
       // disparar desde la patrulla
       const ce = new THREE.Vector3(v.pos.x, v.pos.y + 1.6, v.pos.z), los = d < 60 && !this.p.blocked(ce, eye);
@@ -425,7 +416,7 @@ export class CityLife {
         pc.shootT = Math.max(0.6, 1.6 - stars * 0.15);
         this.p.sfx('disparo', Math.max(0.15, 0.7 - d / 50), 1.15);
         this.p.pfx?.muzzle(ce, eye.clone().sub(ce).normalize());
-        if (Math.random() < 0.3 + stars * 0.06) { if (this.driving) this.driving.hp -= 5 + stars; else { if (this.p.spawnG) this.p.events.trigger(this.p.spawnG, 'disparo'); this.p.damage(4 + stars * 2); } }
+        if (Math.random() < 0.3 + stars * 0.06) { if (this.driving) this.golpear(this.driving, 5 + stars); else { if (this.p.spawnG) this.p.events.trigger(this.p.spawnG, 'disparo'); this.p.damage(4 + stars * 2); } }
       }
     }
     // sirena (una sola, por la patrulla más cercana)
@@ -470,7 +461,7 @@ export class CityLife {
     if (o.a && o.state !== undefined) { this.killPed(o, 'bala'); this.p.pfx?.blood(best.point, eye.clone().sub(best.point)); }
     else if (o.v && o.shootT !== undefined) { o.v.hp -= 14; this.crime(0.6); this.p.pfx?.impact(best.point, eye.clone().sub(best.point)); }
     else if (o.a) { o.hp -= 14; o.stopT = 4; if (o.hp <= 0) this.wreckTraffic(o); this.p.pfx?.impact(best.point, eye.clone().sub(best.point)); }
-    else { o.hp -= 14; if (o.hp <= 0) this.explode(o, false); this.p.pfx?.impact(best.point, eye.clone().sub(best.point)); }
+    else { this.golpear(o, 14); if (o.hp <= 0) { if (o.log) this.romper(o); else this.explode(o, false); } this.p.pfx?.impact(best.point, eye.clone().sub(best.point)); }
     return best.point;
   }
   melee(range, dmg) {
@@ -493,31 +484,49 @@ export class CityLife {
     const m = this.mission; if (!m) return;
     m.g.visible = true; this.mTime = m.d.time || 0;
     if (m.d.kind === 'escapar') this.heat = Math.max(this.heat, (m.d.stars || 2) + 0.5);
-    setTimeout(() => { if (this.mission === m) { this.p.message(`MISIÓN ${i + 1}: ${m.d.title.toUpperCase()}\n${m.d.text}`, 4200); this.p.sfx('interruptor', 0.7, 0.7); } }, i === 0 ? 1800 : 300);
+    m.agotado = false; m.radio = m.d.radius;
+    if (m.log) this.p.events.trigger(m.g, 'm_empieza'); else this.anunciar(m, m.d.text);
+  }
+  anunciar(m, texto) {
+    const i = this.missions.indexOf(m);
+    setTimeout(() => { if (this.mission === m) { this.p.message(`MISIÓN ${i + 1}: ${m.d.title.toUpperCase()}\n${texto}`, 4200); this.p.sfx('interruptor', 0.7, 0.7); } }, i === 0 ? 1800 : 300);
   }
   updateMission(dt) {
     const m = this.mission; if (!m || this.mDone) return;
     const g = m.g, d = m.d, P = this.p.pos;
     g.rotation.y += dt * 1.5;
-    const near = Math.hypot(g.position.x - P.x, g.position.z - P.z) < d.radius && Math.abs(g.position.y - P.y) < 8;
+    if (m.log) { m.revisa = false; this.p.events.trigger(g, 'm_activa'); if (this.mDone || this.mission !== m) return; }
+    const revisa = !m.log || m.revisa, near = Math.hypot(g.position.x - P.x, g.position.z - P.z) < m.radio && Math.abs(g.position.y - P.y) < 8;
     let ok = false;
-    if (d.kind === 'llegar') ok = near;
+    if (!revisa) { /* nadie pidió revisar el objetivo */ }
+    else if (d.kind === 'llegar') ok = near;
     else if (d.kind === 'conducir') ok = near && !!this.driving;
     else if (d.kind === 'escapar') ok = this.stars === 0;
     else if (d.kind === 'dinero') ok = this.money >= d.goal;
-    if (d.kind === 'conducir' && near && !this.driving && !this._warn) { this._warn = true; this.p.message('Tienes que llegar en un vehículo', 1500); setTimeout(() => { this._warn = false; }, 3000); }
+    if (revisa && d.kind === 'conducir' && near && !this.driving && !this._warn) { this._warn = true; this.p.message('Tienes que llegar en un vehículo', 1500); setTimeout(() => { this._warn = false; }, 3000); }
     if (ok) return this.completeMission();
-    if (d.time > 0) {
+    if (d.time > 0 && !m.agotado) {
       this.mTime -= dt;
-      if (this.mTime <= 0) { this.p.message('MISIÓN FALLIDA · se acabó el tiempo', 2600); this.p.sfx('error', 0.7); this.mTime = d.time; }
+      if (this.mTime <= 0) { if (m.log) { this.mTime = 0; m.agotado = true; this.p.events.trigger(g, 'm_tiempo'); } else this.reintentar(m, d.time); }
     }
+  }
+  reintentar(m, seg) {
+    if (this.mission !== m) return;
+    this.p.message('MISIÓN FALLIDA · se acabó el tiempo', 2600); this.p.sfx('error', 0.7); this.mTime = seg; m.agotado = false;
   }
   completeMission() {
     const m = this.mission; this.mDone = true;
-    this.addMoney(m.d.reward);
-    this.p.sfx('pickup', 0.9, 0.7); setTimeout(() => this.p.sfx('moneda', 0.9), 180);
-    this.p.message(`¡MISIÓN CUMPLIDA!\n+${fmtMoney(m.d.reward)}`, 3000);
+    if (m.log) this.p.events.trigger(m.g, 'm_cumple'); else this.premiar(m, m.d.reward);
     this.p.emitGlobal?.('mision_' + m.d.order);
+    if (!m.log) this.siguiente(m);
+  }
+  premiar(m, dinero) {
+    this.addMoney(dinero);
+    this.p.sfx('pickup', 0.9, 0.7); setTimeout(() => this.p.sfx('moneda', 0.9), 180);
+    this.p.message(`¡MISIÓN CUMPLIDA!\n+${fmtMoney(dinero)}`, 3000);
+  }
+  siguiente(m) {
+    if (this.mission !== m || !this.mDone || m.sigue) return; m.sigue = true;
     const last = m.d.final || this.mi >= this.missions.length - 1;
     setTimeout(() => {
       if (!this.p.active) return;
@@ -532,7 +541,7 @@ export class CityLife {
     if (this.net) { this.updateTraffic(dt); this.updatePeds(dt); this.updateCash(dt); }
     this.updatePolice(dt);
     this.updateMission(dt);
-    for (const v of this.parked) if (!v.dead && v.hp <= 0) this.explode(v, false);
+    for (const v of this.parked) if (!v.dead && v.hp <= 0) { if (v.log) this.romper(v); else this.explode(v, false); }
     this.boom.update(dt, this.p.pos, this.q); this.smoke.update(dt, this.p.pos, this.q);
     this.light.intensity = Math.max(0, this.light.intensity - dt * 60);
     for (const pc of this.police) pc.v.sync(0);

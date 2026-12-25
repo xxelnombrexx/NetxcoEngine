@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { prepararGrafo, TOPE_PASOS } from './logicrun.js';
 import { J_ACCIONES, J_EVENTOS, hacerJugador } from './jugador.js';
+import { EL_ACCIONES, EL_EVENTOS, hacerElemento } from './elementos.js';
 import { JUGADOR, LECTURAS, aNum, aTexto, compilarCondicion, declaradas, nombresUsados, valorDe } from './logicdata.js';
 
 export const EVENT_TRIGGERS = {
@@ -30,6 +31,8 @@ export const EVENT_TRIGGERS = {
   cuadro:   'En cada cuadro (úsalo poco)',
   // v3.23: controles y sucesos del jugador (en el Spawn)
   ...J_EVENTOS,
+  // v3.24: lo que les pasa a los demás elementos
+  ...EL_EVENTOS,
 };
 export const EVENT_ACTIONS = {
   mensaje:    { label: 'Mostrar mensaje', params: ['texto'] },
@@ -55,7 +58,9 @@ export const EVENT_ACTIONS = {
   ui:         { label: 'Lienzo UI: mostrar/ocultar/alternar', params: ['accion', 'elemento'] },
   ui_texto:   { label: 'Lienzo UI: cambiar texto', params: ['elemento', 'texto'] },
   esperar:    { label: 'Esperar (segundos)', params: ['seg'] },
+  video:      { label: 'Video', target: true, params: ['modo'] },
   ...J_ACCIONES,
+  ...EL_ACCIONES,
 };
 const ZONE = ['entrar', 'salir', 'tocar', 'objeto_entra'];
 const KEY_ALIAS = { ' ': 'espacio', space: 'espacio', spacebar: 'espacio', intro: 'enter', return: 'enter', arrowup: 'arriba', arrowdown: 'abajo', arrowleft: 'izquierda', arrowright: 'derecha', escape: 'esc' };
@@ -79,7 +84,7 @@ export class EventSystem {
   constructor(ctx) {
     this.ctx = ctx; this.vars = {}; this.handlers = []; this.timers = []; this.tweens = new Map(); this.time = 0; this.dt = 0; this.steps = 0; this.lecturas = 0; this.hondura = 0; this.cuadro = 0;
     this.grafos = new Map();      // id del objeto → grafo preparado (el editor lo mira para iluminar los bloques)
-    this.por = Object.create(null); this.vigilados = [];
+    this.por = Object.create(null); this.vigilados = []; this.deObjeto = new Map();
     this.def = Object.create(null); this.usados = new Set(); this.avisos = []; this.conds = new Map();
     this.ms = 0; this.msCuadro = 0; this.bloques = 0; this._hondo = 0; this._ac = 0;
   }
@@ -87,7 +92,7 @@ export class EventSystem {
   init(objects) {
     this.dispose();
     this.handlers = []; this.timers = []; this.tweens.clear(); this.time = 0; this.dt = 0; this.avisos = []; this.grafos.clear(); this.conds.clear();
-    this.por = Object.create(null); this.vigilados = []; this.loopWarned = false;
+    this.por = Object.create(null); this.vigilados = []; this.deObjeto = new Map(); this.loopWarned = false;
     const all = [...objects], ents = all.map(g => g.userData.entity).filter(Boolean), decl = declaradas(this.ctx.app);
     // variables globales declaradas; las que nadie declara siguen siendo números que empiezan en 0
     this.def = Object.create(null);
@@ -119,6 +124,7 @@ export class EventSystem {
     if (on === 'variable' && !h.cond) h.cond = this.leerCond(h.ev.cond || h.ev.value);
     if (on === 'objeto_entra') { h.dentro = new Set(); h.antes = new Set(); }
     this.handlers.push(h); (this.por[on] ||= []).push(h);
+    let suyos = this.deObjeto.get(h.g); if (!suyos) this.deObjeto.set(h.g, suyos = Object.create(null)); (suyos[on] ||= []).push(h);
     if (VIGILAR.includes(on)) this.vigilados.push(h);
   }
   dispose() { if (this._key) removeEventListener('keydown', this._key); this._key = null; }
@@ -190,7 +196,7 @@ export class EventSystem {
   demasiados() { if (this.loopWarned) return; this.loopWarned = true; this.ctx.app?.console?.log?.(`⚠ Lógica: más de ${TOPE_PASOS} bloques en un cuadro (¿un círculo sin Esperar?). Se detuvo.`, 'warn'); }
 
   // eventos puntuales desde el juego
-  trigger(g, type) { for (const h of this.de(type)) if (h.g === g) this.fire(h); }
+  trigger(g, type) { const hs = this.deObjeto.get(g)?.[type]; if (hs) for (let i = 0; i < hs.length; i++) this.fire(hs[i]); }
   global(name) { for (const h of this.de('global')) if (h.ev.value === name) this.fire(h); }
   /** botón del Lienzo UI pulsado (por nombre; un disparador sin nombre responde a cualquiera) */
   uiButton(el) { const v = (x) => String(x || '').trim().toLowerCase(); for (const h of this.de('boton_ui')) if (!v(h.ev.value) || v(h.ev.value) === v(el?.name) || h.ev.value === el?.id) this.fire(h); }
@@ -207,7 +213,7 @@ export class EventSystem {
     for (const box of this.ctx.play?.colliders || []) { if (box.containsPoint(a)) continue; if (_ray.intersectBox(box, _hit) && _hit.distanceTo(a) < len - 0.4) return false; }
     return true;
   }
-  hasUse(g) { return this.de('usar').some(h => h.g === g && !(h.ev.once && h.fired)); }
+  hasUse(g) { return !!this.deObjeto.get(g)?.usar?.some(h => !(h.ev.once && h.fired)); }
 
   /** cambia una variable global desde fuera de los bloques (Lienzo UI, consola, eventos en lista) */
   setVar(name, op, val) {
@@ -246,6 +252,7 @@ export class EventSystem {
   hacer(self, tipo, p, targets) {
     const play = this.ctx.play, num = (k, d = 0) => { const n = parseFloat(p[k]); return isNaN(n) ? d : n; };
     if (tipo in J_ACCIONES) return hacerJugador(play, tipo, p, num);
+    if (tipo in EL_ACCIONES) return hacerElemento(this, self, tipo, p, targets, num);
     switch (tipo) {
       case 'mensaje': play.message(p.texto || '', 2200); break;
       case 'variable': if (p.nombre) this.setVar(p.nombre, p.op || '=', p.valor); break;
@@ -274,6 +281,7 @@ export class EventSystem {
       default: this.avisarJugador(tipo);
     }
   }
+  avisarTipo(tipo, dueno) { const k = 'tipo ' + tipo; if (!this.conds.has(k)) { this.conds.set(k, true); this.ctx.app?.console?.log?.(`⚠ Lógica: "${EVENT_ACTIONS[tipo].label}" solo funciona sobre un elemento de tipo ${dueno}.`, 'warn'); } return true; }
   avisarJugador(tipo) { if (this._avJ) return; this._avJ = true; this.ctx.app?.console?.log?.(`⚠ Lógica: "${EVENT_ACTIONS[tipo].label}" no se puede usar sobre el jugador.`, 'warn'); }
 
   act(kind, g, p, num) {
@@ -298,6 +306,7 @@ export class EventSystem {
         if (m.startsWith('act') || m === 'on') em.play(); else if (m.startsWith('des') || m === 'off') em.stop(); else em.burst();
         break;
       }
+      case 'video': { const v = g.userData.video; if (!v) break; if (p.modo === 'pausar') v.pause(); else { if (p.modo === 'reiniciar') v.currentTime = 0; v.play().catch(() => {}); } break; }
       case 'impulso': play.impulse(g, new THREE.Vector3(num('x'), num('y'), num('z'))); break;
       case 'estado': g.userData.brain?.event('global', p.evento); break;
       case 'sonido': play.sound(g, p.sonido, num('volumen', 1)); break;

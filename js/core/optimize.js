@@ -45,7 +45,7 @@ export function normalizePerf(p) {
 
 // Tipos que se mueven o que el juego controla: nunca se simplifican ni se
 // agrupan, porque su posición o su forma cambia mientras se juega.
-export const MOVIBLES = ['enemigo', 'objeto', 'pickup', 'particulas', 'sprite', 'video', 'spawn', 'vehiculo', 'vida', 'mision'];
+export const MOVIBLES = ['enemigo', 'npc', 'objeto', 'pickup', 'particulas', 'sprite', 'video', 'spawn', 'vehiculo', 'vida', 'mision'];
 
 export function esEstatico(d) {
   if (!d || MOVIBLES.includes(d.type)) return false;

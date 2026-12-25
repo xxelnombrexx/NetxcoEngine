@@ -8,7 +8,7 @@ const LAYOUT_KEY = 'nextco_layout';
 const PRIMS = ['cubo', 'plano', 'cilindro', 'esfera', 'cono', 'piramide', 'prisma', 'capsula', 'toroide', 'icosaedro', 'rampa', 'escalera', 'arco'];
 export const HIER_GROUPS = [
   ['Geometría', '▦', PRIMS],
-  ['Jugador y enemigos', '☺', ['spawn', 'enemigo', 'salida']],
+  ['Jugador y personajes', '☺', ['spawn', 'enemigo', 'npc', 'salida']],
   ['Objetos y pickups', '◇', ['objeto', 'pickup']],
   ['Luces', '☼', ['luz']],
   ['Efectos y lógica', '✺', ['particulas', 'sprite', 'quad', 'trigger', 'vacio']],

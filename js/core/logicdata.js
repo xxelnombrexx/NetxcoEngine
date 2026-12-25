@@ -114,7 +114,8 @@ export function posDe(E, o, out) {
   // los objetos de la escena cuelgan directo de la raíz (sin mover): su posición ya es la del mundo
   return o.parent === E.ctx.app?.engine?.root ? out.copy(o.position) : o.getWorldPosition(out);
 }
-const enemigoDe = (E, o) => { for (const e of E.ctx.play.enemies || []) if (e.g === o) return e; return null; };
+/** lo que el motor sabe de un elemento mientras se juega (vida, estado…) */
+const rtDe = (o) => o?.userData?.rt || null;
 
 const MATE = {
   '+': (a, b) => a + b, '-': (a, b) => a - b, '*': (a, b) => a * b, '/': (a, b) => b ? a / b : 0, resto: (a, b) => b ? ((a % b) + b) % b : 0,
@@ -129,15 +130,15 @@ const op = (T, k, def) => T[k] || T[def];
 const v3 = () => new THREE.Vector3();
 export const DATOS = {
   // --- leer el juego
-  salud:     { label: 'Salud de', cat: 'Leer', ins: [['de', 'de', 'obj', 'jugador']], outs: [['Salud', 'num'], ['Máxima', 'num']], opts: [], help: 'Del jugador o de un enemigo.',
-    hacer: (E, x) => [() => { const o = x.de(); return o === JUGADOR ? E.ctx.play.hp : enemigoDe(E, o)?.hp ?? 0; }, () => { const o = x.de(); return o === JUGADOR ? E.ctx.play.game?.hpMax ?? 100 : enemigoDe(E, o)?.d.enemy?.hp ?? 0; }] },
+  salud:     { label: 'Salud de', cat: 'Leer', ins: [['de', 'de', 'obj', 'jugador']], outs: [['Salud', 'num'], ['Máxima', 'num']], opts: [], help: 'Del jugador, de un enemigo o la resistencia de un vehículo.',
+    hacer: (E, x) => [() => { const o = x.de(); return o === JUGADOR ? E.ctx.play.hp : rtDe(o)?.hp ?? 0; }, () => { const o = x.de(); return o === JUGADOR ? E.ctx.play.game?.hpMax ?? 100 : rtDe(o)?.d?.enemy?.hp ?? (rtDe(o)?.K ? 100 : 0); }] },
   estamina:  { label: 'Estamina del jugador', cat: 'Leer', ins: [], outs: [['Estamina', 'num']], opts: [], hacer: (E) => [() => E.ctx.play.stamina] },
   posicion:  { label: 'Posición de', cat: 'Leer', ins: [['de', 'de', 'obj', 'self']], outs: [['Posición', 'vec']], opts: [], hacer: (E, x) => { const r = v3(); return [() => posDe(E, x.de(), r)]; } },
   distancia: { label: 'Distancia entre', cat: 'Leer', ins: [['a', 'desde', 'obj', 'self'], ['b', 'hasta', 'obj', 'jugador']], outs: [['Metros', 'num']], opts: [],
     hacer: (E, x) => { const r = v3(); return [() => { const a = x.a(), b = x.b(); return a && b ? posDe(E, a, r).distanceTo(posDe(E, b, _p)) : 1e6; }]; } },
   visible:   { label: '¿Está visible?', cat: 'Leer', ins: [['de', 'objeto', 'obj', 'self']], outs: [['Sí/No', 'bool']], opts: [], hacer: (E, x) => [() => { const o = x.de(); return o === JUGADOR || !!o && o.visible && !o.userData.hidden; }] },
   estado:    { label: 'Estado de', cat: 'Leer', ins: [['de', 'de', 'obj', 'self']], outs: [['Estado', 'text']], opts: [], help: 'El estado actual de su máquina, del enemigo (idle, persecucion, ataque, herido, muerto) o del jugador (suelo, aire…).',
-    hacer: (E, x) => [() => { const o = x.de(); return o === JUGADOR ? E.ctx.play.moveState || '' : o?.userData.brain?.state || enemigoDe(E, o)?.sm.current || ''; }] },
+    hacer: (E, x) => [() => { const o = x.de(); return o === JUGADOR ? E.ctx.play.moveState || '' : o?.userData.brain?.state || rtDe(o)?.sm?.current || rtDe(o)?.estado || ''; }] },
   inventario:{ label: 'Cuántos tiene el jugador', cat: 'Leer', ins: [], outs: [['Cantidad', 'num']], opts: [['objeto', 'objeto', 'item', 'llave_dorada']], hacer: (E, x, p) => [() => E.ctx.play.inventory?.count(p.objeto) ?? 0] },
   enemigos:  { label: 'Enemigos', cat: 'Leer', ins: [], outs: [['Eliminados', 'num'], ['Total', 'num']], opts: [], hacer: (E) => [() => E.ctx.play.kills, () => E.ctx.play.enemies.length] },
   tiempo:    { label: 'Tiempo', cat: 'Leer', ins: [], outs: [['Segundos de juego', 'num'], ['Hora del día', 'num'], ['Duración del cuadro', 'num']], opts: [], hacer: (E) => [() => E.time, () => E.ctx.app?.world?.hour ?? 0, () => E.dt] },

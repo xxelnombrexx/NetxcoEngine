@@ -278,6 +278,7 @@ export class ResourceBrowser {
         A.push(['＋ Quad', () => this.place(it.name, () => defaultData('quad', { name: stripExt(it.name), texture: 'img:' + it.data.id, scl: [2, 2, 1], quad: { billboard: 'ninguno', cutout: 0.4, unlit: false } })), 'blue']);
         A.push(['＋ Sprite', () => this.place(it.name, () => defaultData('sprite', { asset: it.data.id, name: stripExt(it.name), sprite: { proc: '', cols: 1, rows: 1, frames: 1, fps: 8, loop: true, billboard: 'vertical' } })), 'blue']);
         A.push(['Enemigo', () => this.place(it.name, () => defaultData('enemigo', { asset: it.data.id, name: stripExt(it.name), sprite: { proc: '', cols: 1, rows: 1, frames: 1, fps: 8, loop: true, billboard: 'vertical' } }))]);
+        A.push(['NPC', () => this.place(it.name, () => defaultData('npc', { asset: it.data.id, name: stripExt(it.name), sprite: { proc: '', cols: 1, rows: 1, frames: 1, fps: 8, loop: true, billboard: 'vertical' } }))]);
         toSel('Textura a selección', d => MESH_TYPES.includes(d.type), d => { d.texture = 'img:' + it.data.id; });
         A.push(['Cielo 360°', () => { app.settings.skybox.mode = 'imagen'; app.settings.skybox.image = it.data.id; app.applySettings(); app.changed(); ui.toast('Cielo actualizado'); }]);
         break;

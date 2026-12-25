@@ -1539,3 +1539,12 @@ body.pad-on #ctxbar{display:none!important}
 .tp-endock .popup select,.tp-endock select{background:#1b1c1f!important;color:#fff!important;border:1px solid #111!important}
 .tp-endock .popup::after{display:none}
 .tp-endock .gf{color:#cfd3d8!important}
+/* v3.24: máquina de estados dentro de Lógica */
+.lgc-estado .ne-head em{color:#ffe2a8}
+.lgc-estado .lgc-sock{background:#ffc04d}
+.lgc-estado .lgc-mas{background:transparent;border:2px dashed #ffc04d}
+.lgc-tr select{flex:1;min-width:0;max-width:140px}
+.lgc-tr input.lgc-num{width:44px;min-width:0!important}
+.lgc-ini{font-size:10.5px}
+.lg-k-estado{color:#8a5a14}
+.lg-ahora{font-size:11px;font-weight:bold}

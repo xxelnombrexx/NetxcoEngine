@@ -21,7 +21,7 @@ export const GESTURES = [
   ['☝', '1 dedo en el visor', 'Girar la cámara'],
   ['🤏', '2 dedos: pellizcar / arrastrar', 'Zoom / desplazar'],
 ];
-const QUICK = ['cubo', 'plano', 'luz', 'spawn', 'enemigo', 'objeto', 'particulas', 'trigger', 'vehiculo', 'mision'];
+const QUICK = ['cubo', 'plano', 'luz', 'spawn', 'enemigo', 'npc', 'objeto', 'particulas', 'trigger', 'vehiculo', 'mision'];
 
 export class Gestures {
   constructor(app) {

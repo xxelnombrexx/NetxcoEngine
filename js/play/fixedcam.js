@@ -7,10 +7,11 @@
 //  3. El jugador se ve en tercera persona; los controles son relativos a la cámara y se mantienen
 //     al cambiar de plano mientras no sueltes el joystick (para no desorientarte).
 import * as THREE from 'three';
+import { conGrafo } from '../core/elementos.js';
 import { R32 } from '../map/retro32.js';
 import { bakeDetail } from '../map/city.js';
 
-const DYNAMIC_TYPES = ['enemigo', 'objeto', 'pickup', 'particulas', 'sprite', 'video', 'luz', 'spawn', 'trigger', 'salida', 'camara', 'vacio'];
+const DYNAMIC_TYPES = ['enemigo', 'npc', 'objeto', 'pickup', 'particulas', 'sprite', 'video', 'luz', 'spawn', 'trigger', 'salida', 'camara', 'vacio'];
 
 const BG_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const BG_FRAG = `
@@ -46,7 +47,7 @@ function makeAvatar() {
 
 export class FixedCams {
   constructor(play) {
-    this.play = play; this.app = play.app; this.cams = []; this.active = null; this.ctrlYaw = 0; this.holding = false;
+    this.play = play; this.app = play.app; this.cams = []; this.active = null; this.zona = null; this.ctrlYaw = 0; this.holding = false;
     this.cam = new THREE.PerspectiveCamera(55, 1, 0.05, 1600);
     this.bgMat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: null }, tDepth: { value: null } }, vertexShader: BG_VERT, fragmentShader: BG_FRAG, depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, toneMapped: true });
     this.bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bgMat); this.bg.frustumCulled = false; this.bg.renderOrder = -999; this.bg.visible = false;
@@ -64,7 +65,7 @@ export class FixedCams {
       const z = byId.get(d.cam?.zone) || byName.get(d.cam?.zone);
       if (!z) continue;
       z.updateWorldMatrix(true, false);
-      this.cams.push({ g, d, zone: z, inv: z.matrixWorld.clone().invert(), rt: null, key: '' });
+      const c = { g, d, zone: z, inv: z.matrixWorld.clone().invert(), rt: null, key: '', usa: false }; this.cams.push(c); g.userData.rt = c;
     }
     this.statics = [];
     for (const g of root.children) {
@@ -188,7 +189,13 @@ export class FixedCams {
   update(dt) {
     const P = this.play;
     if (!this.cams.length) return;
-    const c = this.zoneAt(P.pos);
+    let c = this.zoneAt(P.pos);
+    if (c !== this.zona) {   // zona nueva: con lógica propia, decide el bloque "Usar esta cámara"
+      if (this.zona) this.zona.usa = false;
+      this.zona = c;
+      if (c) { if (conGrafo(c.d)) P.events.trigger(c.g, 'cam_entra'); else c.usa = true; }
+    }
+    if (c && !c.usa) c = null;
     if (c !== this.active) { if (c) { this.exit(); this.enter(c); } else this.exit(); }
     if (!this.active) return;
     if (this.active.key !== this.stateKey()) { this.bake(this.active); this.bgMat.uniforms.tColor.value = this.active.rt.texture; this.bgMat.uniforms.tDepth.value = this.active.rt.depthTexture; }

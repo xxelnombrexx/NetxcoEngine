@@ -1,5 +1,6 @@
 // Jugabilidad de objetos: recoger, inventario (rueda), usar/equipar/soltar, combate cuerpo a cuerpo,
 // arrojadizos, linterna y potenciadores. Se mezcla dentro de PlayMode.
+import { conGrafo } from '../core/elementos.js';
 import { mando } from '../core/gamepad.js';
 import * as THREE from 'three';
 import { ITEMS, CATEGORIES, itemDef, itemTexture } from '../game/items.js';
@@ -27,7 +28,7 @@ export const ItemPlay = {
     app.engine.scene.add(this.flashLight, this.flashLight.target);
     for (const g of app.engine.root.children) {
       const d = g.userData.entity;
-      if (d?.type === 'objeto' && d.visible !== false) this.items.push({ g, d, baseY: g.position.y, t: Math.random() * 6 });
+      if (d?.type === 'objeto' && d.visible !== false) this.items.push(g.userData.rt = { g, d, baseY: g.position.y, t: Math.random() * 6, log: conGrafo(d) });
     }
     // objetos iniciales del proyecto (por defecto: nada)
     for (const part of String(this.game.startItems || '').split(',').map(s => s.trim()).filter(Boolean)) {
@@ -64,7 +65,7 @@ export const ItemPlay = {
     const id = it.d.item?.id, qty = it.d.item?.qty || 1, def = itemDef(id);
     if (!def) return false;
     const left = this.inventory.add(id, qty);
-    if (left === qty) { if (manual) { this.hudG.note('INVENTARIO LLENO', null, '#ff8a6a'); this.sfx('error', 0.4); } return false; }
+    if (left === qty) { it.lleno = true; if (manual) { this.hudG.note('INVENTARIO LLENO', null, '#ff8a6a'); this.sfx('error', 0.4); } return false; }
     it.d.item.qty = left;
     if (left <= 0) { it.g.visible = false; it.g.userData.hidden = true; it.taken = true; if (it.worldKey) this.worldPicked.add(it.worldKey); }
     this.hands.play('pickup', { item: id });
@@ -90,7 +91,11 @@ export const ItemPlay = {
       const dx = g.position.x - p.x, dz = g.position.z - p.z;
       const far = dx * dx + dz * dz > 2500;   // a más de 50 m no se dibuja (ahorra draw calls)
       if (it._far !== far) { it._far = far; for (const c of g.children) c.visible = !far; }
-      if (this.game.autoPickup !== false && dx * dx + dz * dz < 0.8 && Math.abs(it.baseY - p.y) < 1.5) this.pickupObject(it);
+      if (this.game.autoPickup !== false && dx * dx + dz * dz < 0.8 && Math.abs(it.baseY - p.y) < 1.5) {
+        if (!it.log) this.pickupObject(it);
+        else if (!it.toca) { it.toca = true; it.otra = 0.5; this.events.trigger(g, 'o_toca'); }
+        else if (it.lleno && (it.otra -= dt) <= 0) { it.otra = 0.5; it.lleno = false; this.events.trigger(g, 'o_toca'); }   // no cabía: vuelve a probar
+      } else it.toca = it.lleno = false;
     }
     this.inventory.update(dt);
     this.updateThrown(dt);

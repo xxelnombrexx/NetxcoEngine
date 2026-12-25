@@ -33,6 +33,7 @@ import { assets as assetLib } from '../core/assets.js';
 import { mapRef, parseLatLon } from '../map/georef.js';
 import { exportGLB, deliverFile, EXPORT_DEFAULTS } from './exporter.js';
 import { ITEMS, CATEGORIES, itemIconURL } from '../game/items.js';
+import { ELEMENTOS, NPC_DEFAULTS, tieneOriginal } from '../core/elementos.js';
 import { VEHICLE_KINDS, CAR_COLORS } from '../game/vehicles.js';
 import { MISSION_KINDS, LIFE_DEFAULTS, MISSION_DEFAULTS } from '../play/citylife.js';
 import { COMPONENTS, physicsGroup, spriteGroup, audioGroup, playerGroup, componentCard, renderParticles, renderEvents, renderFsm, renderAnimation } from './components.js';
@@ -53,7 +54,7 @@ const CREATE_GROUPS = [
   ['Más usados', ['vacio', 'cubo', 'plano', 'capsula', 'esfera', 'quad', 'sprite', 'luz', 'camara', 'malla']],
   ['Primitivas', ['cubo', 'plano', 'cilindro', 'esfera', 'cono', 'piramide', 'prisma', 'capsula', 'toroide', 'icosaedro']],
   ['Arquitectura', ['rampa', 'escalera', 'arco']],
-  ['Juego', ['spawn', 'enemigo', 'objeto', 'pickup', 'salida', 'luz', 'vacio', 'camara']],
+  ['Juego', ['spawn', 'enemigo', 'npc', 'objeto', 'pickup', 'salida', 'luz', 'vacio', 'camara']],
   ['Mundo', ['terreno', 'malla']],
   ['Mundo abierto', ['vehiculo', 'mision', 'vida']],
   ['Efectos y lógica', ['quad', 'sprite', 'particulas', 'trigger', 'video']],
@@ -168,7 +169,7 @@ export class UI {
   menus() {
     const app = this.app, sel = !!app.selected, s = app.settings;
     const d = sel ? app.objects.get(app.selected)?.userData.entity : null;
-    const quick = ['cubo', 'rampa', 'escalera', 'luz', 'enemigo', 'particulas', 'trigger', 'camara'];
+    const quick = ['cubo', 'rampa', 'escalera', 'luz', 'enemigo', 'npc', 'particulas', 'trigger', 'camara'];
     return {
       logo: [
         { label: 'Acerca de Nextco Engine…', fn: () => this.open('about') },
@@ -987,7 +988,7 @@ export class UI {
           btn('Aplanar todo', () => { if (!surf || !confirm('¿Aplanar todo el terreno?')) return; surf.hf.h.fill(0); surf.markDirty([surf.hf.x0, surf.hf.z0, -surf.hf.x0, -surf.hf.z0]); surf.flush(true); surf.scheduleSave(); }),
           btn('Borrar pintura', () => { if (!surf || !confirm('¿Borrar toda la pintura?')) return; surf.paint.ctx.drawImage(surf.paint.orig, 0, 0); surf.paint.tex.needsUpdate = true; surf.scheduleSave(); }))));
     }
-    if (!['luz', 'spawn', 'vacio', 'enemigo', 'pickup', 'salida', 'sprite', 'video', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad', 'vehiculo', 'vida', 'mision'].includes(d.type)) {
+    if (!['luz', 'spawn', 'vacio', 'enemigo', 'npc', 'pickup', 'salida', 'sprite', 'video', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad', 'vehiculo', 'vida', 'mision'].includes(d.type)) {
       body.append(group('▣ Collider', cell('Sólido', chk(d.solid, (v) => { d.solid = v; upd(); })), d.type === 'rampa' ? h('div', { class: 'gf' }, 'Rampa caminable (rota solo en Y).') : null));
     }
     if (d.type === 'spawn') body.append(playerGroup(this, d, upd));
@@ -997,6 +998,16 @@ export class UI {
       cell('Velocidad', num(d.enemy.speed, (v) => { d.enemy.speed = v; upd(); }, 0.1)),
       cell('Daño', num(d.enemy.damage, (v) => { d.enemy.damage = v; upd(); }, 1)),
       cell('Visión', num(d.enemy.range, (v) => { d.enemy.range = v; upd(); }, 1), h('span', { class: 'val' }, 'm'))));
+    if (d.type === 'npc') {
+      const N = (d.npc = { ...NPC_DEFAULTS, ...(d.npc || {}) }), n = (k, max, paso) => num(N[k], (v) => { N[k] = Math.max(0, Math.min(max, v)); upd(); }, paso), piel = (k) => color(N[k], (v) => { N[k] = v; upd(true); });
+      body.append(group('🧑 NPC',
+        cell('Frases', txt(N.frase, (v) => { N.frase = v; upd(); })),
+        cell('Velocidad', n('velocidad', 20, 0.1), h('span', { class: 'val' }, 'm/s')), cell('Radio del paseo', n('radio', 200, 1), h('span', { class: 'val' }, 'm')),
+        cell('Espera', n('espera', 600, 1), h('span', { class: 'val' }, 's')), cell('Te nota a', n('cerca', 100, 0.5), h('span', { class: 'val' }, 'm')),
+        ...(d.asset ? [] : [cell('Ropa', piel('ropa')), cell('Pantalón', piel('pantalon')), cell('Piel', piel('piel')), cell('Pelo', piel('pelo'))]),
+        cell('Imagen propia', select([{ value: '', label: 'Ninguna (persona 3D)' }, ...assets.list('image').map(a => ({ value: a.id, label: a.name }))], d.asset || '', (v) => { d.asset = v; d.sprite = { ...(d.sprite || {}), billboard: 'vertical' }; upd(true); this.renderInspector(); })),
+        h('div', { class: 'gf' }, 'Acércate y toca ✋ para hablarle. Separa varias frases con | y dirá una distinta cada vez.')));
+    }
     if (d.type === 'pickup') body.append(group('✚ Pickup',
       cell('Tipo', select([{ value: 'salud', label: 'Salud' }, { value: 'municion', label: 'Munición' }], d.pickup.kind, (v) => { d.pickup.kind = v; upd(true); })),
       cell('Cantidad', num(d.pickup.amount, (v) => { d.pickup.amount = v; upd(); }, 5))));
@@ -1004,9 +1015,11 @@ export class UI {
       const v = (d.vehicle ||= { kind: 'sedan', color: '', locked: false });
       body.append(group('🚗 Vehículo',
         cell('Modelo', select(Object.entries(VEHICLE_KINDS).map(([k, x]) => ({ value: k, label: x.label })), v.kind, (x) => { v.kind = x; d.name = VEHICLE_KINDS[x].label; upd(true); this.renderInspector(); })),
+        cell('Velocidad máxima', num(v.speed || VEHICLE_KINDS[v.kind].speed, (x) => { v.speed = Math.max(1, Math.min(90, x)); upd(); this.renderInspector(); }, 1), h('span', { class: 'val' }, 'm/s'), v.speed ? btn('Original', () => { delete v.speed; upd(); this.renderInspector(); }, 'mini') : null),
+        cell('Aceleración', num(v.acc || VEHICLE_KINDS[v.kind].acc, (x) => { v.acc = Math.max(0.5, Math.min(60, x)); upd(); this.renderInspector(); }, 0.5), v.acc ? btn('Original', () => { delete v.acc; upd(); this.renderInspector(); }, 'mini') : null),
         cell('Color', color(v.color || '#c8332b', (x) => { v.color = x; upd(true); }), btn('🎲', () => { v.color = CAR_COLORS[Math.random() * CAR_COLORS.length | 0]; upd(true); this.renderInspector(); }, 'mini'), v.color ? btn('Original', () => { v.color = ''; upd(true); this.renderInspector(); }, 'mini') : null),
         cell('Con llave', chk(v.locked, (x) => { v.locked = x; upd(); })),
-        h('div', { class: 'gf' }, `Vel. máx ${Math.round(VEHICLE_KINDS[v.kind].speed * 3.6)} km/h. En juego: acércate y toca ✋ (E en PC) para subir. Joystick = acelerar/doblar, ✸ = freno de mano, ⤒ = bocina, » = turbo.`)));
+        h('div', { class: 'gf' }, `Vel. máx ${Math.round((v.speed || VEHICLE_KINDS[v.kind].speed) * 3.6)} km/h. En juego: acércate y toca ✋ (E en PC) para subir. Joystick = acelerar/doblar, ✸ = freno de mano, ⤒ = bocina, » = turbo.`)));
     }
     if (d.type === 'vida') {
       const L = (d.life ||= { ...LIFE_DEFAULTS });
@@ -1124,7 +1137,11 @@ export class UI {
     if (d.type === 'spawn') {
       const n = d.logic?.jugador ? d.logic.nodes.length : 0;
       body.append(group('⚡ Lógica del jugador', h('p', { class: 'muted' }, n ? `${n} bloques. Aquí se decide qué hace cada control y qué pasa con el daño y la muerte.` : 'Usa la lógica original del motor. Ábrela para verla y cambiarla.'),
-        bar(btn('Abrir en Lógica', () => this.ws?.go('logica'), 'blue'), n ? btn('Restaurar la original', () => { this.ws?.go('logica'); this.ws?.logic.restaurarJugador(); }) : null)));
+        bar(btn('Abrir en Lógica', () => this.ws?.go('logica'), 'blue'), n ? btn('Restaurar la original', () => { this.ws?.go('logica'); this.ws?.logic.restaurar(); }) : null)));
+    } else if (tieneOriginal(d)) {
+      const n = d.logic?.propia ? d.logic.nodes.length : 0;
+      body.append(group('⚡ ' + ELEMENTOS[d.type].titulo, h('p', { class: 'muted' }, n ? `${n} bloques. Aquí se decide qué le pasa y qué hace.` : 'Usa la lógica original del motor. Ábrela para verla y cambiarla.'),
+        bar(btn('Abrir en Lógica', () => this.ws?.go('logica'), 'blue'), n ? btn('Restaurar la original', () => { this.ws?.go('logica'); this.ws?.logic.restaurar(); }) : null)));
     } else if (d.logic?.nodes?.length) { const n = d.logic.nodes, c = n.filter(q => q.k === 'cuando').length;
       body.append(group('⚡ Lógica con cables', h('p', { class: 'muted' }, `${n.length} bloques · ${c} disparador(es)`), bar(btn('Abrir en Lógica', () => this.ws?.go('logica'), 'blue'), btn('Quitar', () => { if (confirm(`¿Borrar los ${n.length} bloques de lógica de "${d.name}"?`)) { d.logic = null; upd(); this.renderInspector(); } }, 'red')))); }
     if (d.audio) body.append(audioGroup(this, d, () => upd()));

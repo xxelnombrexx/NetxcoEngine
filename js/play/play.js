@@ -7,6 +7,8 @@ import { ItemPlay } from './items-play.js';
 import { StateMachine, EntityBrain } from '../core/fsm.js';
 import { aTexto } from '../core/logicdata.js';
 import { avisa, controlesJugador, ctrlConCables, iniciarJugador } from '../core/jugador.js';
+import { conGrafo } from '../core/elementos.js';
+import { Npc } from './npcs.js';
 import { PruebaLogica } from './pruebalogica.js';
 import { initController, stepMovement, controllerFromPreset } from './controller.js';
 import { PlayFX } from './fx.js';
@@ -38,7 +40,7 @@ import { itemIconURL } from '../game/items.js';
 import { audio as _audio } from '../core/audio.js';
 const OPTS_KEY = 'nextco_opciones';   // opciones del jugador (volumen, retro…) compartidas entre escenas
 const readOpts = () => { try { return JSON.parse(localStorage.getItem(OPTS_KEY)) || {}; } catch { return {}; } };
-const NON_COLLIDING = ['vehiculo', 'vida', 'mision', 'enemigo', 'pickup', 'salida', 'luz', 'spawn', 'vacio', 'sprite', 'video', 'rampa', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad'];
+const NON_COLLIDING = ['npc', 'vehiculo', 'vida', 'mision', 'enemigo', 'pickup', 'salida', 'luz', 'spawn', 'vacio', 'sprite', 'video', 'rampa', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad'];
 const CENTER = new THREE.Vector2(0, 0);
 
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
@@ -99,7 +101,7 @@ export class PlayMode {
     applyHud(this.ui, app.sceneUI.hud);
     this.applyPlayerOptions();
     this.colliders = []; this.dynamic = []; this.ramps = []; this.brains = []; this.pickables = [];
-    this.enemies = []; this.pickups = []; this.exits = []; this.mixers = []; this.fx = []; this.animators = [];
+    this.enemies = []; this.npcs = []; this.pickups = []; this.exits = []; this._npcP ||= new THREE.Vector3(); this.mixers = []; this.fx = []; this.animators = [];
     this.physics = new Physics();
     this.boxOwner = new Map();
     this.city = null; this.mapCity = null;
@@ -107,9 +109,9 @@ export class PlayMode {
     let spawn = null; this.spawnG = null;
     eng.root.updateMatrixWorld(true);
 
-    const cityCols = [], lifeVeh = [], lifeMis = []; let lifeCfg = null;
+    const cityCols = [], lifeVeh = [], lifeMis = []; let lifeCfg = null, lifeG = null;
     for (const g of eng.root.children) {
-      const d = g.userData.entity; if (!d || d.visible === false) continue;
+      const d = g.userData.entity; g.userData.rt = null; if (!d || d.visible === false) continue;
       const hasBrain = !!(d.fsm?.enabled && d.fsm.states?.length);
       // colisiones: una caja por pieza (escaleras/arcos funcionan); modelos = una caja
       const isBody = d.physics && !NON_COLLIDING.includes(d.type);
@@ -137,10 +139,11 @@ export class PlayMode {
       if (d.type === 'spawn' && !spawn) { spawn = d; this.spawnG = g; }
       if (d.type === 'vehiculo') lifeVeh.push(g);
       if (d.type === 'mision') lifeMis.push(g);
-      if (d.type === 'vida' && !lifeCfg) lifeCfg = d.life || {};
-      if (d.type === 'enemigo') this.enemies.push(this.makeEnemy(g, d));
-      if (d.type === 'pickup') this.pickups.push({ g, d, baseY: g.position.y, t: Math.random() * 6, taken: false });
-      if (d.type === 'salida') this.exits.push(new THREE.Box3().setFromObject(g).expandByScalar(0.25));
+      if (d.type === 'vida' && !lifeCfg) { lifeCfg = d.life || {}; lifeG = g; }
+      if (d.type === 'enemigo') this.enemies.push(g.userData.rt = this.makeEnemy(g, d));
+      if (d.type === 'npc') this.npcs.push(g.userData.rt = new Npc(this, g, d));
+      if (d.type === 'pickup') this.pickups.push(g.userData.rt = { g, d, baseY: g.position.y, t: Math.random() * 6, taken: false, log: conGrafo(d) });
+      if (d.type === 'salida') this.exits.push({ box: new THREE.Box3().setFromObject(g).expandByScalar(0.25), g, log: conGrafo(d), dentro: false });
       if (hasBrain) {
         const brain = new EntityBrain(g, d, {
           message: (t) => this.message(t, 2200),
@@ -178,6 +181,8 @@ export class PlayMode {
     // eventos programables
     this.events = new EventSystem({ play: this, app });
     app.particles.restart();
+    // con lógica propia, las partículas y el video esperan a su bloque "Al iniciar la partida"
+    for (const g of eng.root.children) { const d = g.userData.entity; if (!d || !conGrafo(d)) continue; if (d.type === 'particulas' && g.userData.emitter) { g.userData.emitter.stop(); g.userData.emitter.pendingBurst = 0; } if (d.type === 'video') g.userData.video?.pause(); }
 
     // jugador
     this.spawn = spawn;
@@ -248,7 +253,7 @@ export class PlayMode {
     // ciudad viva (mundo abierto): tráfico, peatones, vehículos, policía, dinero y misiones
     this.life?.dispose(); this.life = null;
     if (!this.menuMode && (lifeCfg || lifeVeh.length || lifeMis.length)) {
-      this.life = new CityLife(this, lifeCfg || { traffic: 0, peds: 0, police: false, money: 0 }, lifeVeh, lifeMis);
+      this.life = new CityLife(this, lifeCfg || { traffic: 0, peds: 0, police: false, money: 0 }, lifeVeh, lifeMis, lifeG);
       if (keep?.money !== undefined) this.events.vars.dinero = keep.money;
     }
     if (this.mapCity?.isStreamer) { this.worldPicked = new Set(); this.initWorldItems(this.mapCity); }
@@ -571,20 +576,45 @@ export class PlayMode {
   makeEnemy(g, d) {
     const cfg = d.enemy || {}, P = this;
     const e = { g, d, sprite: g.userData.sprite, hp: cfg.hp ?? 3, speed: cfg.speed ?? 2.2, damage: cfg.damage ?? 10, range: cfg.range ?? 16,
-      cd: 0.8 + Math.random(), los: Math.random() * 0.25, sees: false, hurt: 0, dist: 99, phase: Math.random() * 6, baseSy: g.scale.y, baseColor: new THREE.Color(d.color) };
+      log: conGrafo(d), golpe: 0, cd: 0.8 + Math.random(), los: Math.random() * 0.25, sees: false, hurt: 0, dist: 99, phase: Math.random() * 6, baseSy: g.scale.y, baseColor: new THREE.Color(d.color) };
     e.sm = new StateMachine(e, {
-      idle:        { update() { if (e.sees) { e.sm.go('persecucion'); if (!e.yelled) { e.yelled = true; P.sound(g, 'demonio_grito', 0.8); } } } },
-      persecucion: { update(dt) { P.enemyChase(e, dt); } },
+      idle:        { enter() { e.vio = false; }, update() {
+        if (e.log) { e.busca = false; if (!e.sees) e.vio = false; P.events.trigger(g, 'e_vigila'); if (e.sees && e.busca && !e.vio && e.sm.is('idle')) { e.vio = true; P.events.trigger(g, 'e_ve'); } return; }
+        if (e.sees) { e.sm.go('persecucion'); if (!e.yelled) { e.yelled = true; P.sound(g, 'demonio_grito', 0.8); } }
+      } },
+      persecucion: { enter() { e.junto = false; }, update(dt) { P.enemyChase(e, dt); } },
       ataque: {
-        enter() { e.cd = 0.3; },
-        update(dt) { e.cd -= dt; if (e.cd <= 0) { if (e.dist < 1.9) P.damage(e.damage); e.cd = 1.0; } if (e.dist > 2.1) e.sm.go('persecucion'); },
+        enter() { e.cd = 0.3; e.aparte = false; },
+        update(dt) {
+          e.cd -= dt;
+          if (e.log) {
+            if (e.cd <= 0) { e.cd = 1.0; if (e.dist < 1.9) P.events.trigger(g, 'e_golpe'); }
+            if (e.dist <= 2.1) e.aparte = false; else if (!e.aparte) { e.aparte = true; P.events.trigger(g, 'e_aleja'); }
+            return;
+          }
+          if (e.cd <= 0) { if (e.dist < 1.9) P.damage(e.damage); e.cd = 1.0; }
+          if (e.dist > 2.1) e.sm.go('persecucion');
+        },
       },
-      herido:  { enter() { e.hurt = 0.22; P.sound(g, 'demonio_dolor', 0.8); }, update(dt, t) { if (t > 0.22) e.sm.go('persecucion'); } },
+      herido:  { enter() { e.hurt = 0.22; P.sound(g, 'demonio_dolor', 0.8); }, update(dt, t) { if (t > 0.22) { if (!e.log) e.sm.go('persecucion'); else if (e.hurt > -9) { e.hurt = -9; P.events.trigger(g, 'e_repone'); } } } },
       muerto:  { enter() { if (e.sprite) e.sprite.material.color.set(0x553333); P.sound(g, 'demonio_muere', 1); }, update(dt) { g.scale.y = damp(g.scale.y, e.baseSy * 0.22, 10, dt); } },
     }, 'idle', d.name);
     return e;
   }
   enemyChase(e, dt) {
+    if (e.log) {   // con su grafo a la vista: cada paso lo pide un bloque
+      this.events.trigger(e.g, 'e_persigue'); if (!e.sm.is('persecucion')) return;
+      if (e.mov) { e.mov = false; this.enemyStep(e, dt); }
+      if (e.dist >= 1.6) e.junto = false;
+      else if (!e.junto) { e.junto = true; this.events.trigger(e.g, 'e_junto'); if (!e.sm.is('persecucion')) return; }
+      if (e.lanza) { e.lanza = false; this.enemyShoot(e, dt); }
+      return;
+    }
+    this.enemyStep(e, dt);
+    if (e.dist < 1.6) { e.sm.go('ataque'); return; }
+    this.enemyShoot(e, dt);
+  }
+  enemyStep(e, dt) {
     const g = e.g, dx = this.pos.x - g.position.x, dz = this.pos.z - g.position.z;
     e.phase += dt * 9;
     if (e.dist > 1.25) {
@@ -596,7 +626,8 @@ export class PlayMode {
       if (gy > -Infinity) g.position.y = gy;
       if (e.sprite) e.sprite.position.y = Math.abs(Math.sin(e.phase)) * 0.07;
     }
-    if (e.dist < 1.6) { e.sm.go('ataque'); return; }
+  }
+  enemyShoot(e, dt) {
     e.cd -= dt;
     if (e.cd <= 0) {
       if (e.sees && e.dist < 13 && Math.random() < 0.55) { this.fireball(e); e.cd = 1.6 + Math.random() * 1.2; } else e.cd = 0.5;
@@ -604,9 +635,23 @@ export class PlayMode {
   }
   hitEnemy(e, dmg = 1) {
     if (e.sm.is('muerto')) return;
+    if (e.log) {   // "Al recibir daño" decide cuánto pierde; "Al recibir un disparo" siempre avisa
+      e.golpe = dmg; e.tiro = true; this.events.trigger(e.g, 'e_dano');
+      if (e.tiro) { e.tiro = false; this.events.trigger(e.g, 'disparo'); }
+      return;
+    }
     e.hp -= dmg;
     this.events?.trigger(e.g, 'disparo');
-    if (e.hp <= 0) { e.sm.go('muerto'); this.kills++; this.events?.trigger(e.g, 'muerte'); } else e.sm.go('herido');
+    if (e.hp <= 0) this.enemyDie(e); else e.sm.go('herido');
+  }
+  enemyLose(e, n) {
+    e.hp -= n;
+    if (e.tiro) { e.tiro = false; this.events.trigger(e.g, 'disparo'); }
+    if (e.hp > 0) e.fin = false; else if (!e.fin) { e.fin = true; this.events.trigger(e.g, 'e_muere'); }
+  }
+  enemyDie(e) {
+    if (e.sm.is('muerto')) return;
+    e.sm.go('muerto'); this.kills++; this.events?.trigger(e.g, 'muerte');
   }
   updateEnemies(dt, eye) {
     dt *= this.inventory?.mult('lentitud') ?? 1;
@@ -760,7 +805,7 @@ export class PlayMode {
     if (this.life?.tryEnter()) return;
     const t = this.target;
     if (!t || !t.usable) return;
-    if (t.d.type === 'objeto') { const it = this.items.find(x => x.g === t.g); if (it) this.pickupObject(it, true); return; }
+    if (t.d.type === 'objeto') { const it = this.items.find(x => x.g === t.g); if (it?.log) { it.aMano = true; this.events.trigger(it.g, 'o_usa'); it.aMano = false; } else if (it) this.pickupObject(it, true); return; }
     this.hands.play('use');
     const ev = this.events?.hasUse(t.g);
     if (ev || t.brain) this.sfx('interruptor', 0.6);
@@ -915,6 +960,7 @@ export class PlayMode {
   // mundo: enemigos, lógica, física, efectos, objetos (también mientras se maneja)
   worldStep(dt, eye) {
     this.updateEnemies(dt, eye);
+    for (const n of this.npcs) n.update(dt);
     for (const b of this.brains) b.update(dt, this.pos, this.app.world.hour);
     for (const a of this.animators) a.update(dt);
     this.events.update(dt, this.pos);
@@ -930,7 +976,12 @@ export class PlayMode {
     this.updateFx(dt, eye);
     this.pfx?.update(dt);
     this.updatePickups(dt);
-    for (const b of this.exits) if (b.containsPoint(tmpV.set(this.pos.x, this.pos.y + 0.2, this.pos.z))) { this.fsm.go('victoria'); return true; }
+    for (const s of this.exits) {
+      const dentro = s.box.containsPoint(tmpV.set(this.pos.x, this.pos.y + 0.2, this.pos.z));
+      if (dentro && !s.log) { this.fsm.go('victoria'); return true; }
+      if (dentro && !s.dentro) { s.dentro = true; this.events.trigger(s.g, 's_llega'); if (!this.fsm.is('jugando', 'inventario')) return true; }
+      s.dentro = dentro;
+    }
     this.app.world.indoor = this.ceilingAt(this.pos.x, this.pos.z, 0.05, this.eyeY) < Infinity;
     this.life?.update(dt);
     return false;
@@ -956,14 +1007,27 @@ export class PlayMode {
       p.t += dt;
       p.g.position.y = p.baseY + Math.sin(p.t * 3) * 0.08 + 0.08;
       const dx = p.g.position.x - this.pos.x, dz = p.g.position.z - this.pos.z;
-      if (dx * dx + dz * dz > 0.64 || Math.abs(p.baseY - this.pos.y) > 1.6) continue;
-      const k = p.d.pickup?.kind, n = p.d.pickup?.amount ?? 25;
-      this.sfx('pickup', 0.6);
-      if (k === 'municion') { const left = this.inventory.add('cartuchos', n); if (left === n) continue; this.hudG.note(`+ CARTUCHOS ×${n - left}`, 'cartuchos'); }
-      else { if (this.hp >= this.game.hpMax) continue; this.hp = Math.min(this.game.hpMax, this.hp + n); this.message(`Salud +${n}`); }
+      if (dx * dx + dz * dz > 0.64 || Math.abs(p.baseY - this.pos.y) > 1.6) { p.toca = false; continue; }
+      if (p.log) {   // avisa al tocarlo; si no le cabía, vuelve a probar cuando le quepa
+        if (!p.toca || (p.lleno && this.pickupFits(p, dt))) { p.toca = true; p.lleno = false; this.events.trigger(p.g, 'p_toca'); }
+        continue;
+      }
+      if (!this.pickupGive(p, p.d.pickup?.amount ?? 25)) continue;
       p.taken = true; p.g.visible = false;
       this.hud();
     }
+  }
+  pickupFits(p, dt) {
+    if (p.d.pickup?.kind !== 'municion') return this.hp < this.game.hpMax;
+    if ((p.otra = (p.otra ?? 0.5) - dt) > 0) return false; p.otra = 0.5; return true;
+  }
+  /** entrega lo que trae el pickup; false si al jugador no le cabe */
+  pickupGive(p, n) {
+    if (p.taken) return false;
+    if (p.d.pickup?.kind === 'municion') { const left = this.inventory.add('cartuchos', n); if (left === n) { p.lleno = true; return false; } this.hudG.note(`+ CARTUCHOS ×${n - left}`, 'cartuchos'); }
+    else { if (this.hp >= this.game.hpMax) { p.lleno = true; return false; } this.hp = Math.min(this.game.hpMax, this.hp + n); this.message(`Salud +${n}`); }
+    this.sfx('pickup', 0.6);
+    this.hud(); return true;
   }
 
   respawn() {

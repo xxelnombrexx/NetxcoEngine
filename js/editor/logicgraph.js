@@ -6,6 +6,8 @@ import { EVENT_TRIGGERS, EVENT_ACTIONS } from '../core/events.js';
 import { TRIGGER_GROUPS, FLOW, ACTION_GROUPS, KIND_COLOR, DATOS, labelOf, outsOf, hasIn, paramsOf, addNode, emptyLogic, dataIns, dataOuts, circulo } from '../core/logic.js';
 import { TIPOS, DATOS_CATS, LECTURAS, conversion, declaradas, leerCondicion, nombresUsados, valorDe } from '../core/logicdata.js';
 import { J_ACCIONES, J_EVENTOS, J_EVENTO_CTRL, J_TOPES } from '../core/jugador.js';
+import { ELEMENTOS, EL_ACCIONES, EL_EVENTO_CTRL, EL_EVENTOS, campo, duenoDe, ponerCampo } from '../core/elementos.js';
+import { Estados, esEstado } from './estados.js';
 import { CONTROLLER_DEFAULTS } from '../play/controller.js';
 import { ITEMS } from '../game/items.js';
 
@@ -16,7 +18,7 @@ const PART = ['rafaga', 'activar', 'desactivar'];
 
 export class LogicGraph {
   constructor(app) {
-    this.app = app; this.d = null; this.G = null; this.view = { x: 30, y: 30, z: 1 }; this.sel = null;
+    this.app = app; this.d = null; this.G = null; this.view = { x: 30, y: 30, z: 1 }; this.sel = null; this.est = new Estados(this);
     this.links = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); this.links.setAttribute('class', 'ne-links lgc-links');
     this.world = h('div', { class: 'ne-world' }); this.world.append(this.links);
     this.viewEl = h('div', { class: 'ne-view lgc-view' }, this.world);
@@ -27,9 +29,9 @@ export class LogicGraph {
   }
   // ---------------- cargar ----------------
   load(d) {
-    this.d = d; this._con = null; this.G = d ? (d.logic ||= emptyLogic()) : null; this.sel = null;
+    this.d = d; this._con = null; this.G = d ? (d.logic ||= emptyLogic()) : null; this.sel = null; this.est.nuevo();
     this.render();
-    requestAnimationFrame(() => { if (this.G?.nodes.length) this.fit(); else { this.view = { x: 30, y: 30, z: 1 }; this.applyView(); } });
+    requestAnimationFrame(() => { if (this.bloques().length) this.fit(); else { this.view = { x: 30, y: 30, z: 1 }; this.applyView(); } });
   }
   // ---------------- variables ----------------
   /** variables que se pueden usar aquí: propias del objeto, globales y las que ya nombra algún bloque */
@@ -56,12 +58,15 @@ export class LogicGraph {
     if (!this.G) { this.links.replaceChildren(); return; }
     this._con = null;
     this.G.links = this.G.links.filter(l => l.t[1] === 'in' || this.vale(l));   // cables de datos que dejaron de calzar
-    this.hint.classList.toggle('hidden', !!this.G.nodes.length);
+    this.hint.classList.toggle('hidden', !!this.bloques().length);
     this.hint.replaceChildren(h('b', {}, `"${this.d.name}" no tiene lógica todavía`), h('br'),
       'Pulsa ', h('b', {}, '＋ Cuando'), ' para elegir qué la dispara (entrar en una zona, una tecla, cada 2 segundos…). Después arrastra desde su ● hacia la derecha y suelta en el vacío para elegir qué pasa.');
     for (const n of this.G.nodes) { const el = this.nodeEl(n); this.world.append(el); this.nodeEls.set(n.id, el); }
+    for (const b of this.est.bloques()) { const el = this.est.el(b); this.world.append(el); this.nodeEls.set(b.id, el); }
     this.applyView(); requestAnimationFrame(() => this.drawLinks());
   }
+  /** todo lo que ocupa lugar en el lienzo: bloques y estados */
+  bloques() { return this.G ? [...this.G.nodes, ...this.est.bloques()] : []; }
   nodeEl(n) {
     const ch = (re = false) => this.changed(re);
     const rows = [];
@@ -96,8 +101,10 @@ export class LogicGraph {
   esSpawn() { return this.d?.type === 'spawn'; }
   /** menús: los controles del jugador solo aparecen en el Spawn (o si el bloque ya es de esos) */
   grupos(G, actual) {
-    if (this.esSpawn()) return G;
-    return G.map(([g, l]) => [g, l.filter(t => t === actual || !(t in J_EVENTOS) && !J_ACCIONES[t]?.solo)]).filter(q => q[1].length);
+    const spawn = this.esSpawn(), tipo = this.d?.type;
+    const cabe = (t) => t === actual || (t in EL_EVENTOS || EL_ACCIONES[t]?.solo ? duenoDe(t) === tipo : spawn || !(t in J_EVENTOS) && !J_ACCIONES[t]?.solo);
+    const suyo = ([, l]) => l.some(t => spawn ? t in J_EVENTOS || t in J_ACCIONES : duenoDe(t) === tipo) ? 0 : 1;   // lo propio del elemento va primero
+    return G.map(([g, l]) => [g, l.filter(cabe)]).filter(q => q[1].length).sort((a, b) => suyo(a) - suyo(b));
   }
   /** número del controlador (velocidad, fuerza de salto…): es el mismo dato que muestra el inspector */
   ctrlInput(c) {
@@ -108,7 +115,16 @@ export class LogicGraph {
       this.changed(true); this.app.ui.renderInspector();
     } });
   }
+  /** número, texto u opción del elemento (vida del enemigo, frase del NPC…): el mismo dato del inspector */
+  campoInput(c) {
+    const d = this.d, K = ELEMENTOS[d.type].campos[c], v = campo(d, c);
+    const pon = (x) => { if (!ponerCampo(d, c, x)) return this.render(); this.app.updateEntity(d.id, { rebuild: c === 'kind' || c === 'radius' }); this.changed(true); this.app.ui.renderInspector(); };
+    if (K.op) return h('select', { onchange: (e) => pon(K.op[+e.target.value][0]) }, ...K.op.map(([x, l], i) => h('option', { value: i, selected: x === v || null }, l)));
+    return h('input', { type: 'text', inputmode: K.txt ? 'text' : 'decimal', class: K.txt ? '' : 'lgc-num', title: 'Es el mismo dato del inspector', value: v ?? '', onchange: (e) => pon(e.target.value) });
+  }
   paramInput(n, k) {
+    const ce = n.k === 'cuando' ? EL_EVENTO_CTRL[n.t]?.[k] : n.k === 'hacer' ? EL_ACCIONES[n.t]?.ctrl?.[k] : null;
+    if (ce) return duenoDe(n.t) === this.d.type && (!n.target || n.target === 'self') ? this.campoInput(ce) : h('small', { class: 'lgc-llega' }, 'el del objetivo');
     const set = (v, re = false) => { n.p[k] = v; this.changed(re); };
     const c = n.k === 'cuando' ? J_EVENTO_CTRL[n.t]?.[k] : n.k === 'hacer' ? J_ACCIONES[n.t]?.ctrl?.[k] : null;
     if (c) return this.esSpawn() ? this.ctrlInput(c) : h('small', { class: 'lgc-llega' }, 'la del jugador');
@@ -123,6 +139,7 @@ export class LogicGraph {
     const sel = (opts) => h('select', { onchange: (e) => set(e.target.value) }, ...opts.map(([v, l]) => h('option', { value: v, selected: (n.p[k] ?? opts[0][0]) === v || null }, l)));
     if (n.t === 'variable' && n.k === 'hacer' && k === 'op') return sel(OPS);
     if (n.t === 'ui' && k === 'accion') return sel(UI_ACC.map(a => [a, a]));
+    if (n.t === 'video' && k === 'modo') return sel(['reproducir', 'pausar', 'reiniciar'].map(a => [a, a]));
     if (n.t === 'particulas' && k === 'modo') return sel(PART.map(a => [a, a]));
     const num = /^(seg|veces|cada|x|y|z|valor|volumen|cantidad)$/.test(k) && !(n.t === 'variable' && k === 'valor');
     return h('input', { type: 'text', inputmode: num ? 'decimal' : 'text', class: num ? 'lgc-num' : '', value: n.p[k] ?? '', placeholder: k === 'texto' ? 'usa {variable} para mostrar valores' : '', onchange: (e) => set(e.target.value, k === 'cond' || k === 'value') });
@@ -182,6 +199,7 @@ export class LogicGraph {
       const col = dt ? TIPOS[this.tipoSalida(l.f)]?.color || '#ccc' : l.f[1] === 'No' ? '#ff8a7a' : l.f[1] === 'Sí' ? '#8fe08f' : '#f2f2f2';
       const p = this.wire(a, b, col, 'lgc-w' + (dt ? ' lgc-wd' : '')); if (dt) p.setAttribute('stroke-width', '2'); p.dataset.i = i; paths.push(p);
     });
+    paths.push(...this.est.cables());
     if (temp) paths.push(this.wire(temp[0], temp[1], temp[2] || '#66ddff', 'tmp'));
     this.links.replaceChildren(...paths);
   }
@@ -201,20 +219,21 @@ export class LogicGraph {
   /** con el juego andando: ilumina los bloques que se acaban de ejecutar */
   vivo() {
     const E = this.app.playing && this.d ? this.app.play?.events : null, pr = E?.grafos.get(this.d.id);
-    if (!pr && !this._vivo) return;
-    this._vivo = !!pr; this.el.classList.toggle('lgc-vivo', !!pr);
+    const ahora = E ? this.est.actual() : null, algo = !!(pr || ahora);
+    if (!algo && !this._vivo) return;
+    this._vivo = algo; this.el.classList.toggle('lgc-vivo', algo);
     this.nodeEls?.forEach((el, id) => {
-      const c = pr?.nodos.get(id), on = !!c && c.veces > 0 && E.cuadro - c.ultimo < 15, v = c?.veces || 0;
+      const c = pr?.nodos.get(id), on = id === ahora || !!c && c.veces > 0 && E.cuadro - c.ultimo < 15, v = c?.veces || 0;
       if (el._on !== on) { el._on = on; el.classList.toggle('vivo', on); }
-      if (el._v !== v) { el._v = v; el.querySelector('.lgc-n').textContent = v ? '×' + (v > 9999 ? Math.round(v / 1000) + ' k' : v) : ''; }
+      if (c && el._v !== v || !c && el._v && !esEstado(id)) { el._v = v; el.querySelector('.lgc-n').textContent = v ? '×' + (v > 9999 ? Math.round(v / 1000) + ' k' : v) : ''; }
     });
   }
   applyView() { this.world.style.transform = `translate(${this.view.x}px,${this.view.y}px) scale(${this.view.z})`; }
   fit() {
-    if (!this.G?.nodes.length) return;
+    const todos = this.bloques(); if (!todos.length) return;
     const r = this.viewEl.getBoundingClientRect(), z0 = parseFloat(document.documentElement.style.zoom) || 1, W = r.width / z0, H = r.height / z0; if (!W) return;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const n of this.G.nodes) { const el = this.nodeEls?.get(n.id); x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + (el?.offsetWidth || 200)); y1 = Math.max(y1, n.y + (el?.offsetHeight || 120)); }
+    for (const n of todos) { const el = this.nodeEls?.get(n.id); x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + (el?.offsetWidth || 200)); y1 = Math.max(y1, n.y + (el?.offsetHeight || 120)); }
     // en pantallas angostas no se achica de más: se ve el comienzo legible y el resto se desplaza con el dedo
     const zMin = W < 600 ? 0.62 : 0.4, z = Math.max(zMin, Math.min(1.1, Math.min(W / (x1 - x0 + 60), H / (y1 - y0 + 60))));
     const cw = (x1 - x0) * z, ch = (y1 - y0) * z;
@@ -227,6 +246,8 @@ export class LogicGraph {
   menuItems(kinds, at, from) {
     const items = [], make = (k, t) => () => {
       const n = addNode(this.G, k, t, at[0], at[1]); this.sel = n.id;
+      const de = k === 'hacer' && EL_ACCIONES[t]?.target ? duenoDe(t) : null;   // una función de otro elemento apunta al primero que haya
+      if (de && de !== this.d.type) { const o = [...this.app.objects.values()].map(g => g.userData.entity).find(e => e.type === de); if (o) n.target = 'nombre:' + o.name; }
       if (from?.dato) { this._con = null; return this.unirDato(from.dato, [n.id]); }
       if (from?.hacia) { this._con = null; const o = this.outs(n).find(q => conversion(q[1], from.tipo)); return o ? this.unirDato([n.id, o[0]], from.hacia) : this.changed(); }
       if (from) this.G.links.push({ f: from, t: [n.id, 'in'] });
@@ -260,11 +281,13 @@ export class LogicGraph {
   delSel() {
     if (this.app.playing) return this.app.ui.toast('Detén el juego para cambiar la lógica');
     if (!this.G || !this.sel) return this.app.ui.toast('Toca un bloque para elegirlo');
+    if (esEstado(this.sel)) { this.est.borrar(this.sel); this.sel = null; return this.changed(); }
     this.G.nodes = this.G.nodes.filter(n => n.id !== this.sel); this.G.links = this.G.links.filter(l => l.f[0] !== this.sel && l.t[0] !== this.sel);
     this.sel = null; this.changed();
   }
   dupSel() {
     if (this.app.playing) return this.app.ui.toast('Detén el juego para cambiar la lógica');
+    if (this.G && esEstado(this.sel)) { this.est.duplicar(this.sel); return this.changed(); }
     const n = this.G?.nodes.find(q => q.id === this.sel); if (!n) return this.app.ui.toast('Toca un bloque para elegirlo');
     const c = addNode(this.G, n.k, n.t, n.x + 30, n.y + 40); c.p = structuredClone(n.p || {}); if (n.target) c.target = n.target;
     for (const l of this.G.links.filter(l => l.t[0] === n.id && l.t[1] !== 'in')) this.G.links.push({ f: [...l.f], t: [c.id, l.t[1]] });   // la copia lee los mismos datos
@@ -292,6 +315,8 @@ export class LogicGraph {
         const id = sock.dataset.node;
         if (this.app.playing) return;
         const nom = sock.dataset.name;
+        if (sock.dataset.io === 'sin') return;
+        if (sock.dataset.io === 'sout') { act = { link: true, estado: id, cual: nom, col: '#ffc04d', start: this.sockPos(id, 'sout', nom) }; return; }
         if (sock.dataset.io === 'dout') { const t = this.tipoSalida([id, nom]); act = { link: true, dato: [id, nom], tipo: t, col: TIPOS[t].color, start: this.sockPos(id, 'dout', nom) }; return; }
         if (sock.dataset.io === 'din') {
           const i = this.G.links.findIndex(l => l.t[0] === id && l.t[1] === nom), t = this.ins(this.nodo(id)).find(q => q[0] === nom)[2];
@@ -303,10 +328,10 @@ export class LogicGraph {
         else { const i = this.G.links.map(l => l.t[1] === 'in' ? l.t[0] : null).lastIndexOf(id); if (i >= 0) { const l = this.G.links.splice(i, 1)[0]; this.drawLinks(); act = { link: true, from: l.f, start: this.sockPos(l.f[0], 'out', l.f[1]), detached: true }; } }
         return;
       }
-      if (node) { const n = this.G.nodes.find(q => q.id === node.dataset.id); this.select(n.id); if (e.target.closest('.ne-head')) act = { move: n, x: e.clientX, y: e.clientY, nx: n.x, ny: n.y }; return; }
+      if (node) { const n = this.bloques().find(q => q.id === node.dataset.id); if (!n) return; this.select(n.id); if (e.target.closest('.ne-head')) act = { move: n, x: e.clientX, y: e.clientY, nx: n.x, ny: n.y }; return; }
       // tocar un cable lo borra (con confirmación corta: segundo toque)
       const w = e.target.closest?.('.lgc-w');
-      if (w && !this.app.playing) { const l = this.G.links[+w.dataset.i]; if (l) { if (this._wireArm === l) { this.G.links.splice(+w.dataset.i, 1); this._wireArm = null; this.changed(); } else { this._wireArm = l; w.classList.add('arm'); this.app.ui.toast('Toca otra vez el cable para quitarlo'); } } return; }
+      if (w && !this.app.playing) { const s = w.dataset.s, l = s !== undefined ? this.d.fsm?.transitions[+s] : this.G.links[+w.dataset.i]; if (l) { if (this._wireArm === l) { if (s !== undefined) this.est.quitarCable(+s); else this.G.links.splice(+w.dataset.i, 1); this._wireArm = null; this.changed(); } else { this._wireArm = l; w.classList.add('arm'); this.app.ui.toast('Toca otra vez el cable para quitarlo'); } } return; }
       this.select(null); act = { pan: true, x: e.clientX, y: e.clientY, v: { ...this.view } };
     });
     this.viewEl.addEventListener('pointermove', (e) => {
@@ -327,13 +352,19 @@ export class LogicGraph {
         const tgt = document.elementFromPoint(e.clientX, e.clientY);
         const node = tgt?.closest?.('.ne-node');
         const sk = tgt?.closest?.('.lgc-sock') || (tgt?.closest?.('.lgc-fila')?.querySelector('.lgc-din'));
-        if (act.dato || act.hacia) {
+        if (act.estado) {
+          if (node && esEstado(node.dataset.id)) this.est.unir(act.estado, act.cual, node.dataset.id);
+          else if (!node && this.viewEl.contains(tgt) && act.moved) { const [x, y] = this.toWorld(e.clientX, e.clientY), st = this.est.agregar(x + 10, y - 20); this.est.unir(act.estado, act.cual, 'S:' + st.name); }   // en el vacío: un estado nuevo
+          else { if (node) this.app.ui.toast('Los estados solo se unen con otros estados'); this.drawLinks(); }
+        }
+        else if (act.dato || act.hacia) {
           if (node && node.dataset.id !== (act.dato || act.hacia)[0]) {
             if (act.dato) this.unirDato(act.dato, [node.dataset.id, sk?.dataset.io === 'din' ? sk.dataset.name : undefined]);
             else { const n = this.nodo(node.dataset.id), o = sk?.dataset.io === 'dout' ? sk.dataset.name : this.outs(n).find(q => conversion(q[1], act.tipo))?.[0]; if (o) this.unirDato([n.id, o], act.hacia); else { this.app.ui.toast('Ese bloque no entrega ese tipo de dato'); this.drawLinks(); } }
           } else if (!node && this.viewEl.contains(tgt) && act.moved) { if (act.detached) this.changed(); this.dropMenu(act.dato ? { dato: act.dato, tipo: act.tipo } : { hacia: act.hacia, tipo: act.tipo }, e.clientX, e.clientY); this.drawLinks(); }
           else if (act.detached) this.changed(); else this.drawLinks();
         }
+        else if (node && esEstado(node.dataset.id)) { this.app.ui.toast('Para cambiar de estado desde un bloque usa "Enviar evento a su máquina"'); if (act.detached) this.changed(); else this.drawLinks(); }
         else if (node && node.dataset.id !== act.from[0]) { const n = this.G.nodes.find(q => q.id === node.dataset.id); if (n && hasIn(n)) this.link(act.from, n.id); else { this.app.ui.toast(n?.k === 'dato' ? 'Los bloques DATO no reciben el turno: solo entregan un valor' : 'Los bloques CUANDO no tienen entrada: son el comienzo'); this.drawLinks(); } }
         else if (!node && this.viewEl.contains(tgt) && act.moved) this.dropMenu(act.from, e.clientX, e.clientY);
         else if (act.detached) this.changed(); else this.drawLinks();
