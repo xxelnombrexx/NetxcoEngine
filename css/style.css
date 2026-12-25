@@ -1188,6 +1188,33 @@ body.ws-nolabels #ctxbar .cx{height:32px;min-width:34px}
 .lg-k-cuando{color:#a33}.lg-k-flujo{color:#2f4f9a}.lg-k-hacer{color:#2b6e3a}
 .lg-fsm{border:1px solid #000;border-radius:3px;background:linear-gradient(#fff,#ddd);font-size:11px;padding:1px 6px}
 .lgc .ne-hint b{color:#fff}
+/* v3.22: bloques DATO, entradas de datos, variables y vista en vivo */
+.lg-k-dato{color:#6a4a8a}
+.lgc-dato{min-width:170px}
+.lgc-din{left:-8px}
+.lgc-node .ne-row.out .lgc-dout{background:#ccc}
+.lgc-din,.lgc-dout{border-radius:3px}
+.lgc-fila.linked span{color:#fff}
+.lgc-llega{color:#aab;font-size:10.5px}
+.lgc-vec{display:flex;gap:3px}.lgc-vec input{width:40px;min-width:0!important}
+.lgc-aviso{margin:0 8px 5px;padding:3px 6px;border-radius:3px;background:#5a4a14;color:#ffe9a8;font-size:10.5px;line-height:1.3;white-space:normal}
+.lgc-aviso.mal{background:#5e1f1f;color:#ffd6d6}
+.lgc-n{float:right;font-style:normal;font-weight:normal;font-size:10px;opacity:.85}
+.lgc-node.vivo{outline:2px solid #7dff9a;box-shadow:0 0 14px #37d46a}
+.lgc-vivo .lgc-node :is(input,select){pointer-events:none}
+.lg-vivo{background:#1d6b35;color:#fff;border-radius:3px;padding:1px 6px;font-size:11px}
+.lgv{position:absolute;right:8px;top:8px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);overflow:auto;background:#2f3136;color:#eee;border:1px solid #111;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.5);font-size:11px;z-index:3}
+.lgv.hidden{display:none}
+.lgv-h{display:flex;gap:6px;align-items:center;padding:5px 8px;border-bottom:1px solid #111}.lgv-h b{flex:1}
+.lgv p{margin:0;padding:8px;color:#bbc;max-width:320px;line-height:1.35}
+.lgv button{border:1px solid #111;border-radius:3px;background:#55585e;color:#fff;font-size:11px;min-height:24px;padding:0 7px}
+.lgv-f{display:flex;gap:5px;align-items:center;padding:4px 8px;flex-wrap:wrap}
+.lgv-f :is(input[type=text],select){background:#55585e;color:#fff;border:1px solid #222;border-radius:3px;font-size:11px;padding:2px 4px;min-height:24px}
+.lgv-f input.lgv-n{flex:1 1 110px;min-width:110px}.lgv-v input[type=text]{width:70px}.lgv-v .lgc-vec input{width:38px}
+.lgv-c{width:9px;height:9px;border-radius:2px;flex:none}
+@media (pointer:coarse){ .lgc-din{left:-10px} .lgv button,.lgv-f :is(input[type=text],select){min-height:30px} }
+#prueba-logica{position:absolute;left:50%;top:calc(6px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:30;background:rgba(0,0,0,.72);color:#fff;font:12px/1.4 var(--mono,monospace);white-space:pre-wrap;padding:6px 10px;border-radius:6px;text-align:center;pointer-events:none;width:max-content;max-width:80vw}
+#prueba-logica button{pointer-events:auto;margin-top:6px;min-height:34px;padding:0 14px}
 @media (pointer:coarse){ .lgc-in{left:-11px} .lgc-node .ne-row{min-height:26px} }
 
 /* ---- pestañas Escena / Juego (v3.9): solo aparecen mientras el juego corre ---- */

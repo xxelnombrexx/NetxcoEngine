@@ -102,6 +102,8 @@ export class Monitor {
       sec('Cálculo por cuadro',
         fila('Cuadros por segundo', e.reposo ? 'en reposo (editor quieto)' : String(e.fps || 0)),
         fila('Lógica · dibujo', `${f1(e.msLogica || 0)} ms · ${f1(e.msDibujo || 0)} ms`),
+        app.playing && app.play.events ? fila('Bloques de lógica', `${(app.play.events.ms).toFixed(2)} ms · ${app.play.events.bloques} por cuadro`, app.play.events.ms > 2) : null,
+        app.playing && app.play.events ? h('div', { class: 'mn-nota' }, this.masBloques()) : null,
         fila('Uso del presupuesto', `${Math.round(st.uso * 100)}% de ${f1(st.presupuesto)} ms`, st.uso > 0.85),
         graf,
         h('div', { class: 'mn-nota' }, 'La raya marca el presupuesto. Barras rojas = cuadros que no alcanzaron; si se repiten, el celular se calienta y baja su velocidad.')),
@@ -134,6 +136,13 @@ export class Monitor {
         h('button', { class: 'abtn mini', onclick: () => this.copiar() }, 'Copiar informe'),
         h('button', { class: 'abtn mini', onclick: () => app.ui.verCajaNegra?.() }, 'Caja negra')));
     this.grafica(graf, st.presupuesto);
+  }
+
+  /** los objetos cuya lógica más trabaja */
+  masBloques() {
+    const E = this.app.play.events, l = [];
+    for (const [id, pr] of E.grafos) { let v = 0; for (const c of pr.nodos.values()) v += c.veces; if (v) l.push([this.app.objects.get(id)?.userData.entity.name || id, v / Math.max(1, E.time)]); }
+    return l.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, v]) => `${n}: ${miles(v)} bloques/s`).join(' · ') || 'Ningún bloque se ha ejecutado';
   }
 
   grafica(cv, presupuesto) {

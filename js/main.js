@@ -27,6 +27,7 @@ import { projects, DEFAULT_GAME } from './core/projects.js';
 import { Editor } from './editor/editor.js';
 import { UI, toast } from './editor/ui.js';
 import { PlayMode } from './play/play.js';
+import { escenaPrueba } from './play/pruebalogica.js';
 import { demoScene } from './demo/fpsdemo.js';
 import { R32, applyR32Settings } from './map/retro32.js';
 import { CITY_CFG, tickCities } from './map/city.js';
@@ -46,7 +47,7 @@ import { registerFonts } from './ui/canvas.js';
 import { CajaNegra, cajaNegra } from './core/cajanegra.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.21';
+export const VERSION = '3.22';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -638,6 +639,7 @@ function projectTemplate(t, name) {
     const a = { id: sid(), name: 'Menú principal', kind: 'menu', inBuild: true, ...menu }, b = { id: sid(), name: 'Nivel 1', kind: 'nivel', inBuild: true, ...lvl };
     return { format: 'nextco', version: 3, scenes: [a, b], start: a.id, current: a.id };
   }
+  if (t === 'prueba') return normalizeProject(escenaPrueba());
   return normalizeProject(t === 'demo' ? demoScene() : emptyScene());
 }
 

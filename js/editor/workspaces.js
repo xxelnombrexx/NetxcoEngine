@@ -11,6 +11,7 @@ import { RenderPanel } from './renderpanel.js';
 import { AnimEditor } from './animeditor.js';
 import { Lienzo2D } from './lienzo2d.js';
 import { LogicGraph } from './logicgraph.js';
+import { LogicVars } from './logicvars.js';
 import { eventsToLogic, emptyLogic } from '../core/logic.js';
 
 const LKEY = 'nextco_wslayouts';
@@ -190,6 +191,7 @@ export class Workspaces {
    *  recién manda: su espacio pasa a ser el actual y todo lo demás se cierra. Si se
    *  cerró la herramienta del espacio actual, se vuelve a Escena. */
   sync() {
+    if (this.app.playing && !this._busy && this.cur === 'logica' && this.app.vistaJuego === 'escena') this.logic.tick();   // bloques en vivo
     if (this._busy || this.app.playing) return;
     const app = this.app, w = app.worldEd, e = this.estado(), prev = this._prev || e;
     this._prev = e;
@@ -316,21 +318,26 @@ class LogicView {
   }
   open() { this.isOpen = true; this.el.classList.remove('hidden'); document.body.classList.add('logic-on'); this._sel = undefined; this.render(); }
   close() { this.isOpen = false; this.el.classList.add('hidden'); document.body.classList.remove('logic-on'); }
-  tick() { if (this.isOpen && this._sel !== this.app.selected) this.render(); }
+  tick() { if (!this.isOpen) return; const j = !!this.app.playing; if (this._sel !== this.app.selected || this._jug !== j || this._loaded !== this.ent() || this._st !== this.app.settings) this.render();   // también tras deshacer, que cambia los datos por otros
+    this.lg?.vivo();
+  }
   ent() { return this.app.objects.get(this.app.selected)?.userData.entity || null; }
   changed() { this.app.changed(); this.render(); if (this.app.ui.current === 'events' || this.app.ui.current === 'fsm') this.app.ui.refresh(); }
   render() {
-    const app = this.app, d = this.ent(); this._sel = app.selected;
+    const app = this.app, d = this.ent(); this._sel = app.selected; this._jug = !!app.playing; this._st = app.settings;
     const lg = this.lg ||= new LogicGraph(app);
+    const vars = this.vars ||= new LogicVars(app, lg);
     // la lista de eventos antigua pasa a bloques con cables la primera vez que se abre aquí (funcionan igual)
-    if (d?.events?.length) { eventsToLogic(d.events, d.logic ||= emptyLogic()); const n = d.events.length; d.events = []; app.changed(); app.ui.toast(`${n} evento(s) de "${d.name}" pasaron a bloques con cables`, 4000); }
+    if (d?.events?.length && !app.playing) { eventsToLogic(d.events, d.logic ||= emptyLogic()); const n = d.events.length; d.events = []; app.changed(); app.ui.toast(`${n} evento(s) de "${d.name}" pasaron a bloques con cables`, 4000); }
     const withLogic = [...app.objects.values()].map(g => g.userData.entity).filter(e => e.logic?.nodes?.length || e.events?.length || e.fsm);
     const railBtn = (ic, label, fn, cls = '') => { const b = h('button', { class: 'lg-rb ' + cls, title: label, 'aria-label': label, onclick: () => fn(b) }, ic); return b; };
-    const need = (fn) => (b) => { if (!d) return app.ui.toast('Elige un objeto en la escena o en la Jerarquía'); fn(b); };
+    const need = (fn) => (b) => { if (!d) return app.ui.toast('Elige un objeto en la escena o en la Jerarquía'); if (app.playing) return app.ui.toast('Detén el juego para cambiar la lógica'); fn(b); };
     const rail = h('div', { class: 'lg-rail' },
       railBtn('⚡', 'Agregar CUANDO (disparador)', need((b) => lg.addMenu('cuando', b)), 'lg-k-cuando'),
       railBtn('◇', 'Agregar FLUJO (si, esperar, repetir, al azar)', need((b) => lg.addMenu('flujo', b)), 'lg-k-flujo'),
       railBtn('▶', 'Agregar HACER (acción)', need((b) => lg.addMenu('hacer', b)), 'lg-k-hacer'),
+      railBtn('●', 'Agregar DATO (leer, comparar, calcular)', need((b) => lg.addMenu('dato', b)), 'lg-k-dato'),
+      railBtn('𝑥', 'Variables', need(() => vars.toggle())),
       h('div', { class: 'lg-sep' }),
       railBtn('⧉', 'Duplicar el bloque (Mayús+D)', () => lg.dupSel()),
       railBtn('🗑', 'Borrar el bloque (Supr)', () => lg.delSel()),
@@ -340,19 +347,21 @@ class LogicView {
       railBtn('☰', 'Jerarquía', () => app.ui.toggleDock('left')));
     const F = d?.fsm;
     const head = h('div', { class: 'lg-head' },
+      app.playing ? h('span', { class: 'lg-vivo' }, '▶ En vivo · solo mirar') : null,
       h('b', {}, d ? `Lógica de "${d.name}"` : 'Lógica'),
       h('select', { onchange: (e) => { if (e.target.value) app.select(e.target.value); } },
         h('option', { value: '' }, withLogic.length ? `Objetos con lógica (${withLogic.length})…` : 'Ningún objeto tiene lógica aún'),
         ...withLogic.map(e => h('option', { value: e.id, selected: d?.id === e.id || null }, `${TYPES[e.type]?.icon || ''} ${e.name}`))),
       F ? h('button', { class: 'lg-fsm', onclick: () => app.ui.open('fsm') }, `🧠 ${F.states.length} estados${F.enabled === false ? ' (apagada)' : ''}`) : null,
-      d ? h('span', { class: 'lg-recipes' }, 'Recetas:', ...Object.values(EVENT_PRESETS).map(pr => h('button', { onclick: () => { eventsToLogic([structuredClone(pr.ev)], d.logic ||= emptyLogic()); if (pr.ev.on === 'usar' && d.tag === 'Untagged') d.tag = 'Interactuable'; app.changed(); lg.load(d); } }, pr.label)),
+      d && !app.playing ? h('span', { class: 'lg-recipes' }, 'Recetas:', ...Object.values(EVENT_PRESETS).map(pr => h('button', { onclick: () => { eventsToLogic([structuredClone(pr.ev)], d.logic ||= emptyLogic()); if (pr.ev.on === 'usar' && d.tag === 'Untagged') d.tag = 'Interactuable'; app.changed(); lg.load(d); } }, pr.label)),
         ...Object.values(FSM_TEMPLATES).slice(0, 3).map(t => h('button', { onclick: () => { d.fsm = structuredClone(t.fsm); this.changed(); } }, t.label))) : null);
     const graph = h('div', { class: 'lg-graph lg-cables' });
     if (!d) graph.append(h('div', { class: 'lg-empty' }, h('b', {}, 'Elige un objeto'), h('p', {}, 'Toca un objeto en la escena o en la Jerarquía para armar su lógica con bloques y cables: CUANDO → SI / ESPERAR / REPETIR → HACER.'),
       withLogic.length ? h('div', { class: 'lg-chips' }, ...withLogic.map(e => h('button', { onclick: () => app.select(e.id) }, `${TYPES[e.type]?.icon || ''} ${e.name}`))) : null));
-    else graph.append(lg.el);
+    else graph.append(lg.el, vars.el);
     this.el.replaceChildren(rail, h('div', { class: 'lg-main' }, head, graph));
     if (d && this._loaded !== d) { this._loaded = d; lg.load(d); } else if (d) requestAnimationFrame(() => lg.drawLinks());
+    if (app.playing) vars.abierto = false; vars.render();
     if (!d) this._loaded = null;
   }
 }

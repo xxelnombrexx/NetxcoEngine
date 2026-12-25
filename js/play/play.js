@@ -5,6 +5,8 @@ import { Input } from './input.js';
 import { getSprite } from '../core/textures.js';
 import { ItemPlay } from './items-play.js';
 import { StateMachine, EntityBrain } from '../core/fsm.js';
+import { aTexto } from '../core/logicdata.js';
+import { PruebaLogica } from './pruebalogica.js';
 import { initController, stepMovement, controllerFromPreset } from './controller.js';
 import { PlayFX } from './fx.js';
 import { Physics } from '../core/physics.js';
@@ -237,6 +239,8 @@ export class PlayMode {
     if (!this.menuMode) this.placeCamera(0);
     this.startAudio();
     this.events.init([...eng.root.children]);
+    this.prueba?.dispose(); this.prueba = null; this._reloj = 0;
+    if (game.pruebaLogica) this.prueba = new PruebaLogica(this);
     this.initItems();
     this.applyPlayerControls();
     // ciudad viva (mundo abierto): tráfico, peatones, vehículos, policía, dinero y misiones
@@ -294,7 +298,7 @@ export class PlayMode {
       case 'tiempo': return `${Math.floor(this.time / 60)}:${String(Math.floor(this.time % 60)).padStart(2, '0')}`;
       case 'hora': return w.clock(); case 'clima': return w.weather; case 'fps': return this.app.engine.fps;
       case 'escena': return this.app.sceneName; case 'proyecto': return this.app.projectName;
-      case 'var': return this.events?.vars?.[arg] ?? 0;
+      case 'var': { const v = this.events?.vars?.[arg] ?? 0; return typeof v === 'number' ? v : aTexto(v); }
     }
     return undefined;
   }
@@ -438,7 +442,7 @@ export class PlayMode {
   stop() {
     const eng = this.app.engine;
     this.active = false;
-    this.events?.dispose();
+    this.events?.dispose(); this.prueba?.dispose(); this.prueba = null;
     this.life?.dispose(); this.life = null;
     eng.updaters.delete(this._update);
     this.input.detach(); this.pad?.foco.mostrar(false);
@@ -780,6 +784,7 @@ export class PlayMode {
   update(dt) {
     if (!this.active) return;
     this.time += dt;
+    this.prueba?.update(((performance.now() - (this._reloj || performance.now())) / 1000)); this._reloj = performance.now();
     this.input.poll();
     for (const m of this.mixers) m.update(dt);
     this.fsm.update(dt);

@@ -1,6 +1,8 @@
 // Sistema de eventos programables (disparadores y acciones):
 // CUANDO pasa algo (disparador) → SI se cumple una condición → HACER una lista de acciones sobre objetivos.
 import * as THREE from 'three';
+import { prepararGrafo, TOPE_PASOS } from './logicrun.js';
+import { JUGADOR, LECTURAS, aNum, aTexto, compilarCondicion, declaradas, nombresUsados, valorDe } from './logicdata.js';
 
 export const EVENT_TRIGGERS = {
   inicio:   'Al iniciar la partida',
@@ -23,6 +25,8 @@ export const EVENT_TRIGGERS = {
   ve_jugador: 'Ve al jugador (a N m, sin paredes)',
   cambia_var: 'Cuando cambia una variable',
   fin_animacion: 'Al terminar una animación',
+  // v3.22
+  cuadro:   'En cada cuadro (úsalo poco)',
 };
 export const EVENT_ACTIONS = {
   mensaje:    { label: 'Mostrar mensaje', params: ['texto'] },
@@ -61,35 +65,57 @@ export const EVENT_PRESETS = {
 };
 export function emptyEvent() { return { on: 'usar', value: '', once: false, delay: 0, cond: '', actions: [{ do: 'mensaje', target: 'self', p: { texto: 'Hola' } }] }; }
 
-const COND = /^\s*([\wáéíóúñ]+)\s*(>=|<=|==|!=|>|<|=)\s*(-?[\d.]+|[\wáéíóúñ]+)\s*$/i;
-const WORD = /^\s*(!|no\s+)?([\wáéíóúñ]+)\s*$/i;
+/** disparadores que hay que mirar en cada cuadro; los demás no gastan nada mientras esperan */
+const VIGILAR = ['entrar', 'salir', 'tocar', 'objeto_entra', 'tiempo', 'cada', 'cuadro', 'cerca', 'lejos', 've_jugador', 'fin_animacion', 'variable'];
+const _pt = new THREE.Vector3(), _de = new THREE.Vector3(), _dir = new THREE.Vector3(), _hit = new THREE.Vector3(), _ray = new THREE.Ray();
 
+const VACIO = [];
 export class EventSystem {
   // ctx: { play, app }
-  constructor(ctx) { this.ctx = ctx; this.vars = {}; this.handlers = []; this.timers = []; this.tweens = new Map(); this.time = 0; this.once = new Set(); this.steps = 0; this.trace = []; }
+  constructor(ctx) {
+    this.ctx = ctx; this.vars = {}; this.handlers = []; this.timers = []; this.tweens = new Map(); this.time = 0; this.dt = 0; this.steps = 0; this.lecturas = 0; this.hondura = 0;
+    this.grafos = new Map();      // id del objeto → grafo preparado (el editor lo mira para iluminar los bloques)
+    this.por = Object.create(null); this.vigilados = [];
+    this.def = Object.create(null); this.usados = new Set(); this.avisos = []; this.conds = new Map();
+    this.ms = 0; this.msCuadro = 0; this.bloques = 0; this._hondo = 0; this._ac = 0;
+  }
 
   init(objects) {
     this.dispose();
-    this.handlers = []; this.timers = []; this.tweens.clear(); this.time = 0; this.once.clear(); this.trace = [];
-    const all = [...objects];
+    this.handlers = []; this.timers = []; this.tweens.clear(); this.time = 0; this.dt = 0; this.avisos = []; this.grafos.clear(); this.conds.clear();
+    this.por = Object.create(null); this.vigilados = []; this.loopWarned = false;
+    const all = [...objects], ents = all.map(g => g.userData.entity).filter(Boolean), decl = declaradas(this.ctx.app);
+    // variables globales declaradas; las que nadie declara siguen siendo números que empiezan en 0
+    this.def = Object.create(null);
+    for (const v of decl) if (v.n) { this.def[v.n] = v; if (!(v.n in this.vars)) this.vars[v.n] = valorDe(v.t, v.v); }
+    this.usados = nombresUsados(ents, this.ctx.app?.sceneUI, decl);
+    for (const g of all) g.userData.basePos = g.position.clone();
     for (const g of all) {
-      g.userData.basePos = g.position.clone();
       const d = g.userData.entity;
       for (const ev of d?.events || []) this.addHandler({ g, ev });
-      // lógica con cables: cada bloque CUANDO es un disparador
+      // lógica con cables: se prepara una vez; cada bloque CUANDO es un disparador
       const G = d?.logic;
-      if (G?.nodes?.length) for (const n of G.nodes) if (n.k === 'cuando')
-        this.addHandler({ g, node: n, graph: G, ev: { on: n.t, value: n.p?.value ?? '', once: !!n.p?.once, delay: 0, cond: '' } });
+      if (!G?.nodes?.length) continue;
+      const pr = prepararGrafo(this, g, G); this.grafos.set(d.id, pr);
+      for (const n of G.nodes) if (n.k === 'cuando')
+        this.addHandler({ g, bloque: pr.nodos.get(n.id), L: pr.L, cond: n.t === 'variable' ? pr.condDe(n) : null, ev: { on: n.t, value: n.p?.value ?? '', once: !!n.p?.once, delay: 0, cond: '' } });
     }
-    for (const h of this.handlers) if (h.ev.on === 'objeto_entra') h.cands = this.candidates(h.ev.value, h.g, all);
-    if (this.handlers.some(h => h.ev.on === 'tecla')) { this._key = (e) => this.key(e); addEventListener('keydown', this._key); }
-    for (const h of this.handlers) if (h.ev.on === 'inicio') this.fire(h);
+    for (const h of this.de('objeto_entra')) h.cands = this.candidates(h.ev.value, h.g, all);
+    if (this.de('tecla').length) { this._key = (e) => this.key(e); addEventListener('keydown', this._key); }
+    if (this.avisos.length) for (const a of this.avisos) this.ctx.app?.console?.log?.('⚠ Lógica · ' + a, 'warn');
+    for (const h of this.de('inicio')) this.fire(h);
   }
+  de(tipo) { return this.por[tipo] || VACIO; }
+  avisar(t) { if (this.avisos.length < 50 && !this.avisos.includes(t)) this.avisos.push(t); }
   addHandler(o) {
-    const h = { fired: false, inside: false, condWas: false, zone: null, near: false, ...o };
-    if (ZONE.includes(h.ev.on)) h.zone = this.zoneOf(h.g, h.ev.on === 'tocar' ? 0.4 : 0.6);
-    if (h.ev.on === 'cada') h.next = Math.max(0.05, +h.ev.value || 1);
-    this.handlers.push(h);
+    const h = { fired: false, inside: false, condWas: false, zone: null, near: false, n: parseFloat(o.ev.value) || 0, ...o };
+    const on = h.ev.on;
+    if (ZONE.includes(on)) h.zone = this.zoneOf(h.g, on === 'tocar' ? 0.4 : 0.6);
+    if (on === 'cada') h.next = Math.max(0.05, h.n || 1);
+    if (on === 'variable' && !h.cond) h.cond = this.leerCond(h.ev.cond || h.ev.value);
+    if (on === 'objeto_entra') { h.dentro = new Set(); h.antes = new Set(); }
+    this.handlers.push(h); (this.por[on] ||= []).push(h);
+    if (VIGILAR.includes(on)) this.vigilados.push(h);
   }
   dispose() { if (this._key) removeEventListener('keydown', this._key); this._key = null; }
   zoneOf(g, pad = 0.6) {
@@ -105,92 +131,90 @@ export class EventSystem {
     return list.filter(g => g !== self);
   }
 
-  /** condiciones: "llaves >= 1", "vida < meta", "tiene_llave", "!abierta", unidas con "y" / "o" (también && y ||) */
-  cond(str) {
-    if (!str || !str.trim()) return true;
-    return str.split(/\s+o\s+|\|\|/i).some(or => or.split(/\s+y\s+|&&/i).every(atom => this.atom(atom)));
+  // ---------------- variables y condiciones ----------------
+  /** condición escrita de la lista de eventos antigua (se lee una vez y se guarda lista) */
+  leerCond(str) {
+    str = String(str ?? '');
+    let f = this.conds.get(str);
+    if (!f) { const c = compilarCondicion(str, (n) => this.lectorNum(n, null)); if (c.error) this.avisar(c.error); this.conds.set(str, f = c.f); }
+    return f;
   }
-  atom(str) {
-    const val = (t) => { const n = parseFloat(t); return isNaN(n) ? +(this.vars[t] || 0) : n; };
-    const m = COND.exec(str);
-    if (m) {
-      const a = val(m[1]), b = val(m[3]);
-      switch (m[2]) { case '>=': return a >= b; case '<=': return a <= b; case '>': return a > b; case '<': return a < b; case '!=': return a !== b; default: return a === b; }
-    }
-    const w = WORD.exec(str); if (!w) return false;
-    const on = !!+(this.vars[w[2]] || 0) || (w[2] === 'verdadero');
-    return w[1] ? !on : on;
+  cond(str) { return this.leerCond(str)(); }
+  tipoVar(n, L) { return L?.def[n]?.t || this.def[n]?.t || 'num'; }
+  /** función que lee una variable: primero las propias del objeto, después las globales */
+  lectorVar(n, L) {
+    if (L?.def[n]) { const V = L.val; return () => V[n]; }
+    const V = this.vars;
+    if (this.def[n]) return () => V[n];
+    // "salud", "tiempo"… leen el juego, salvo que el proyecto use ese nombre para una variable suya
+    const lee = !this.usados.has(n) && Object.hasOwn(LECTURAS, n) ? LECTURAS[n] : null;
+    if (lee) return () => n in V ? aNum(V[n]) : lee(this);
+    return () => { const v = V[n]; return typeof v === 'number' ? v : aNum(v ?? 0); };
+  }
+  lectorNum(n, L) { const f = this.lectorVar(n, L); return this.tipoVar(n, L) === 'num' ? f : () => aNum(f()); }
+  /** función que cambia una variable y avisa a quien espera "Cuando cambia una variable" */
+  escritorVar(n, L, op = '=') {
+    const def = L?.def[n] || this.def[n], tipo = def?.t || 'num', propia = !!L?.def[n], V = propia ? L.val : this.vars;
+    const cambio = () => {
+      const hs = this.de('cambia_var');
+      for (let i = 0; i < hs.length; i++) { const h = hs[i], q = String(h.ev.value || '').trim(); if ((!q || q === n) && (propia ? h.L === L : !(q && h.L?.def[n]))) this.fire(h); }
+    };
+    if (tipo === 'vec') return (v) => { if (!V[n]?.isVector3) V[n] = new THREE.Vector3(); if (V[n].equals(v)) return; V[n].copy(v); cambio(); };
+    if (tipo !== 'num') return (v) => { if (V[n] === v) return; V[n] = v; cambio(); };
+    return (v) => {
+      const old = V[n], cur = aNum(old ?? 0);
+      V[n] = op === '+' ? cur + v : op === '-' ? cur - v : op === '*' ? cur * v : op === '/' ? (v ? cur / v : cur) : op === 'azar' ? Math.floor(Math.random() * (v + 1)) : v;
+      if (old !== V[n]) cambio();
+    };
   }
 
   fire(h) {
     if (h.ev.once && h.fired) return;
-    if (h.ev.on !== 'variable' && !this.cond(h.ev.cond)) return;
+    if (h.ev.cond && h.ev.on !== 'variable' && !this.cond(h.ev.cond)) return;
     h.fired = true;
-    if (h.node) { this.mark(h.g, h.node); this.flow(h.g, h.graph, h.node.id, '▶'); return; }
-    const run = () => this.run(h.g, h.ev.actions || []);
-    const delay = +h.ev.delay || 0;
-    if (delay > 0) this.timers.push({ t: delay, run }); else run();
+    // se mide cuánto cuestan los bloques (solo la llamada de más afuera)
+    const t0 = this._hondo++ ? 0 : performance.now();
+    try {
+      if (h.bloque) h.bloque.correr();
+      else {
+        const run = () => this.run(h.g, h.ev.actions || []), delay = +h.ev.delay || 0;
+        if (delay > 0) this.esperar(delay, run); else run();
+      }
+    } finally { if (!--this._hondo) this._ac += performance.now() - t0; }
   }
+  esperar(seg, run) { this.timers.push({ t: Math.max(0, seg || 0), run }); }
+  demasiados() { if (this.loopWarned) return; this.loopWarned = true; this.ctx.app?.console?.log?.(`⚠ Lógica: más de ${TOPE_PASOS} bloques en un cuadro (¿un círculo sin Esperar?). Se detuvo.`, 'warn'); }
 
   // eventos puntuales desde el juego
-  trigger(g, type) { for (const h of this.handlers) if (h.g === g && h.ev.on === type) this.fire(h); }
-  global(name) { for (const h of this.handlers) if (h.ev.on === 'global' && h.ev.value === name) this.fire(h); }
+  trigger(g, type) { for (const h of this.de(type)) if (h.g === g) this.fire(h); }
+  global(name) { for (const h of this.de('global')) if (h.ev.value === name) this.fire(h); }
   /** botón del Lienzo UI pulsado (por nombre; un disparador sin nombre responde a cualquiera) */
-  uiButton(el) { const v = (x) => String(x || '').trim().toLowerCase(); for (const h of this.handlers) if (h.ev.on === 'boton_ui' && (!v(h.ev.value) || v(h.ev.value) === v(el?.name) || h.ev.value === el?.id)) this.fire(h); }
+  uiButton(el) { const v = (x) => String(x || '').trim().toLowerCase(); for (const h of this.de('boton_ui')) if (!v(h.ev.value) || v(h.ev.value) === v(el?.name) || h.ev.value === el?.id) this.fire(h); }
   key(e) {
     if (e.repeat || e.target?.closest?.('input,textarea,select,[contenteditable]')) return;
     const k = normKey(e.key), c = String(e.code || '').toLowerCase();
-    for (const h of this.handlers) if (h.ev.on === 'tecla') { const v = normKey(h.ev.value); if (v && (v === k || v === c || 'key' + v === c)) this.fire(h); }
+    for (const h of this.de('tecla')) { const v = normKey(h.ev.value); if (v && (v === k || v === c || 'key' + v === c)) this.fire(h); }
   }
 
-  // ---------------- lógica con cables ----------------
-  /** sigue los cables que salen de [id, salida] */
-  flow(g, G, id, out) {
-    for (const l of G.links) {
-      if (l.f[0] !== id || l.f[1] !== out) continue;
-      if (++this.steps > 4000) { if (!this.loopWarned) { this.loopWarned = true; this.ctx.app?.console?.log?.('⚠ Lógica: demasiados pasos en un cuadro (¿un círculo sin Esperar?). Se detuvo.', 'warn'); } return; }
-      const n = G.nodes.find(q => q.id === l.t[0]); if (n) this.exec(g, G, n);
-    }
-  }
-  exec(g, G, n) {
-    this.mark(g, n);
-    const p = n.p || {};
-    if (n.k === 'hacer') {
-      if (n.t === 'esperar') return this.timers.push({ t: Math.max(0, +p.seg || 0), run: () => this.flow(g, G, n.id, '▶') });
-      this.run(g, [{ do: n.t, target: n.target || 'self', p }]); this.flow(g, G, n.id, '▶'); return;
-    }
-    switch (n.t) {
-      case 'si': this.flow(g, G, n.id, this.cond(p.cond) ? 'Sí' : 'No'); break;
-      case 'esperar': this.timers.push({ t: Math.max(0, +p.seg || 0), run: () => this.flow(g, G, n.id, '▶') }); break;
-      case 'una_vez': { const k = g.uuid + n.id; if (this.once.has(k)) return; this.once.add(k); this.flow(g, G, n.id, '▶'); break; }
-      case 'azar': { const outs = ['A', 'B', 'C'].filter(o => G.links.some(l => l.f[0] === n.id && l.f[1] === o)); if (outs.length) this.flow(g, G, n.id, outs[Math.floor(Math.random() * outs.length)]); break; }
-      case 'repetir': {
-        const N = Math.max(0, Math.min(100000, parseInt(p.veces) || 0)), S = Math.max(0, +p.cada || 0);
-        if (S <= 0) { for (let i = 0; i < Math.min(N || 1, 1000); i++) this.flow(g, G, n.id, 'Cada vez'); this.flow(g, G, n.id, 'Al terminar'); break; }
-        let i = 0; const step = () => { if (N && i >= N) return this.flow(g, G, n.id, 'Al terminar'); i++; this.flow(g, G, n.id, 'Cada vez'); this.timers.push({ t: S, run: step }); };
-        step(); break;
-      }
-    }
-  }
-  /** registro para ver la lógica en vivo (el editor ilumina el bloque) */
-  mark(g, n) { this.trace.push({ id: g.userData.entity?.id, node: n.id, t: this.time }); if (this.trace.length > 200) this.trace.splice(0, 100); }
   /** ¿hay línea de vista entre a y b? (cajas de colisión del nivel) */
   sees(a, b) {
-    const dir = b.clone().sub(a), len = dir.length(); if (len < 0.01) return true; dir.divideScalar(len);
-    const ray = new THREE.Ray(a, dir), hit = new THREE.Vector3();
-    for (const box of this.ctx.play?.colliders || []) { if (box.containsPoint(a)) continue; if (ray.intersectBox(box, hit) && hit.distanceTo(a) < len - 0.4) return false; }
+    const len = _dir.copy(b).sub(a).length(); if (len < 0.01) return true;
+    _ray.set(a, _dir.divideScalar(len));
+    for (const box of this.ctx.play?.colliders || []) { if (box.containsPoint(a)) continue; if (_ray.intersectBox(box, _hit) && _hit.distanceTo(a) < len - 0.4) return false; }
     return true;
   }
-  hasUse(g) { return this.handlers.some(h => h.g === g && h.ev.on === 'usar' && !(h.ev.once && h.fired)); }
+  hasUse(g) { return this.de('usar').some(h => h.g === g && !(h.ev.once && h.fired)); }
 
+  /** cambia una variable global desde fuera de los bloques (Lienzo UI, consola, eventos en lista) */
   setVar(name, op, val) {
-    const n = parseFloat(val), v = isNaN(n) ? +(this.vars[String(val).trim()] || 0) : n, cur = +(this.vars[name] || 0);   // el valor puede ser otra variable
-    const old = this.vars[name];
-    this.vars[name] = op === '+' ? cur + v : op === '-' ? cur - v : op === '*' ? cur * v : op === '/' ? (v ? cur / v : cur) : op === 'azar' ? Math.floor(Math.random() * (v + 1)) : v;
-    if (old !== this.vars[name]) for (const h of this.handlers) if (h.ev.on === 'cambia_var' && (!String(h.ev.value || '').trim() || h.ev.value.trim() === name)) this.fire(h);
+    const t = this.tipoVar(name, null), n = parseFloat(val);
+    const v = t !== 'num' ? (t === 'vec' && typeof val === 'string' ? valorDe('vec', val.split(/[ ,;]+/)) : valorDe(t, val)) : typeof val === 'boolean' ? +val : isNaN(n) ? this.lectorNum(String(val).trim(), null)() : n;   // el valor puede ser otra variable
+    this.escritorVar(name, null, op)(v);
   }
   /** "{llaves}" dentro de un texto se cambia por el valor de la variable */
-  text(s) { return String(s ?? '').replace(/\{([\wáéíóúñ]+)\}/gi, (m, k) => k in this.vars ? String(Math.round(this.vars[k] * 100) / 100) : m); }
+  text(s, L = null) { return String(s ?? '').replace(/\{([\wáéíóúñ]+)\}/gi, (m, k) => L?.def[k] || k in this.vars || (!this.usados.has(k) && Object.hasOwn(LECTURAS, k)) ? aTexto(this.lectorVar(k, L)()) : m); }
+  /** objeto elegido en un bloque ('self', 'jugador', 'nombre:…', 'tag:…'): el primero que calce, o null */
+  refObjeto(ref, self) { return ref === 'jugador' ? JUGADOR : !ref ? null : this.resolve(ref, self)[0] || null; }
 
   resolve(target, self) {
     if (!target || target === 'self') return [self];
@@ -201,31 +225,34 @@ export class EventSystem {
   }
 
   run(self, actions, from = 0) {
-    const play = this.ctx.play;
     for (let i = from; i < actions.length; i++) {
       const a = actions[i];
       if (a.do === 'esperar') { this.timers.push({ t: Math.max(0, parseFloat(a.p?.seg) || 0), run: () => this.run(self, actions, i + 1) }); return; }
-      const p = Object.fromEntries(Object.entries(a.p || {}).map(([k, v]) => [k, typeof v === 'string' && v.includes('{') ? this.text(v) : v])), num = (k, d = 0) => { const n = parseFloat(p[k]); return isNaN(n) ? d : n; };
-      const targets = EVENT_ACTIONS[a.do]?.target ? this.resolve(a.target, self) : [self];
-      switch (a.do) {
-        case 'mensaje': play.message(p.texto || '', 2200); break;
-        case 'esperar': break;
-        case 'variable': if (p.nombre) this.setVar(p.nombre, p.op || '=', p.valor); break;
-        case 'comando': if (p.comando) this.ctx.app.console.exec(p.comando, true); break;
-        case 'emitir': if (p.evento) play.emitGlobal(p.evento); break;
-        case 'salud': play.setHp(play.hp + num('valor')); break;
-        case 'teleport': { const [tx, ty, tz] = play.lugarLibre ? play.lugarLibre(num('x'), num('y'), num('z')) : [num('x'), num('y'), num('z')]; play.pos.set(tx, ty, tz); play.vel.set(0, 0, 0); break; }
-        case 'victoria': play.fsm.go('victoria'); break;
-        case 'escena': if (p.escena) this.ctx.app.gotoScene(p.escena); else this.ctx.app.nextScene(); break;
-        case 'ui': if (p.elemento) play.canvas?.act(['mostrar', 'ocultar', 'alternar'].includes(p.accion) ? p.accion : 'alternar', p.elemento); break;
-        case 'ui_texto': if (p.elemento) play.canvas?.setTextOf(p.elemento, p.texto || ''); break;
-        case 'dar_objeto': if (p.objeto) { const n = Math.max(1, parseInt(p.cantidad) || 1); const left = play.inventory?.add(p.objeto, n) ?? n; if (left < n) play.hudG?.note(`+ ${p.objeto}`, p.objeto); } break;
-        case 'quitar_objeto': if (p.objeto) play.inventory?.consume(p.objeto, Math.max(1, parseInt(p.cantidad) || 1)); break;
-        default:
-          for (const g of targets) this.act(a.do, g, p, num);
-      }
+      const p = Object.fromEntries(Object.entries(a.p || {}).map(([k, v]) => [k, typeof v === 'string' && v.includes('{') ? this.text(v) : v]));
+      this.hacer(self, a.do, p, EVENT_ACTIONS[a.do]?.target ? this.resolve(a.target, self) : null);
     }
   }
+  /** una acción, con sus valores ya listos */
+  hacer(self, tipo, p, targets) {
+    const play = this.ctx.play, num = (k, d = 0) => { const n = parseFloat(p[k]); return isNaN(n) ? d : n; };
+    switch (tipo) {
+      case 'mensaje': play.message(p.texto || '', 2200); break;
+      case 'variable': if (p.nombre) this.setVar(p.nombre, p.op || '=', p.valor); break;
+      case 'comando': if (p.comando) this.ctx.app.console.exec(p.comando, true); break;
+      case 'emitir': if (p.evento) play.emitGlobal(p.evento); break;
+      case 'salud': play.setHp(play.hp + num('valor')); break;
+      case 'teleport': { const [tx, ty, tz] = play.lugarLibre ? play.lugarLibre(num('x'), num('y'), num('z')) : [num('x'), num('y'), num('z')]; play.pos.set(tx, ty, tz); play.vel.set(0, 0, 0); break; }
+      case 'victoria': play.fsm.go('victoria'); break;
+      case 'escena': if (p.escena) this.ctx.app.gotoScene(p.escena); else this.ctx.app.nextScene(); break;
+      case 'ui': if (p.elemento) play.canvas?.act(['mostrar', 'ocultar', 'alternar'].includes(p.accion) ? p.accion : 'alternar', p.elemento); break;
+      case 'ui_texto': if (p.elemento) play.canvas?.setTextOf(p.elemento, p.texto || ''); break;
+      case 'dar_objeto': if (p.objeto) { const n = Math.max(1, parseInt(p.cantidad) || 1); const left = play.inventory?.add(p.objeto, n) ?? n; if (left < n) play.hudG?.note(`+ ${p.objeto}`, p.objeto); } break;
+      case 'quitar_objeto': if (p.objeto) play.inventory?.consume(p.objeto, Math.max(1, parseInt(p.cantidad) || 1)); break;
+      default:
+        for (const g of targets || []) if (g && g !== JUGADOR) this.act(tipo, g, p, num); else if (g === JUGADOR) this.avisarJugador(tipo);
+    }
+  }
+  avisarJugador(tipo) { if (this._avJ) return; this._avJ = true; this.ctx.app?.console?.log?.(`⚠ Lógica: "${EVENT_ACTIONS[tipo].label}" todavía no se puede usar sobre el jugador.`, 'warn'); }
 
   act(kind, g, p, num) {
     const play = this.ctx.play;
@@ -258,29 +285,36 @@ export class EventSystem {
   }
 
   update(dt, playerPos) {
-    this.time += dt; this.steps = 0;
+    this.time += dt; this.dt = dt; this.bloques = this.steps + this.lecturas; this.steps = 0; this.lecturas = 0; this.hondura = 0;
+    // costo del cuadro anterior (incluye lo que dispararon el jugador y los botones)
+    this.msCuadro = this._ac; this._ac = 0; this.ms += (this.msCuadro - this.ms) * 0.05;
+    const t0 = performance.now(); this._hondo++;
+    try { this.vigilar(dt, playerPos); } finally { this._hondo--; this._ac += performance.now() - t0; }
+  }
+  vigilar(dt, playerPos) {
     for (let i = this.timers.length - 1; i >= 0; i--) { const t = this.timers[i]; t.t -= dt; if (t.t <= 0) { this.timers.splice(i, 1); t.run(); } }
-    const pt = new THREE.Vector3(playerPos.x, playerPos.y + 0.9, playerPos.z);
-    for (const h of this.handlers) {
+    const pt = _pt.set(playerPos.x, playerPos.y + 0.9, playerPos.z);
+    for (const h of this.vigilados) {
       const on = h.ev.on;
       if (h.zone) {
         if (h.g.userData.moved) h.zone = this.zoneOf(h.g, on === 'tocar' ? 0.4 : 0.6);
         if (on === 'objeto_entra') {
-          const now = new Set(); for (const c of h.cands || []) if (!c.userData.hidden && h.zone.containsPoint(c.position)) now.add(c);
-          for (const c of now) if (!h.insideSet?.has(c)) this.fire(h);
-          h.insideSet = now; continue;
+          const now = h.antes; now.clear(); for (const c of h.cands || []) if (!c.userData.hidden && h.zone.containsPoint(c.position)) now.add(c);
+          for (const c of now) if (!h.dentro.has(c)) this.fire(h);
+          h.antes = h.dentro; h.dentro = now; continue;
         }
         const inside = h.zone.containsPoint(pt);
         if (inside && !h.inside && (on === 'entrar' || on === 'tocar')) this.fire(h);
         if (!inside && h.inside && on === 'salir') this.fire(h);
         h.inside = inside;
-      } else if (on === 'tiempo') { if (!h.fired && this.time >= (+h.ev.value || 0)) this.fire(h); }
-      else if (on === 'cada') { if (this.time >= h.next) { h.next = this.time + Math.max(0.05, +h.ev.value || 1); this.fire(h); } }
+      } else if (on === 'tiempo') { if (!h.fired && this.time >= h.n) this.fire(h); }
+      else if (on === 'cada') { if (this.time >= h.next) { h.next = this.time + Math.max(0.05, h.n || 1); this.fire(h); } }
+      else if (on === 'cuadro') this.fire(h);
       else if (on === 'cerca' || on === 'lejos' || on === 've_jugador') {
         if (h.g.userData.hidden) continue;
-        const R = +h.ev.value || (on === 've_jugador' ? 15 : on === 'lejos' ? 8 : 5), from = h.g.getWorldPosition(new THREE.Vector3());
+        const R = h.n || (on === 've_jugador' ? 15 : on === 'lejos' ? 8 : 5), from = h.g.getWorldPosition(_de);
         let near = from.distanceTo(pt) <= R;
-        if (on === 've_jugador' && near) { h.losT = (h.losT || 0) - dt; if (h.losT <= 0) { h.losT = 0.2; h.los = this.sees(from.add(new THREE.Vector3(0, 0.8, 0)), pt); } near = h.los; }
+        if (on === 've_jugador' && near) { h.losT = (h.losT || 0) - dt; if (h.losT <= 0) { h.losT = 0.2; h.los = this.sees(from.setY(from.y + 0.8), pt); } near = h.los; }
         if (near && !h.near && on !== 'lejos') this.fire(h);
         if (!near && h.near && on === 'lejos') this.fire(h);
         h.near = near;
@@ -291,7 +325,7 @@ export class EventSystem {
         h.animWas = playing;
       }
       else if (on === 'variable') {
-        const ok = this.cond(h.ev.cond || h.ev.value);
+        const ok = !!h.cond();
         if (ok && !h.condWas) this.fire(h);
         h.condWas = ok;
       }

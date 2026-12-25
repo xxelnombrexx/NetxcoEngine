@@ -10,6 +10,7 @@ const TEMPLATES = [
   { k: 'demo', icon: '👹', name: 'FPS retro', desc: 'El nivel de demostración con enemigos, objetos, eventos y física.' },
   { k: 'mundo', icon: '🚓', name: 'Valparaíso Libre (mundo abierto)', desc: 'Demo de mundo abierto: calles reales de Valparaíso, autos manejables, tráfico, peatones, policía con ★, dinero, 5 misiones, minimapa y menú.' },
   { k: 'mapa', icon: '🗺', name: 'Mapa real (OSM)', desc: 'Proyecto vacío que abre el editor de mapas de OpenStreetMap (ej. Valparaíso).' },
+  { k: 'prueba', icon: '⏱', name: 'Prueba de bloques', desc: 'Mide 5 minutos la lógica en tu celular: 110 objetos y 2.000 bloques en cada cuadro. Crea el proyecto y pulsa ▶.' },
 ];
 const VER = () => window.app?.version || '';
 
