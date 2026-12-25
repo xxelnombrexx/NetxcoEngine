@@ -111,7 +111,8 @@ const _p = new THREE.Vector3();
 export function posDe(E, o, out) {
   if (!o) return out.set(0, 0, 0);
   if (o === JUGADOR) return out.copy(E.ctx.play.pos);
-  return o.getWorldPosition(out);
+  // los objetos de la escena cuelgan directo de la raíz (sin mover): su posición ya es la del mundo
+  return o.parent === E.ctx.app?.engine?.root ? out.copy(o.position) : o.getWorldPosition(out);
 }
 const enemigoDe = (E, o) => { for (const e of E.ctx.play.enemies || []) if (e.g === o) return e; return null; };
 

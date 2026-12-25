@@ -6,6 +6,7 @@ import { getSprite } from '../core/textures.js';
 import { ItemPlay } from './items-play.js';
 import { StateMachine, EntityBrain } from '../core/fsm.js';
 import { aTexto } from '../core/logicdata.js';
+import { avisa, controlesJugador, ctrlConCables, iniciarJugador } from '../core/jugador.js';
 import { PruebaLogica } from './pruebalogica.js';
 import { initController, stepMovement, controllerFromPreset } from './controller.js';
 import { PlayFX } from './fx.js';
@@ -103,7 +104,7 @@ export class PlayMode {
     this.boxOwner = new Map();
     this.city = null; this.mapCity = null;
     const bodies = [];
-    let spawn = null;
+    let spawn = null; this.spawnG = null;
     eng.root.updateMatrixWorld(true);
 
     const cityCols = [], lifeVeh = [], lifeMis = []; let lifeCfg = null;
@@ -133,7 +134,7 @@ export class PlayMode {
       }
       if (d.type === 'mapa' || d.type === 'terreno') { const c = g.userData.city; if (c) { c.collide.sync(c.root); cityCols.push(c.collide); if (d.type === 'mapa' && !this.mapCity) this.mapCity = c; } }
       else g.traverse(o => { if ((o.isMesh || o.isSprite) && !o.userData.editorOnly) { o.userData.owner = g; this.pickables.push(o); } });
-      if (d.type === 'spawn' && !spawn) spawn = d;
+      if (d.type === 'spawn' && !spawn) { spawn = d; this.spawnG = g; }
       if (d.type === 'vehiculo') lifeVeh.push(g);
       if (d.type === 'mision') lifeMis.push(g);
       if (d.type === 'vida' && !lifeCfg) lifeCfg = d.life || {};
@@ -187,6 +188,7 @@ export class PlayMode {
     this.pitch = this.tPitch = 0;
     this.vy = 0; this.onGround = true; this.eyeY = this.pos.y + EYE;
     initController(this, spawn?.player || controllerFromPreset('inercia'));
+    iniciarJugador(this);
     this.ctrlBase = this.ctrl; this.prevMove = 'suelo';
     this.shake = 0;
     this.fx = this.fx || [];
@@ -643,7 +645,7 @@ export class PlayMode {
       f.life -= dt; f.obj.position.addScaledVector(f.vel, dt);
       let dead = f.life <= 0;
       if (f.kind === 'bola' && !dead) {
-        if (f.obj.position.distanceTo(eye) < 0.6) { this.damage(f.dmg); dead = true; }
+        if (f.obj.position.distanceTo(eye) < 0.6) { if (this.spawnG) avisa(this, 'disparo'); this.damage(f.dmg); dead = true; }
         else if (this.colliders.some(b => b.containsPoint(f.obj.position))) dead = true;
       }
       if (dead) { scene.remove(f.obj); f.obj.material.dispose(); this.fx.splice(i, 1); }
@@ -654,16 +656,37 @@ export class PlayMode {
   damage(n) {
     if (!this.fsm.is('jugando', 'inventario') || this.cheats.god) return;
     n = Math.round(n * (this.inventory?.mult('escudo') ?? 1));
-    this.hp = Math.max(0, this.hp - n);
+    this._dano = n;
+    if (this.jug) avisa(this, 'j_dano'); else this.perderSalud(n);
+  }
+  perderSalud(n) {
+    if (!this.fsm.is('jugando', 'inventario') || this.cheats.god) return;
+    this.hp = Math.max(0, this.hp - Math.round(n));
     if (!this.hands.busy) this.hands.play('hurt');
     if (this.fsm.is('inventario')) this.toggleInventory(false);
     this.dmgT = 0.35; mando.vibrar(0.85, 0.5, 170);
     if (this.time - this.hurtSnd > 0.4) { this.hurtSnd = this.time; this.sfx('dolor', 0.7, 0.9 + Math.random() * 0.2); }
     this.land = Math.min(0.12, this.land + 0.05); this.shakeAdd(0.3);   // sacudida
-    if (this.hp <= 0) this.fsm.go('muerto');
+    if (this.hp <= 0) this.sinSalud();
     this.hud();
   }
-  setHp(n) { this.hp = clamp(Math.round(n), 0, 999); if (this.hp <= 0 && this.fsm.is('jugando')) this.fsm.go('muerto'); this.hud(); }
+  /** la salud llegó a 0: decide la lógica del Spawn, o termina la partida */
+  sinSalud() {
+    if (this._sinSalud) return; this._sinSalud = true;
+    if (this.spawnG) avisa(this, 'muerte');
+    if (this.jug) avisa(this, 'j_morir'); else this.fsm.go('muerto');
+  }
+  /** golpe de una caída más fuerte que la "caída segura" */
+  caida(impacto) {
+    const n = this._danoCaida = Math.round((impacto - this.ctrl.fallSafe) * 8);
+    if (this.jug) avisa(this, 'j_caida'); else this.damage(n);
+  }
+  caerAlVacio() {
+    if (this._vacio) return;
+    if (this.jug) { this._vacio = true; avisa(this, 'j_vacio'); return; }
+    this.damage(25); if (this.fsm.is('jugando')) this.respawn();
+  }
+  setHp(n) { this.hp = clamp(Math.round(n), 0, 999); if (this.hp > 0) this._sinSalud = false; else if (this.fsm.is('jugando')) this.sinSalud(); this.hud(); }
 
   // Raycast desde el centro de la pantalla: detecta qué estás mirando
   /**
@@ -823,9 +846,10 @@ export class PlayMode {
     if (C.lookSmooth > 0) { this.yaw = damp(this.yaw, this.tYaw, C.lookSmooth, dt); this.pitch = damp(this.pitch, this.tPitch, C.lookSmooth, dt); }
     else { this.yaw = this.tYaw; this.pitch = this.tPitch; }
 
-    // --- movimiento (controlador con inercia)
+    // --- movimiento (controlador con inercia). Los controles pasan primero por la lógica del Spawn
+    controlesJugador(this, inp);
     // potenciadores que modifican el controlador
-    const inv = this.inventory, B = this.ctrlBase;
+    const inv = this.inventory, B = ctrlConCables(this, this.ctrlBase);
     this.ctrl = (inv.has('velocidad') || inv.has('salto') || inv.has('gravedad'))
       ? { ...B, speed: B.speed * inv.mult('velocidad'), jump: B.jump * inv.mult('salto'), gravity: B.gravity * inv.mult('gravedad') } : B;
     const infSt = this.cheats.infStamina; if (inv.has('estamina')) this.cheats.infStamina = true;
@@ -870,9 +894,9 @@ export class PlayMode {
     // --- interacción y disparo
     const eye = new THREE.Vector3(this.pos.x, this.eyeY, this.pos.z);
     if (++this.frame % 2 === 0) this.lookAt(this.fixed?.active ? this.fixed.eyeCam : cam);
-    if (inp.use) this.use();
+    if (inp.use) { if (this.jug) avisa(this, 'j_usar'); else this.use(); }
     this.fireCd -= dt;
-    if (inp.fire && this.fireCd <= 0) this.attack(eye);
+    if (inp.fire && this.fireCd <= 0) { if (this.jug) avisa(this, 'j_atacar'); else this.attack(eye); }
     this.updateItems(dt);
     // reacciones de los guantes a los movimientos
     const ms = this.moveState;

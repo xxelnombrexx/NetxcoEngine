@@ -230,7 +230,7 @@ export function stepMovement(P, dt, inp) {
       if (impact > 6) P.fxDust?.(Math.min(2, impact / 8));
       P.shakeAdd?.(Math.min(0.5, impact * 0.02 * C.weight));
       // caer agachado/deslizando evita el daño (como rodar)
-      if (C.fallDamage && impact > C.fallSafe && !crouchHeld) P.damage(Math.round((impact - C.fallSafe) * 8));
+      if (C.fallDamage && impact > C.fallSafe && !crouchHeld) P.caida(impact);
       if (crouchHeld && C.slide && hspeed > C.speed * 0.6) P.moveState = 'deslizar';
     }
   } else {
@@ -253,7 +253,7 @@ export function stepMovement(P, dt, inp) {
       }
     }
   }
-  if (P.pos.y < -40) { P.damage(25); if (P.fsm.is('jugando')) P.respawn(); }
+  if (P.pos.y < -40) P.caerAlVacio();
   return { sprinting: canSprint && P.onGround && mag > 0.1 && P.moveState === 'suelo' };
 }
 

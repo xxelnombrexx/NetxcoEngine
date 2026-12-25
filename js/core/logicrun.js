@@ -3,6 +3,7 @@
 // ni se crean objetos. (Antes, cada paso recorría la lista completa de cables y de bloques.)
 import { EVENT_ACTIONS } from './events.js';
 import { dataIns, outsOf } from './logic.js';
+import { J_LEER } from './jugador.js';
 import { DATOS, conversion, valorDe, compilarCondicion } from './logicdata.js';
 
 export const TOPE_PASOS = 4000;   // bloques por cuadro antes de cortar un círculo sin Esperar
@@ -15,14 +16,14 @@ export function prepararGrafo(E, g, G) {
   for (const v of G.vars || []) if (v.n) { L.def[v.n] = v; L.val[v.n] = v.t === 'obj' ? E.refObjeto(v.v || '', g) : valorDe(v.t, v.v); }
 
   const nodos = new Map(), turno = new Map(), dato = new Map();
-  for (const n of G.nodes) nodos.set(n.id, { n, id: n.id, veces: 0, ultimo: -9, sale: Object.create(null), correr: null });
+  for (const n of G.nodes) nodos.set(n.id, { n, id: n.id, veces: 0, ultimo: -99, sale: Object.create(null), correr: null });
   for (const l of G.links) {
     if (!nodos.has(l.f[0]) || !nodos.has(l.t[0])) continue;
     if (l.t[1] === 'in') { const k = l.f[0] + '\n' + l.f[1]; turno.has(k) ? turno.get(k).push(l.t[0]) : turno.set(k, [l.t[0]]); }
     else dato.set(l.t[0] + '\n' + l.t[1], l.f);
   }
   for (const c of nodos.values()) for (const o of outsOf(c.n)) c.sale[o] = (turno.get(c.id + '\n' + o) || []).map(id => nodos.get(id));
-  const seguir = (lista) => { for (let i = 0; i < lista.length; i++) lista[i].correr?.(); };
+  const seguir = (lista) => { if (lista.length === 1) return lista[0].correr?.(); for (let i = 0; i < lista.length; i++) lista[i].correr?.(); };
 
   // ---------- valores ----------
   const listos = new Map();
@@ -34,7 +35,7 @@ export function prepararGrafo(E, g, G) {
     const x = Object.create(null);
     for (const [k, , t, dv] of D.ins) x[k] = entrada(c.n, k, t, c.n.p?.[k] ?? dv);
     const fs = D.hacer(E, x, c.n.p || {}, g, L);
-    D.outs.forEach(([nombre], i) => { const f = fs[i]; out[nombre] = () => { E.lecturas++; c.veces++; c.ultimo = E.time; return f(); }; });
+    D.outs.forEach(([nombre], i) => { const f = fs[i]; out[nombre] = () => { E.lecturas++; c.veces++; c.ultimo = E.cuadro; return f(); }; });
     return out;
   };
   /** función que entrega el valor de una entrada: lo que llega por el cable, o lo escrito en el bloque */
@@ -46,6 +47,10 @@ export function prepararGrafo(E, g, G) {
       const conv = get && conversion(de, tipo);
       if (conv) return de === tipo ? get : () => conv(get());
       E.avisar(`"${d.name}": un cable de datos no calza con la entrada "${k}"`);
+    }
+    if (c?.n.k === 'cuando' && J_LEER[c.n.t]) {   // dato que trae el propio disparador (cuánto daño…)
+      const lee = J_LEER[c.n.t], P = E.ctx.play, conv = conversion('num', tipo);
+      if (conv) return tipo === 'num' ? () => lee(P) : () => conv(lee(P));
     }
     if (tipo === 'obj') { const o = E.refObjeto(escrito, g); return () => o; }
     if (typeof escrito === 'string' && escrito.includes('{')) return tipo === 'text' ? () => E.text(escrito, L) : () => valorDe(tipo, E.text(escrito, L));
@@ -81,7 +86,7 @@ export function prepararGrafo(E, g, G) {
     }
     if (conCable(n, 'vec')) { const f = entrada(n, 'vec', 'vec', null); vivos.push(['x', () => f().x], ['y', () => f().y], ['z', () => f().z]); }
     const uno = A.target && conCable(n, 'target') ? entrada(n, 'target', 'obj', null) : null, lista = uno ? [null] : null;
-    const donde = n.target || 'self', propio = [g];
+    const donde = n.target || 'self', propio = [E.quien(g)];
     return () => {
       for (let i = 0; i < vivos.length; i++) p[vivos[i][0]] = vivos[i][1]();
       if (lista) lista[0] = uno();
@@ -113,7 +118,7 @@ export function prepararGrafo(E, g, G) {
     const f = c.n.k === 'hacer' ? accion(c) : c.n.k === 'flujo' ? flujo(c) : () => seguir(c.sale['▶']);
     c.correr = () => {
       if (++E.steps > TOPE_PASOS || E.hondura > 1200) return E.demasiados();   // el segundo tope evita que un círculo agote la pila
-      c.veces++; c.ultimo = E.time; E.hondura++; f(); E.hondura--;
+      c.veces++; c.ultimo = E.cuadro; E.hondura++; f(); E.hondura--;
     };
   }
   /** condición de un disparador (texto escrito o cable de sí/no) */

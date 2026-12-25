@@ -5,6 +5,8 @@ import { h } from './dom.js';
 import { EVENT_TRIGGERS, EVENT_ACTIONS } from '../core/events.js';
 import { TRIGGER_GROUPS, FLOW, ACTION_GROUPS, KIND_COLOR, DATOS, labelOf, outsOf, hasIn, paramsOf, addNode, emptyLogic, dataIns, dataOuts, circulo } from '../core/logic.js';
 import { TIPOS, DATOS_CATS, LECTURAS, conversion, declaradas, leerCondicion, nombresUsados, valorDe } from '../core/logicdata.js';
+import { J_ACCIONES, J_EVENTOS, J_EVENTO_CTRL, J_TOPES } from '../core/jugador.js';
+import { CONTROLLER_DEFAULTS } from '../play/controller.js';
 import { ITEMS } from '../game/items.js';
 
 const KIND_TXT = { cuando: '⚡ CUANDO', flujo: 'FLUJO ·', hacer: '▶ HACER', dato: '● DATO ·' };
@@ -65,11 +67,12 @@ export class LogicGraph {
     const rows = [];
     // tipo del bloque (se puede cambiar sin rehacer los cables)
     if (n.k === 'cuando') rows.push(h('div', { class: 'ne-row opt' }, h('select', { class: 'lgc-type', 'aria-label': 'Disparador', onchange: (e) => { n.t = e.target.value; n.p = { once: n.p?.once }; for (const [k, , dv] of paramsOf(n)) if (dv !== '') n.p[k] = dv; ch(true); } },
-      ...TRIGGER_GROUPS.map(([g, list]) => h('optgroup', { label: g }, ...list.map(t => h('option', { value: t, selected: n.t === t || null }, EVENT_TRIGGERS[t])))))));
-    else if (n.k === 'hacer') rows.push(h('div', { class: 'ne-row opt' }, h('select', { class: 'lgc-type', 'aria-label': 'Acción', onchange: (e) => { n.t = e.target.value; n.p = {}; if (n.t === 'mensaje') n.p.texto = 'Hola'; if (EVENT_ACTIONS[n.t]?.target) n.target ||= 'self'; else delete n.target; ch(true); } },
-      ...ACTION_GROUPS.map(([g, list]) => h('optgroup', { label: g }, ...list.map(t => h('option', { value: t, selected: n.t === t || null }, EVENT_ACTIONS[t].label)))))));
+      ...this.grupos(TRIGGER_GROUPS, n.t).map(([g, list]) => h('optgroup', { label: g }, ...list.map(t => h('option', { value: t, selected: n.t === t || null }, EVENT_TRIGGERS[t])))))));
+    else if (n.k === 'hacer') rows.push(h('div', { class: 'ne-row opt' }, h('select', { class: 'lgc-type', 'aria-label': 'Acción', onchange: (e) => { n.t = e.target.value; n.p = {}; for (const [k, , dv] of paramsOf(n)) if (dv !== '') n.p[k] = dv; if (n.t === 'mensaje') n.p.texto = 'Hola'; if (EVENT_ACTIONS[n.t]?.target) n.target ||= 'self'; else delete n.target; ch(true); } },
+      ...this.grupos(ACTION_GROUPS, n.t).map(([g, list]) => h('optgroup', { label: g }, ...list.map(t => h('option', { value: t, selected: n.t === t || null }, EVENT_ACTIONS[t].label)))))));
     else if (FLOW[n.t]?.help) rows.push(h('div', { class: 'lgc-help' }, FLOW[n.t].help));
     else if (n.k === 'dato' && DATOS[n.t]?.help) rows.push(h('div', { class: 'lgc-help' }, DATOS[n.t].help));
+    if (n.k === 'hacer' && EVENT_ACTIONS[n.t]?.help) rows.push(h('div', { class: 'lgc-help' }, EVENT_ACTIONS[n.t].help));
     const DI = new Map(this.ins(n).map(([k, l, t]) => [k, t]));
     const enchufe = (k) => DI.has(k) ? h('i', { class: 'ne-sock lgc-sock lgc-din', 'data-io': 'din', 'data-node': n.id, 'data-name': k, title: TIPOS[DI.get(k)].label, style: `background:${TIPOS[DI.get(k)].color}` }) : null;
     const fila = (k, label, ctl) => { const c = DI.has(k) && this.cableDe(n.id, k); return h('div', { class: 'ne-row opt lgc-fila' + (c ? ' linked' : ''), 'data-k': k }, enchufe(k), h('span', { title: label }, label), c ? h('small', { class: 'lgc-llega' }, '● ' + TIPOS[DI.get(k)].label) : ctl); };
@@ -90,8 +93,25 @@ export class LogicGraph {
       h('small', {}, KIND_TXT[n.k]), ' ', n.k === 'flujo' ? `${FLOW[n.t]?.icon || ''} ${labelOf(n)}` : n.k === 'dato' ? labelOf(n) : '', h('em', { class: 'lgc-n' }));
     return h('div', { class: 'ne-node lgc-node lgc-' + n.k + (n.id === this.sel ? ' sel' : ''), 'data-id': n.id, style: `left:${n.x}px;top:${n.y}px` }, head, ...rows);
   }
+  esSpawn() { return this.d?.type === 'spawn'; }
+  /** menús: los controles del jugador solo aparecen en el Spawn (o si el bloque ya es de esos) */
+  grupos(G, actual) {
+    if (this.esSpawn()) return G;
+    return G.map(([g, l]) => [g, l.filter(t => t === actual || !(t in J_EVENTOS) && !J_ACCIONES[t]?.solo)]).filter(q => q[1].length);
+  }
+  /** número del controlador (velocidad, fuerza de salto…): es el mismo dato que muestra el inspector */
+  ctrlInput(c) {
+    const d = this.d, [min, max] = J_TOPES[c];
+    return h('input', { type: 'text', inputmode: 'decimal', class: 'lgc-num', title: 'Es el mismo número del inspector', value: d.player?.[c] ?? CONTROLLER_DEFAULTS[c], onchange: (e) => {
+      const v = parseFloat(String(e.target.value).replace(',', '.')); if (isNaN(v)) return this.render();
+      d.player = { ...CONTROLLER_DEFAULTS, ...(d.player || {}), [c]: Math.max(min, Math.min(max, v)), preset: 'personalizado' };
+      this.changed(true); this.app.ui.renderInspector();
+    } });
+  }
   paramInput(n, k) {
     const set = (v, re = false) => { n.p[k] = v; this.changed(re); };
+    const c = n.k === 'cuando' ? J_EVENTO_CTRL[n.t]?.[k] : n.k === 'hacer' ? J_ACCIONES[n.t]?.ctrl?.[k] : null;
+    if (c) return this.esSpawn() ? this.ctrlInput(c) : h('small', { class: 'lgc-llega' }, 'la del jugador');
     if (n.k === 'dato') return this.datoInput(n, k, set);
     if (n.t === 'variable' && n.k === 'hacer') {
       const t = this.contexto().tipo(n.p.nombre);
@@ -133,13 +153,13 @@ export class LogicGraph {
   }
   objInput(cur, set) {
     const objs = [...this.app.objects.values()].map(g => g.userData.entity).filter(e => e.id !== this.d.id).slice(0, 200), tags = [...new Set(objs.map(e => e.tag).filter(t => t && t !== 'Untagged'))];
-    const opts = [['self', 'este objeto'], ['jugador', '☺ el jugador'], ...tags.map(t => ['tag:' + t, '🏷 primero de ' + t]), ...objs.map(e => ['nombre:' + e.name, e.name])];
+    const opts = [['self', this.esSpawn() ? 'este objeto (el jugador)' : 'este objeto'], ['jugador', '☺ el jugador'], ...tags.map(t => ['tag:' + t, '🏷 primero de ' + t]), ...objs.map(e => ['nombre:' + e.name, e.name])];
     cur = cur || 'self'; if (!opts.some(o => o[0] === cur)) opts.push([cur, cur]);
     return h('select', { class: 'lgc-tgt', onchange: (e) => set(e.target.value) }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur || null }, l)));
   }
   targetInput(n) {
     const objs = [...this.app.objects.values()].map(g => g.userData.entity), tags = [...new Set(objs.map(e => e.tag).filter(t => t && t !== 'Untagged'))];
-    const opts = [['self', 'este objeto'], ...tags.map(t => ['tag:' + t, '🏷 ' + t]), ...objs.filter(e => e.id !== this.d.id).slice(0, 200).map(e => ['nombre:' + e.name, e.name])];
+    const opts = [['self', this.esSpawn() ? '☺ el jugador' : 'este objeto'], ...(this.esSpawn() ? [] : [['jugador', '☺ el jugador']]), ...tags.map(t => ['tag:' + t, '🏷 ' + t]), ...objs.filter(e => e.id !== this.d.id).slice(0, 200).map(e => ['nombre:' + e.name, e.name])];
     const cur = n.target || 'self';
     if (!opts.some(o => o[0] === cur)) opts.splice(1, 0, [cur, cur]);
     return h('select', { class: 'lgc-tgt', onchange: (e) => { n.target = e.target.value; this.changed(false); } }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur || null }, l)));
@@ -184,7 +204,7 @@ export class LogicGraph {
     if (!pr && !this._vivo) return;
     this._vivo = !!pr; this.el.classList.toggle('lgc-vivo', !!pr);
     this.nodeEls?.forEach((el, id) => {
-      const c = pr?.nodos.get(id), on = !!c && c.veces > 0 && E.time - c.ultimo < 0.25, v = c?.veces || 0;
+      const c = pr?.nodos.get(id), on = !!c && c.veces > 0 && E.cuadro - c.ultimo < 15, v = c?.veces || 0;
       if (el._on !== on) { el._on = on; el.classList.toggle('vivo', on); }
       if (el._v !== v) { el._v = v; el.querySelector('.lgc-n').textContent = v ? '×' + (v > 9999 ? Math.round(v / 1000) + ' k' : v) : ''; }
     });
@@ -215,9 +235,9 @@ export class LogicGraph {
     // al soltar un cable de datos solo se ofrecen bloques donde ese dato sirve
     const sirve = (k, t) => { if (!from?.dato && !from?.hacia) return true; const q = { k, t, p: {} }; return from.dato ? dataIns(q).some(i => conversion(from.tipo, i[2])) : DATOS[t].outs.some(o => o[1] === 'var' || conversion(o[1], from.tipo)); };
     if (kinds.includes('dato')) for (const cat of DATOS_CATS) { const l = Object.entries(DATOS).filter(([t, D]) => D.cat === cat && sirve('dato', t)); if (l.length) items.push({ label: `● Dato · ${cat}`, disabled: true, fn() { } }, ...l.map(([t, D]) => ({ label: D.label, fn: make('dato', t) }))); }
-    if (kinds.includes('cuando')) for (const [g, list] of TRIGGER_GROUPS) { items.push({ label: `⚡ Cuando · ${g}`, disabled: true, fn() { } }); for (const t of list) items.push({ label: EVENT_TRIGGERS[t], fn: make('cuando', t) }); }
+    if (kinds.includes('cuando')) for (const [g, list] of this.grupos(TRIGGER_GROUPS)) { items.push({ label: `⚡ Cuando · ${g}`, disabled: true, fn() { } }); for (const t of list) items.push({ label: EVENT_TRIGGERS[t], fn: make('cuando', t) }); }
     if (kinds.includes('flujo')) { items.push({ label: '◇ Flujo', disabled: true, fn() { } }); for (const [t, f] of Object.entries(FLOW)) if (sirve('flujo', t)) items.push({ label: `${f.icon}  ${f.label}`, fn: make('flujo', t) }); }
-    if (kinds.includes('hacer')) for (const [g, l0] of ACTION_GROUPS) { const list = l0.filter(t => sirve('hacer', t)); if (!list.length) continue; items.push({ label: `▶ Hacer · ${g}`, disabled: true, fn() { } }); for (const t of list) items.push({ label: EVENT_ACTIONS[t].label, fn: make('hacer', t) }); }
+    if (kinds.includes('hacer')) for (const [g, l0] of this.grupos(ACTION_GROUPS)) { const list = l0.filter(t => sirve('hacer', t)); if (!list.length) continue; items.push({ label: `▶ Hacer · ${g}`, disabled: true, fn() { } }); for (const t of list) items.push({ label: EVENT_ACTIONS[t].label, fn: make('hacer', t) }); }
     return items;
   }
   addMenu(kind, anchor) {

@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.22",
+ "version": "3.23",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -77,6 +77,7 @@
   "js/core/engine.js",
   "js/core/events.js",
   "js/core/logic.js",
+  "js/core/jugador.js",
   "js/core/logicdata.js",
   "js/core/logicrun.js",
   "js/editor/logicvars.js",

@@ -425,7 +425,7 @@ export class CityLife {
         pc.shootT = Math.max(0.6, 1.6 - stars * 0.15);
         this.p.sfx('disparo', Math.max(0.15, 0.7 - d / 50), 1.15);
         this.p.pfx?.muzzle(ce, eye.clone().sub(ce).normalize());
-        if (Math.random() < 0.3 + stars * 0.06) { if (this.driving) this.driving.hp -= 5 + stars; else this.p.damage(4 + stars * 2); }
+        if (Math.random() < 0.3 + stars * 0.06) { if (this.driving) this.driving.hp -= 5 + stars; else { if (this.p.spawnG) this.p.events.trigger(this.p.spawnG, 'disparo'); this.p.damage(4 + stars * 2); } }
       }
     }
     // sirena (una sola, por la patrulla más cercana)

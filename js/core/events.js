@@ -2,6 +2,7 @@
 // CUANDO pasa algo (disparador) → SI se cumple una condición → HACER una lista de acciones sobre objetivos.
 import * as THREE from 'three';
 import { prepararGrafo, TOPE_PASOS } from './logicrun.js';
+import { J_ACCIONES, J_EVENTOS, hacerJugador } from './jugador.js';
 import { JUGADOR, LECTURAS, aNum, aTexto, compilarCondicion, declaradas, nombresUsados, valorDe } from './logicdata.js';
 
 export const EVENT_TRIGGERS = {
@@ -27,6 +28,8 @@ export const EVENT_TRIGGERS = {
   fin_animacion: 'Al terminar una animación',
   // v3.22
   cuadro:   'En cada cuadro (úsalo poco)',
+  // v3.23: controles y sucesos del jugador (en el Spawn)
+  ...J_EVENTOS,
 };
 export const EVENT_ACTIONS = {
   mensaje:    { label: 'Mostrar mensaje', params: ['texto'] },
@@ -52,6 +55,7 @@ export const EVENT_ACTIONS = {
   ui:         { label: 'Lienzo UI: mostrar/ocultar/alternar', params: ['accion', 'elemento'] },
   ui_texto:   { label: 'Lienzo UI: cambiar texto', params: ['elemento', 'texto'] },
   esperar:    { label: 'Esperar (segundos)', params: ['seg'] },
+  ...J_ACCIONES,
 };
 const ZONE = ['entrar', 'salir', 'tocar', 'objeto_entra'];
 const KEY_ALIAS = { ' ': 'espacio', space: 'espacio', spacebar: 'espacio', intro: 'enter', return: 'enter', arrowup: 'arriba', arrowdown: 'abajo', arrowleft: 'izquierda', arrowright: 'derecha', escape: 'esc' };
@@ -73,7 +77,7 @@ const VACIO = [];
 export class EventSystem {
   // ctx: { play, app }
   constructor(ctx) {
-    this.ctx = ctx; this.vars = {}; this.handlers = []; this.timers = []; this.tweens = new Map(); this.time = 0; this.dt = 0; this.steps = 0; this.lecturas = 0; this.hondura = 0;
+    this.ctx = ctx; this.vars = {}; this.handlers = []; this.timers = []; this.tweens = new Map(); this.time = 0; this.dt = 0; this.steps = 0; this.lecturas = 0; this.hondura = 0; this.cuadro = 0;
     this.grafos = new Map();      // id del objeto → grafo preparado (el editor lo mira para iluminar los bloques)
     this.por = Object.create(null); this.vigilados = [];
     this.def = Object.create(null); this.usados = new Set(); this.avisos = []; this.conds = new Map();
@@ -127,7 +131,7 @@ export class EventSystem {
   /** objetos que cuentan para "otro objeto entra en su zona" */
   candidates(value, self, all) {
     const v = String(value || '').trim();
-    const list = !v ? all.filter(g => g.userData.body || g.userData.entity?.type === 'enemigo') : v.startsWith('tag:') || v.startsWith('nombre:') ? this.resolve(v, self) : all.filter(g => g.userData.entity?.name === v);
+    const list = !v ? all.filter(g => g.userData.body || g.userData.entity?.type === 'enemigo') : v.startsWith('tag:') || v.startsWith('nombre:') ? this.buscar(v, self) : all.filter(g => g.userData.entity?.name === v);
     return list.filter(g => g !== self);
   }
 
@@ -214,9 +218,15 @@ export class EventSystem {
   /** "{llaves}" dentro de un texto se cambia por el valor de la variable */
   text(s, L = null) { return String(s ?? '').replace(/\{([\wáéíóúñ]+)\}/gi, (m, k) => L?.def[k] || k in this.vars || (!this.usados.has(k) && Object.hasOwn(LECTURAS, k)) ? aTexto(this.lectorVar(k, L)()) : m); }
   /** objeto elegido en un bloque ('self', 'jugador', 'nombre:…', 'tag:…'): el primero que calce, o null */
-  refObjeto(ref, self) { return ref === 'jugador' ? JUGADOR : !ref ? null : this.resolve(ref, self)[0] || null; }
+  refObjeto(ref, self) { return !ref ? null : this.resolve(ref, self)[0] || null; }
+  /** el Spawn donde se empieza a jugar es solo una marca: en los bloques, ese objeto es el jugador */
+  quien(g) { return g && g === this.ctx.play?.spawnG ? JUGADOR : g; }
 
   resolve(target, self) {
+    if (target === 'jugador') return [JUGADOR];
+    return this.buscar(target, self).map(g => this.quien(g));
+  }
+  buscar(target, self) {
     if (!target || target === 'self') return [self];
     const objs = [...this.ctx.app.objects.values()];
     if (target.startsWith('nombre:')) { const n = target.slice(7); return objs.filter(g => g.userData.entity.name === n); }
@@ -235,6 +245,7 @@ export class EventSystem {
   /** una acción, con sus valores ya listos */
   hacer(self, tipo, p, targets) {
     const play = this.ctx.play, num = (k, d = 0) => { const n = parseFloat(p[k]); return isNaN(n) ? d : n; };
+    if (tipo in J_ACCIONES) return hacerJugador(play, tipo, p, num);
     switch (tipo) {
       case 'mensaje': play.message(p.texto || '', 2200); break;
       case 'variable': if (p.nombre) this.setVar(p.nombre, p.op || '=', p.valor); break;
@@ -249,10 +260,21 @@ export class EventSystem {
       case 'dar_objeto': if (p.objeto) { const n = Math.max(1, parseInt(p.cantidad) || 1); const left = play.inventory?.add(p.objeto, n) ?? n; if (left < n) play.hudG?.note(`+ ${p.objeto}`, p.objeto); } break;
       case 'quitar_objeto': if (p.objeto) play.inventory?.consume(p.objeto, Math.max(1, parseInt(p.cantidad) || 1)); break;
       default:
-        for (const g of targets || []) if (g && g !== JUGADOR) this.act(tipo, g, p, num); else if (g === JUGADOR) this.avisarJugador(tipo);
+        for (const g of targets || []) if (g && g !== JUGADOR) this.act(tipo, g, p, num); else if (g === JUGADOR) this.actJugador(tipo, p, num);
     }
   }
-  avisarJugador(tipo) { if (this._avJ) return; this._avJ = true; this.ctx.app?.console?.log?.(`⚠ Lógica: "${EVENT_ACTIONS[tipo].label}" todavía no se puede usar sobre el jugador.`, 'warn'); }
+  /** acciones de objetos aplicadas al jugador */
+  actJugador(tipo, p, num) {
+    const P = this.ctx.play;
+    switch (tipo) {
+      case 'mover': this.tweens.set(JUGADOR, { de: new THREE.Vector3(num('x'), num('y'), num('z')), k: 0, t: 0, dur: Math.max(0.01, num('seg', 1)) }); break;
+      case 'volver': this.tweens.delete(JUGADOR); P.respawn(); break;
+      case 'impulso': P.vel.x += num('x'); P.vel.z += num('z'); if (num('y')) { P.vy += num('y'); if (P.vy > 0) { P.onGround = false; P.moveState = 'aire'; } } break;
+      case 'sonido': P.sound(null, p.sonido, num('volumen', 1)); break;
+      default: this.avisarJugador(tipo);
+    }
+  }
+  avisarJugador(tipo) { if (this._avJ) return; this._avJ = true; this.ctx.app?.console?.log?.(`⚠ Lógica: "${EVENT_ACTIONS[tipo].label}" no se puede usar sobre el jugador.`, 'warn'); }
 
   act(kind, g, p, num) {
     const play = this.ctx.play;
@@ -285,7 +307,7 @@ export class EventSystem {
   }
 
   update(dt, playerPos) {
-    this.time += dt; this.dt = dt; this.bloques = this.steps + this.lecturas; this.steps = 0; this.lecturas = 0; this.hondura = 0;
+    this.time += dt; this.dt = dt; this.bloques = this.steps + this.lecturas; this.steps = 0; this.lecturas = 0; this.hondura = 0; this.cuadro++;
     // costo del cuadro anterior (incluye lo que dispararon el jugador y los botones)
     this.msCuadro = this._ac; this._ac = 0; this.ms += (this.msCuadro - this.ms) * 0.05;
     const t0 = performance.now(); this._hondo++;
@@ -333,6 +355,12 @@ export class EventSystem {
     for (const [g, tw] of this.tweens) {
       tw.t = Math.min(1, tw.t + dt / tw.dur);
       const k = tw.t * tw.t * (3 - 2 * tw.t);
+      if (g === JUGADOR) {   // el jugador se desplaza desde donde está, chocando con las paredes
+        const P = this.ctx.play; P.pos.addScaledVector(tw.de, k - tw.k); tw.k = k; P.collide(P.pos, 0.35, P.pos.y, P.height);
+        if (tw.de.y > 0) { P.onGround = false; P.vy = P.ctrl.gravity * dt; }   // compensa la gravedad mientras sube
+        if (tw.t >= 1) this.tweens.delete(g);
+        continue;
+      }
       g.position.lerpVectors(tw.from, tw.to, k); g.userData.moved = true;
       if (tw.t >= 1) this.tweens.delete(g);
     }

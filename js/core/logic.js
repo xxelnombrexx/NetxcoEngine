@@ -7,6 +7,7 @@
 //                    vars: [{ n, t, v }] }  ← variables propias del objeto (las globales: settings.game.vars)
 import { EVENT_TRIGGERS, EVENT_ACTIONS } from './events.js';
 import { DATOS } from './logicdata.js';
+import { J_ETIQUETA, J_EVENTO_CTRL, J_SALIDAS } from './jugador.js';
 export { DATOS };
 
 /** qué significa el "valor" de cada disparador (vacío = no usa valor) */
@@ -21,6 +22,7 @@ export const TRIGGER_GROUPS = [
   ['Jugador', ['entrar', 'salir', 'tocar', 'cerca', 'lejos', 've_jugador', 'usar']],
   ['Objeto', ['objeto_entra', 'disparo', 'muerte', 'fin_animacion']],
   ['Variables', ['cambia_var', 'variable']],
+  ['Controles y sucesos del jugador', ['j_mover', 'j_saltar', 'j_correr', 'j_agachar', 'j_impulso', 'j_usar', 'j_atacar', 'j_caida', 'j_dano', 'j_vacio', 'j_morir']],
 ];
 export const FLOW = {
   si:      { label: 'Si…', icon: '◇', outs: ['Sí', 'No'], params: [['cond', 'condición', 'llaves >= 1']], help: 'Sigue por "Sí" o por "No". Ej.: llaves >= 1 · vida < 20 y llaves > 0 · puntos >= meta' },
@@ -33,6 +35,7 @@ export const FLOW = {
 export const ACTION_GROUPS = [
   ['Objetos', ['mostrar', 'ocultar', 'destruir', 'mover', 'volver', 'animar', 'particulas', 'impulso', 'sonido', 'estado']],
   ['Jugador', ['mensaje', 'salud', 'teleport', 'dar_objeto', 'quitar_objeto']],
+  ['Funciones del jugador', ['j_caminar', 'j_salto', 'j_corre', 'j_agacha', 'j_dash', 'j_usa', 'j_ataca', 'j_herir', 'j_perder', 'j_reaparecer', 'j_terminar']],
   ['Partida', ['variable', 'emitir', 'comando', 'ui', 'ui_texto', 'escena', 'victoria']],
 ];
 export const KIND_COLOR = { cuando: '#a33', flujo: '#2f4f9a', hacer: '#2b6e3a', dato: '#6a4a8a' };
@@ -52,10 +55,10 @@ export function outsOf(n) { return n.k === 'dato' ? [] : n.k === 'flujo' ? FLOW[
 export function hasIn(n) { return n.k !== 'cuando' && n.k !== 'dato'; }
 /** campos editables del bloque: [clave, etiqueta, valor por defecto] */
 export function paramsOf(n) {
-  if (n.k === 'cuando') { const v = TRIGGER_VALUE[n.t]; return v ? [['value', v[0], v[1]]] : []; }
+  if (n.k === 'cuando') { if (J_EVENTO_CTRL[n.t]) return [['value', 'a partir de (m/s)', '']]; const v = TRIGGER_VALUE[n.t]; return v ? [['value', v[0], v[1]]] : []; }
   if (n.k === 'flujo') return FLOW[n.t]?.params || [];
   if (n.k === 'dato') { const D = DATOS[n.t]; return D ? [...D.opts, ...D.ins].map(([k, l, , dv]) => [k, l, dv ?? '']) : []; }
-  return (EVENT_ACTIONS[n.t]?.params || []).map(k => [k, k, '']);
+  return (EVENT_ACTIONS[n.t]?.params || []).map(k => [k, n.t.startsWith('j_') ? J_ETIQUETA[k] || k : k, n.t === 'j_herir' ? '10' : '']);
 }
 export function addNode(G, k, t, x, y) {
   const n = { id: nid(), k, t, x: Math.round(x), y: Math.round(y), p: {} };
@@ -65,7 +68,7 @@ export function addNode(G, k, t, x, y) {
   G.nodes.push(n); return n;
 }
 // ---------------- cables de datos ----------------
-const TIPO_PARAM = { texto: 'text', x: 'num', y: 'num', z: 'num', seg: 'num', valor: 'num', volumen: 'num', cantidad: 'num', evento: 'text' };
+const TIPO_PARAM = { texto: 'text', x: 'num', y: 'num', z: 'num', seg: 'num', valor: 'num', volumen: 'num', cantidad: 'num', velocidad: 'num', fuerza: 'num', por: 'num', evento: 'text' };
 /** acciones que además aceptan un vector entero en vez de x, y, z */
 const CON_VECTOR = ['mover', 'impulso', 'teleport'];
 /** entradas que aceptan un cable de datos: [clave, etiqueta, tipo]. tipoVar(nombre) dice el tipo de una variable */
@@ -81,6 +84,7 @@ export function dataIns(n, tipoVar = () => 'num') {
 }
 /** salidas de datos: [nombre, tipo] */
 export function dataOuts(n, tipoVar = () => 'num') {
+  if (n.k === 'cuando') return J_SALIDAS[n.t] || [];
   if (n.k !== 'dato') return [];
   return (DATOS[n.t]?.outs || []).map(([nm, t]) => [nm, t === 'var' ? tipoVar(n.p?.nombre) : t]);
 }
