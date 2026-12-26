@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.26",
+ "version": "3.27",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -60,6 +60,7 @@
   "js/play/items-play.js",
   "js/play/npcs.js",
   "js/play/rutas.js",
+  "js/play/caminos.js",
   "js/play/recuerdo.js",
   "js/play/play.js",
   "js/map/city.js",
@@ -90,6 +91,7 @@
   "js/core/logicrun.js",
   "js/editor/logicvars.js",
   "js/editor/reutil.js",
+  "js/editor/vercaminar.js",
   "js/play/pruebalogica.js",
   "js/core/fsm.js",
   "js/core/gameobject.js",

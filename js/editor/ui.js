@@ -245,6 +245,7 @@ export class UI {
         { label: 'Vista previa de efectos', check: s.previewFx, fn: () => { s.previewFx = !s.previewFx; app.changed(); } },
         { label: 'Modo retro al jugar', check: s.retro, fn: () => { s.retro = !s.retro; app.changed(); } },
         { label: 'Mostrar FPS', check: s.showFps, fn: () => { s.showFps = !s.showFps; app.changed(); } },
+        { label: 'Ver los caminos al jugar', check: s.verCaminos, fn: () => { s.verCaminos = !s.verCaminos; app.changed(); } },
       ],
     };
   }
@@ -584,6 +585,8 @@ export class UI {
         cell('Recoger al pasar', chk(gm.autoPickup !== false, (v) => setG('autoPickup', v))),
         cell('Las escenas recuerdan lo que pasó', chk(!!gm.recordar, (v) => setG('recordar', v))),
         h('div', { class: 'gf' }, 'Al volver a una escena siguen abiertas las puertas, tomados los objetos y caídos los enemigos. Actívalo en todas las escenas que se conecten.'),
+        cell('Los personajes rodean obstáculos', chk(!!gm.rodear, (v) => setG('rodear', v))),
+        h('div', { class: 'gf' }, 'Enemigos, NPC y rutas buscan por dónde pasar en vez de caminar derecho contra la pared. El bloque «Ir a» rodea siempre.'),
         cell('Objetos iniciales', txt(gm.startItems, (v) => setG('startItems', v), 'ej: cuchillo, venda:2')),
         h('div', { class: 'gf' }, 'Por defecto empiezas sin nada. Ids disponibles: comando items en la consola.'),
         h('div', { class: 'gf' }, 'Velocidad, saltos, deslizamiento, escalada y cámara están en el Spawn › Controlador del jugador.'),
@@ -1017,6 +1020,7 @@ export class UI {
         cell('Imagen propia', select([{ value: '', label: 'Ninguna (persona 3D)' }, ...assets.list('image').map(a => ({ value: a.id, label: a.name }))], d.asset || '', (v) => { d.asset = v; d.sprite = { ...(d.sprite || {}), billboard: 'vertical' }; upd(true); this.renderInspector(); })),
         h('div', { class: 'gf' }, 'Acércate y toca ✋ para hablarle. Separa varias frases con | y dirá una distinta cada vez.')));
     }
+    if (d.type === 'enemigo' || d.type === 'npc') body.append(bar(btn('👣 Ver por dónde puede caminar', () => app.verCaminar.alternar(), app.verCaminar.on ? 'on' : '')));
     if (d.type === 'pickup') body.append(group('✚ Pickup',
       cell('Tipo', select([{ value: 'salud', label: 'Salud' }, { value: 'municion', label: 'Munición' }], d.pickup.kind, (v) => { d.pickup.kind = v; upd(true); })),
       cell('Cantidad', num(d.pickup.amount, (v) => { d.pickup.amount = v; upd(); }, 5))));

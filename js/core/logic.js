@@ -24,7 +24,7 @@ export const TRIGGER_GROUPS = [
   ['Partida', ['inicio', 'tiempo', 'cada', 'cuadro', 'tecla', 'boton_ui', 'global']],
   ['Jugador', ['entrar', 'salir', 'tocar', 'cerca', 'lejos', 've_jugador', 'usar', 'pega']],
   ['Objeto', ['recibe', 'golpe', 'objeto_entra', 'disparo', 'muerte', 'fin_animacion']],
-  ['Sentidos y camino', ['oye', 'delante', 'libre', 'ruta_punto', 'ruta_fin']],
+  ['Sentidos y camino', ['oye', 'delante', 'libre', 'ir_llega', 'ir_no', 'ruta_punto', 'ruta_fin']],
   ['Variables', ['cambia_var', 'variable']],
   ['Controles y sucesos del jugador', ['j_mover', 'j_saltar', 'j_correr', 'j_agachar', 'j_impulso', 'j_usar', 'j_atacar', 'j_caida', 'j_dano', 'j_vacio', 'j_morir']],
   ...EL_TRIGGER_GROUPS,
@@ -39,7 +39,7 @@ export const FLOW = {
 /** acciones que van en el menú Hacer (esperar va en Flujo) */
 export const ACTION_GROUPS = [
   ['Objetos', ['enviar', 'mostrar', 'ocultar', 'destruir', 'mover', 'volver', 'animar', 'particulas', 'impulso', 'sonido', 'video', 'estado', 'golpear', 'ruido']],
-  ['Camino', ['ruta', 'ruta_parar', 'ruta_seguir']],
+  ['Camino', ['ir_a', 'ruta', 'ruta_parar', 'ruta_seguir']],
   ['Jugador', ['mensaje', 'salud', 'teleport', 'dar_objeto', 'quitar_objeto']],
   ['Funciones del jugador', ['j_caminar', 'j_salto', 'j_corre', 'j_agacha', 'j_dash', 'j_usa', 'j_ataca', 'j_herir', 'j_perder', 'j_reaparecer', 'j_terminar']],
   ...EL_ACTION_GROUPS,
@@ -81,9 +81,9 @@ export function addNode(G, k, t, x, y) {
   G.nodes.push(n); return n;
 }
 // ---------------- cables de datos ----------------
-const TIPO_PARAM = { texto: 'text', x: 'num', y: 'num', z: 'num', seg: 'num', valor: 'num', volumen: 'num', cantidad: 'num', velocidad: 'num', fuerza: 'num', por: 'num', evento: 'text', rango: 'num', dano: 'num', radio: 'num', acel: 'num', dinero: 'num', frase: 'text', objetivo: 'text', alcance: 'num' };
+const TIPO_PARAM = { texto: 'text', x: 'num', y: 'num', z: 'num', seg: 'num', valor: 'num', volumen: 'num', cantidad: 'num', velocidad: 'num', fuerza: 'num', por: 'num', evento: 'text', rango: 'num', dano: 'num', radio: 'num', acel: 'num', dinero: 'num', frase: 'text', objetivo: 'text', alcance: 'num', lugar: 'obj', llega: 'num' };
 /** acciones que además aceptan un vector entero en vez de x, y, z */
-const CON_VECTOR = ['mover', 'impulso', 'teleport'];
+const CON_VECTOR = ['ir_a', 'mover', 'impulso', 'teleport'];
 /** entradas que aceptan un cable de datos: [clave, etiqueta, tipo]. tipoVar(nombre) dice el tipo de una variable */
 export function dataIns(n, tipoVar = () => 'num') {
   const suyos = escritos(n)?.map(q => ['d:' + q.n, q.n, q.t]); if (suyos) return n.t === 'enviar' ? [['target', 'sobre', 'obj'], ...suyos] : suyos;

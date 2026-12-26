@@ -88,7 +88,7 @@ export class LogicGraph {
     const fila = (k, label, ctl) => { const c = DI.has(k) && this.cableDe(n.id, k); return h('div', { class: 'ne-row opt lgc-fila' + (c ? ' linked' : ''), 'data-k': k }, enchufe(k), h('span', { title: label }, label), c ? h('small', { class: 'lgc-llega' }, '● ' + TIPOS[DI.get(k)].label) : ctl); };
     // objetivo
     if (n.k === 'hacer' && EVENT_ACTIONS[n.t]?.target) rows.push(fila('target', 'sobre', this.targetInput(n)));
-    if (DI.has('vec')) rows.push(fila('vec', 'vector', h('small', { class: 'lgc-llega' }, 'o escribe x, y, z')));
+    if (DI.has('vec')) rows.push(fila('vec', 'vector', h('small', { class: 'lgc-llega' }, n.t === 'ir_a' ? 'un punto, por cable' : 'o escribe x, y, z')));
     // parámetros
     for (const [k, label] of paramsOf(n)) {
       rows.push(fila(k, label, this.paramInput(n, k)));
@@ -152,9 +152,10 @@ export class LogicGraph {
     if (n.k === 'cuando' && k === 'como') return sel(COMO);
     if (n.t === 'ruta' && k === 'modo') return sel(RUTA_MODOS);
     if (n.t === 'ruta' && k === 'puntos') return this.quienInput(n.p[k], set, '— elige —', false);
+    if (n.t === 'ir_a' && k === 'lugar') return this.lugarInput(n, set);
     if (n.t === 'escena' && k === 'escena') { const e = sel([['', 'la siguiente'], ...(this.app.scenes || []).map(s => [s.name, s.name]), ...(n.p.escena && !(this.app.scenes || []).some(s => s.name === n.p.escena) ? [[n.p.escena, n.p.escena]] : [])]); e.addEventListener('change', () => this.render()); return e; }
     if (n.t === 'escena' && k === 'llegada') return this.llegadaInput(n, set);
-    const num = /^(seg|veces|cada|x|y|z|valor|volumen|cantidad|dano|alcance|velocidad)$/.test(k) && !(n.t === 'variable' && k === 'valor');
+    const num = /^(seg|veces|cada|x|y|z|valor|volumen|cantidad|dano|alcance|velocidad|llega)$/.test(k) && !(n.t === 'variable' && k === 'valor');
     return h('input', { type: 'text', inputmode: num ? 'decimal' : 'text', class: num ? 'lgc-num' : '', value: n.p[k] ?? '', placeholder: k === 'texto' ? 'usa {variable} para mostrar valores' : '', onchange: (e) => set(e.target.value, k === 'cond' || k === 'value') });
   }
   /** cuál de los mensajes del proyecto */
@@ -196,10 +197,15 @@ export class LogicGraph {
     cur = cur || 'self'; if (!opts.some(o => o[0] === cur)) opts.push([cur, cur]);
     return h('select', { class: 'lgc-tgt', onchange: (e) => set(e.target.value) }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur || null }, l)));
   }
+  /** a dónde ir: el jugador, un objeto, o el más cercano de una etiqueta o clase */
+  lugarInput(n, set) {
+    if (this.G.links.some(l => l.t[0] === n.id && l.t[1] === 'vec')) return h('small', { class: 'lgc-llega' }, 'el punto del cable');
+    return this.quienInput(n.p.lugar, set, '— elige —', true, false);
+  }
   /** a quién se refiere un disparador: cualquiera, el jugador, una etiqueta o un objeto */
-  quienInput(cur, set, vacio = 'cualquier cosa', jugador = true) {
+  quienInput(cur, set, vacio = 'cualquier cosa', jugador = true, ciudad = jugador) {
     const objs = [...this.app.objects.values()].map(g => g.userData.entity).filter(e => e.id !== this.d.id), tags = [...new Set(objs.map(e => e.tag).filter(t => t && t !== 'Untagged'))];
-    const opts = [['', vacio], ...(jugador ? [['jugador', '☺ el jugador']] : []), ...tags.map(t => ['tag:' + t, '🏷 ' + t]), ...this.deClases(), ...(jugador && objs.some(e => e.type === 'vida') ? ['Peatón', 'Auto', 'Policía'].map(t => [t, '🏙 ' + t]) : []), ...objs.slice(0, 200).map(e => ['nombre:' + e.name, e.name])];
+    const opts = [['', vacio], ...(jugador ? [['jugador', '☺ el jugador']] : []), ...tags.map(t => ['tag:' + t, '🏷 ' + t]), ...this.deClases(), ...(ciudad && objs.some(e => e.type === 'vida') ? ['Peatón', 'Auto', 'Policía'].map(t => [t, '🏙 ' + t]) : []), ...objs.slice(0, 200).map(e => ['nombre:' + e.name, e.name])];
     cur = cur || ''; if (!opts.some(o => o[0] === cur)) opts.push([cur, cur]);
     return h('select', { class: 'lgc-tgt', onchange: (e) => set(e.target.value) }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur || null }, l)));
   }

@@ -299,6 +299,12 @@ export class EventSystem {
   /** "{llaves}" dentro de un texto se cambia por el valor de la variable */
   text(s, L = null) { return String(s ?? '').replace(/\{([\wáéíóúñ]+)\}/gi, (m, k) => this.duenoVar(k, L) || k in this.vars || (!this.usados.has(k) && Object.hasOwn(LECTURAS, k)) ? aTexto(this.lectorVar(k, L)()) : m); }
   /** objeto elegido en un bloque ('self', 'jugador', 'nombre:…', 'tag:…'): el primero que calce, o null */
+  /** de los objetos con esa etiqueta, clase o nombre, el que está más cerca (los ocultos no cuentan) */
+  masCerca(ref, g) {
+    let r = null, min = Infinity;
+    for (const o of ref ? this.resolve(ref, g) : []) { if (!o || o === g) continue; if (o === JUGADOR) return o; if (o.userData.hidden) continue; const d = o.position.distanceToSquared(g.position); if (d < min) { min = d; r = o; } }
+    return r;
+  }
   refObjeto(ref, self) { return !ref ? null : this.resolve(ref, self)[0] || null; }
   /** el Spawn donde se empieza a jugar es solo una marca: en los bloques, ese objeto es el jugador */
   quien(g) { return g && g === this.ctx.play?.spawnG ? JUGADOR : g; }
@@ -389,14 +395,15 @@ export class EventSystem {
       case 'video': { const v = g.userData.video; if (!v) break; if (p.modo === 'pausar') v.pause(); else { if (p.modo === 'reiniciar') v.currentTime = 0; v.play().catch(() => {}); } break; }
       case 'impulso': play.impulse(g, new THREE.Vector3(num('x'), num('y'), num('z'))); break;
       case 'ruta': play.rutas.empezar(g, p.puntos, num('velocidad', 1.3), p.modo || 'vuelta'); break;
-      case 'ruta_parar': play.rutas.parar(g); break;
-      case 'ruta_seguir': play.rutas.seguir(g); break;
+      case 'ruta_parar': play.caminos.parar(g); play.rutas.parar(g); break;
+      case 'ruta_seguir': if (!play.caminos.seguir(g)) play.rutas.seguir(g); break;
+      case 'ir_a': play.caminos.ir(g, p.vec ? [num('x'), num('y'), num('z')] : typeof p.lugar === 'string' ? this.masCerca(p.lugar, g) : p.lugar, num('velocidad', 1.5), num('llega', 1)); break;
       case 'estado': g.userData.brain?.event('global', p.evento); break;
       case 'sonido': play.sound(g, p.sonido, num('volumen', 1)); break;
     }
     // si lo que cambió es una luz, los fondos prerenderizados de las cámaras fijas se rehornean
     if (g.userData.entity?.type === 'luz' && ['mostrar', 'ocultar', 'mover', 'volver', 'destruir'].includes(kind)) play.fixed?.invalidate();
-    else if (['mostrar', 'ocultar', 'destruir', 'mover', 'volver', 'ruta'].includes(kind)) { g.userData.suelto = true; play.fixed?.cambia(g); }
+    else if (['mostrar', 'ocultar', 'destruir', 'mover', 'volver', 'ruta', 'ir_a'].includes(kind)) { g.userData.suelto = true; play.fixed?.cambia(g); }
   }
 
   update(dt, playerPos) {

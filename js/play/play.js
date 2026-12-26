@@ -10,6 +10,7 @@ import { avisa, controlesJugador, ctrlConCables, iniciarJugador } from '../core/
 import { conGrafo } from '../core/elementos.js';
 import { Npc } from './npcs.js';
 import { Rutas } from './rutas.js';
+import { Caminos, Guia, VerCaminos, colisionesDe, pasoEnemigo } from './caminos.js';
 import { Recuerdo } from './recuerdo.js';
 import { andarPersona, tumbar } from '../game/personas.js';
 import { PruebaLogica } from './pruebalogica.js';
@@ -29,7 +30,6 @@ const RADIUS = 0.35, HEIGHT = 1.7, EYE = 1.58, STEP = 0.45;
 const CABEZA = 0.3;
 const GRAVITY = 22, JUMP_V = 6.8, USE_DIST = 2.6, BASE_FOV = 75;
 import { FixedCams } from './fixedcam.js';
-import { meshColliders, evaluate as evalMesh } from '../world/meshdata.js';
 import { MultiCollision } from '../world/surface.js';
 import { UICanvas } from '../ui/canvas.js';
 import { CityLife } from './citylife.js';
@@ -44,7 +44,7 @@ import { audio as _audio } from '../core/audio.js';
 const OPTS_KEY = 'nextco_opciones';   // opciones del jugador (volumen, retro…) compartidas entre escenas
 const _m = [0, 0, 0];
 const readOpts = () => { try { return JSON.parse(localStorage.getItem(OPTS_KEY)) || {}; } catch { return {}; } };
-const NON_COLLIDING = ['npc', 'vehiculo', 'vida', 'mision', 'enemigo', 'pickup', 'salida', 'luz', 'spawn', 'vacio', 'sprite', 'video', 'rampa', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad'];
+export const NON_COLLIDING = ['npc', 'vehiculo', 'vida', 'mision', 'enemigo', 'pickup', 'salida', 'luz', 'spawn', 'vacio', 'sprite', 'video', 'rampa', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad'];
 const CENTER = new THREE.Vector2(0, 0);
 
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpV3 = new THREE.Vector3();
@@ -105,7 +105,7 @@ export class PlayMode {
     this.ui.classList.toggle('menu-mode', this.menuMode);
     applyHud(this.ui, app.sceneUI.hud);
     this.applyPlayerOptions();
-    this.colliders = []; this.dynamic = []; this.ramps = []; this.brains = []; this.pickables = []; this.mallas = []; this.rutas = new Rutas(this); this._pega = this._quien = null;
+    this.colliders = []; this.dynamic = []; this.ramps = []; this.brains = []; this.pickables = []; this.mallas = []; this.rutas = new Rutas(this); this.caminos = new Caminos(this); this._pega = this._quien = null;
     this.enemies = []; this.npcs = []; this.pickups = []; this.exits = []; this._npcP ||= new THREE.Vector3(); this.mixers = []; this.fx = []; this.animators = [];
     this.physics = new Physics();
     this.boxOwner = new Map();
@@ -121,25 +121,7 @@ export class PlayMode {
       // colisiones: una caja por pieza (escaleras/arcos funcionan); modelos = una caja
       const isBody = d.physics && !NON_COLLIDING.includes(d.type);
       if (isBody) bodies.push(g);
-      else if (d.type === 'malla' && d.solid !== false && d.mesh) {   // malla editable: cajas por cara
-        const cajas = []; for (const b of meshColliders(g, evalMesh(d))) { this.colliders.push(b); this.boxOwner.set(b, g); cajas.push([b, b.clone()]); }
-        this.mallas.push({ g, cajas, pos: g.position.toArray() });
-      }
-      else if (d.solid && !NON_COLLIDING.includes(d.type)) {
-        const parts = [];
-        if (d.type === 'modelo') parts.push(g);
-        else g.traverse(o => { if (o.isMesh && !o.userData.editorOnly) parts.push(o); });
-        for (const o of parts) {
-          const b = new THREE.Box3().setFromObject(o);
-          if (b.isEmpty()) continue;
-          this.colliders.push(b); this.boxOwner.set(b, g);
-          this.dynamic.push({ box: b, obj: o, g });   // se recalcula solo si el objeto se mueve
-        }
-      }
-      if (d.type === 'rampa' && d.solid) {
-        this.ramps.push({ g, inv: g.matrixWorld.clone().invert() });
-        this.colliders.push(new THREE.Box3(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, -0.44)).applyMatrix4(g.matrixWorld));
-      }
+      else colisionesDe(g, d, NON_COLLIDING, this);
       if (d.type === 'mapa' || d.type === 'terreno') { const c = g.userData.city; if (c) { c.collide.sync(c.root); cityCols.push(c.collide); if (d.type === 'mapa' && !this.mapCity) this.mapCity = c; } }
       else g.traverse(o => { if ((o.isMesh || o.isSprite) && !o.userData.editorOnly) { o.userData.owner = g; this.pickables.push(o); } });
       if (d.type === 'spawn' && !spawn) { spawn = d; this.spawnG = g; }
@@ -186,6 +168,7 @@ export class PlayMode {
     }
     // eventos programables
     this.events = new EventSystem({ play: this, app });
+    if (app.settings.verCaminos) this.verCam = new VerCaminos(this);
     app.particles.restart();
     // con lógica propia, las partículas y el video esperan a su bloque "Al iniciar la partida"
     for (const g of eng.root.children) { const d = g.userData.entity; if (!d || !conGrafo(d)) continue; if (d.type === 'particulas' && g.userData.emitter) { g.userData.emitter.stop(); g.userData.emitter.pendingBurst = 0; } if (d.type === 'video') g.userData.video?.pause(); }
@@ -458,7 +441,7 @@ export class PlayMode {
     const eng = this.app.engine;
     this.active = false;
     this.events?.dispose(); this.prueba?.dispose(); this.prueba = null;
-    this.life?.dispose(); this.life = null;
+    this.life?.dispose(); this.life = null; this.verCam?.dispose(); this.verCam = null;
     eng.updaters.delete(this._update);
     this.input.detach(); this.pad?.foco.mostrar(false);
     eng.scene.remove(this.flash);
@@ -628,6 +611,7 @@ export class PlayMode {
     this.enemyShoot(e, dt);
   }
   enemyStep(e, dt) {
+    if (this.game.rodear) return this.enemyRodea(e, dt);
     const g = e.g, dx = this.pos.x - g.position.x, dz = this.pos.z - g.position.z;
     e.phase += dt * 9;
     if (e.dist > 1.25) {
@@ -639,6 +623,15 @@ export class PlayMode {
       if (gy > -Infinity) g.position.y = gy;
       if (e.sprite) e.sprite.position.y = Math.abs(Math.sin(e.phase)) * 0.07;
     }
+  }
+  /** se acerca rodeando paredes, y por la escalera si estás en otro piso */
+  enemyRodea(e, dt) {
+    const g = e.g, G = e.guia ||= new Guia(this.caminos, 0.4, 1.6), L = e.speed * dt; e.phase += dt * 9;
+    if (e.dist <= 1.25) return;
+    const j = this.caminos.jugador(0.4, 1.6); e.va = G.hacia(g.position, g.position.y, j.x, j.y, j.z, dt, L); if (!e.va) return;
+    e.atasco = pasoEnemigo(this, g, G.x - g.position.x, G.z - g.position.z, L, 0) ? 0 : (e.atasco || 0) + dt;
+    if (e.atasco > 1) { e.atasco = 0; G.falla(); }
+    if (e.sprite) e.sprite.position.y = Math.abs(Math.sin(e.phase)) * 0.07;
   }
   enemyShoot(e, dt) {
     e.cd -= dt;
@@ -677,7 +670,7 @@ export class PlayMode {
     if (e.caido !== cae) e.caido += Math.sign(cae - e.caido) * Math.min(Math.abs(cae - e.caido), dt * (muerto ? 2.6 : 0.9));
     tumbar(g, e.caido);
     if (!muerto && dt > 0) {
-      if (e.sm.is('persecucion', 'ataque')) { const a = Math.atan2(-(this.pos.x - g.position.x), -(this.pos.z - g.position.z)), d = a - g.rotation.y; g.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-6 * dt)); }
+      if (e.sm.is('persecucion', 'ataque')) { const G = e.guia, rodea = G?.pts && e.va && e.sm.is('persecucion'), a = Math.atan2(-((rodea ? G.x : this.pos.x) - g.position.x), -((rodea ? G.z : this.pos.z) - g.position.z)), d = a - g.rotation.y; g.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-6 * dt)); }
       const v = Math.min(3, Math.hypot(x, z) / dt); if (v > 0.05) e.fase = andarPersona(e.persona, e.fase, v, dt);
       const br = e.persona.userData.brazos, m = Math.sin(this.time * 2.1 + e.phase) * 0.12, ata = e.sm.is('ataque') ? Math.max(0, Math.sin(Math.min(1, e.cd) * Math.PI)) * 0.5 : 0;
       br[0].rotation.x = 1.05 + m + ata; br[1].rotation.x = 1.25 - m + ata;
@@ -728,6 +721,7 @@ export class PlayMode {
     for (const e of this.enemies) {
       const g = e.g; if (g.userData.hidden) continue;   // oculto por un bloque: no está
       e.dist = Math.hypot(this.pos.x - g.position.x, this.pos.z - g.position.z);
+      if (this.game.rodear) { const y = Math.abs(this.pos.y - g.position.y); if (y > 1.7) e.dist = Math.hypot(e.dist, y); }   // en otro piso no te alcanza
       if (!e.sm.is('muerto')) {
         e.los -= dt;
         if (e.los <= 0) { e.los = 0.25; e.sees = !stealth && e.dist < e.range && !this.blocked(new THREE.Vector3(g.position.x, g.position.y + 1, g.position.z), eye); }
@@ -1032,17 +1026,18 @@ export class PlayMode {
     this.updateEnemies(dt, eye);
     for (const n of this.npcs) n.update(dt);
     this.rutas.update(dt);
+    this.caminos.update(dt); this.verCam?.update(dt);
     for (const b of this.brains) b.update(dt, this.pos, this.app.world.hour);
     for (const a of this.animators) a.update(dt);
     this.events.update(dt, this.pos);
     this.physics.step(dt);
     for (const c of this.dynamic) {
       if (!c.g.userData.moved) continue;
-      c.box.makeEmpty();
+      c.box.makeEmpty(); this.caminos.movio(c.box);
       if (!c.g.userData.hidden && c.g.visible) { c.obj.updateWorldMatrix(true, false); c.box.setFromObject(c.obj); }
     }
     for (const c of this.mallas) {   // malla editable movida u oculta: sus cajas van con ella
-      const g = c.g; if (!g.userData.moved) continue; g.userData.moved = false;
+      const g = c.g; if (!g.userData.moved) continue; g.userData.moved = false; for (const b of c.cajas) this.caminos.movio(b[0]);
       if (g.userData.hidden || (!g.visible && !g.userData.fondo)) { for (const b of c.cajas) b[0].makeEmpty(); continue; }
       g.position.toArray(_m); for (const [b, b0] of c.cajas) { b.copy(b0); for (let i = 0; i < 3; i++) { const q = _m[i] - c.pos[i], k = 'xyz'[i]; b.min[k] += q; b.max[k] += q; } }
     }

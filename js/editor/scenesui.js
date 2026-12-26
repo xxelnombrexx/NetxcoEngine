@@ -48,6 +48,7 @@ export const ScenesUI = {
     return [
       { label: '🎬 Escenas (orden del juego)…', fn: () => this.open('escenas') },
       { label: '▣ Lienzo UI', check: !!app.uiEd?.active, fn: () => this.action('lienzo') },
+      { label: '👣 Ver por dónde se puede caminar', check: !!app.verCaminar?.on, fn: () => app.verCaminar.alternar() },
       '-',
       ...app.scenes.map(s => ({ label: `${s.kind === 'menu' ? '🅼' : '🎮'}  ${s.name}${s.id === app.proj.start ? '  ★' : ''}`, check: s.id === app.sceneId, fn: () => app.openScene(s.id) })),
       '-',

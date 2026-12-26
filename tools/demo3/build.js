@@ -53,7 +53,7 @@ export async function construirNoche({ nombre = 'Camanchaca · la noche larga' }
     camanchaca: { on: !dentro, top: 4.5, thick: 7, dens: 0.009, color: '#4e6373' },
     render: { env: 'cielo', envIntensity: 0.25, tone: 'reinhard', exposure: dentro ? 1.25 : 1.3, sun: dentro ? 0.05 : 0.4, shadows: 'baja', shadowDist: 22, shadowSoft: 1 },
     audio: { master: 0.9, sfx: 1, music: 0.35, amb: 0.8, musicTrack: musica },
-    game: { ...DEFAULT_GAME, hpMax: 100, dayNight: false, startHour: 3.6, weather: 'despejado', autoPickup: true, startItems: '', autoexec: '', recordar: true, vars: structuredClone(VARS) },
+    game: { ...DEFAULT_GAME, hpMax: 100, dayNight: false, startHour: 3.6, weather: 'despejado', autoPickup: true, startItems: '', autoexec: '', recordar: true, rodear: true, vars: structuredClone(VARS) },
   });
   const nivel = (name, entities, dentro, musica) => ({ id: sid(), name, kind: 'nivel', inBuild: true, format: 'nextco', version: 2, settings: { ...ajustes(dentro, musica), ...(name === 'La gruta' ? { ambient: 0.75 } : {}) }, entities, ui: nivelUI() });
   const reusar = {}; enlazar(reusar); crearClases();   // clases, función y mensaje que comparten todas las escenas

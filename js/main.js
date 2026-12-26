@@ -20,6 +20,7 @@ import { QUALITY } from './core/engine.js';
 import { normalizePerf } from './core/optimize.js';
 import { audio, AUDIO_SETTINGS, PROC_SOUNDS } from './core/audio.js';
 import { Clases } from './editor/reutil.js';
+import { VerCaminar } from './editor/vercaminar.js';
 import { History } from './core/history.js';
 import { anotar, clases, enlazar, foto, reponer, sincronizar } from './core/reutilizar.js';
 import { ITEMS } from './game/items.js';
@@ -49,7 +50,7 @@ import { registerFonts } from './ui/canvas.js';
 import { CajaNegra, cajaNegra } from './core/cajanegra.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.26';
+export const VERSION = '3.27';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -113,7 +114,7 @@ class App {
     this.play = new PlayMode(this);
     // Máquina de estados del PROGRAMA (fuera del juego)
     this.mode = new StateMachine(this, { editor: {}, juego: {} }, 'editor', 'programa');
-    this.ui = new UI(this); this.reutil = new Clases(this);
+    this.ui = new UI(this); this.reutil = new Clases(this); this.verCaminar = new VerCaminar(this);
     this.worldEd = new WorldEditor(this);
     this.view = new ViewGizmo(this);
     this.ctxbar = new CtxBar(this);
@@ -265,6 +266,7 @@ class App {
     if (!this.proj) return null;
     this.storeScene();
     const base = template === 'copia' ? structuredClone(this.serialize()) : sceneTemplate(template, { firstLevel: this.buildScenes.find(s => s.kind !== 'menu')?.name, title: this.projectName });
+    if (template === 'vacio') base.settings.game.rodear = !!this.settings.game.rodear;   // como la escena abierta
     let nm = (name || 'Escena').trim(), k = 2; while (this.scenes.some(s => s.name.toLowerCase() === nm.toLowerCase())) nm = `${(name || 'Escena').trim()} ${k++}`;
     const sc = { id: sid(), name: nm, kind: template === 'menu' ? 'menu' : kind, inBuild: true, settings: base.settings, entities: base.entities, ui: base.ui || null };
     if (template === 'menu') { this.proj.scenes.unshift(sc); this.proj.start = sc.id; } else this.proj.scenes.push(sc);
@@ -653,7 +655,7 @@ function projectTemplate(t, name) {
 
 function emptyScene() {
   return {
-    format: 'nextco', version: 2, settings: { game: { ...DEFAULT_GAME } },
+    format: 'nextco', version: 2, settings: { game: { ...DEFAULT_GAME, rodear: true } },
     entities: [
       defaultData('plano', { name: 'Suelo', scl: [30, 30, 1], tag: 'Suelo' }),
       defaultData('spawn', { pos: [0, 0, 4] }),

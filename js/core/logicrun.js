@@ -133,7 +133,7 @@ export function prepararGrafo(E, g, G, dentro = null) {
       if (conCable(n, k) && T.has(k)) vivos.push([k, entrada(n, k, T.get(k), v)]);
       else if (typeof v === 'string' && v.includes('{')) vivos.push([k, () => E.text(v, L)]);
     }
-    if (conCable(n, 'vec')) { const f = entrada(n, 'vec', 'vec', null); vivos.push(['x', () => f().x], ['y', () => f().y], ['z', () => f().z]); }
+    if (conCable(n, 'vec')) { p.vec = true; const f = entrada(n, 'vec', 'vec', null); vivos.push(['x', () => f().x], ['y', () => f().y], ['z', () => f().z]); }
     const uno = A.target && conCable(n, 'target') ? entrada(n, 'target', 'obj', null) : null, lista = uno ? [null] : null;
     const donde = n.target || 'self', propio = [E.quien(g)];
     return () => {
