@@ -4,15 +4,16 @@
 import { h } from './dom.js';
 import { EVENT_TRIGGERS, EVENT_ACTIONS } from '../core/events.js';
 import { COMO, RUTA_MODOS, S_QUIEN } from '../core/sucesos.js';
-import { TRIGGER_GROUPS, FLOW, ACTION_GROUPS, KIND_COLOR, DATOS, labelOf, outsOf, hasIn, paramsOf, addNode, emptyLogic, dataIns, dataOuts, circulo } from '../core/logic.js';
+import { TRIGGER_GROUPS, FLOW, ACTION_GROUPS, KIND_COLOR, DATOS, labelOf, outsOf, hasIn, paramsOf, addNode, escritos, emptyLogic, dataIns, dataOuts, circulo } from '../core/logic.js';
 import { TIPOS, DATOS_CATS, LECTURAS, conversion, declaradas, leerCondicion, nombresUsados, valorDe } from '../core/logicdata.js';
 import { J_ACCIONES, J_EVENTOS, J_EVENTO_CTRL, J_TOPES } from '../core/jugador.js';
 import { ELEMENTOS, EL_ACCIONES, EL_EVENTO_CTRL, EL_EVENTOS, campo, duenoDe, ponerCampo } from '../core/elementos.js';
+import { clase, clases, funciones, llama, mensajes } from '../core/reutilizar.js';
 import { Estados, esEstado } from './estados.js';
 import { CONTROLLER_DEFAULTS } from '../play/controller.js';
 import { ITEMS } from '../game/items.js';
 
-const KIND_TXT = { cuando: '⚡ CUANDO', flujo: 'FLUJO ·', hacer: '▶ HACER', dato: '● DATO ·' };
+const KIND_TXT = { cuando: '⚡ CUANDO', flujo: 'FLUJO ·', hacer: '▶ HACER', dato: '● DATO ·', fn: 'ƒ FUNCIÓN ·' };
 const OPS = [['=', '= poner'], ['+', '+ sumar'], ['-', '− restar'], ['*', '× multiplicar'], ['/', '÷ dividir'], ['azar', 'al azar (0 a valor)']];
 const UI_ACC = ['mostrar', 'ocultar', 'alternar'];
 const PART = ['rafaga', 'activar', 'desactivar'];
@@ -39,7 +40,7 @@ export class LogicGraph {
   contexto() {
     if (this._con) return this._con;
     const ents = [...this.app.objects.values()].map(g => g.userData.entity), glob = declaradas(this.app), prop = this.G?.vars || [];
-    const usados = nombresUsados(ents, this.app.sceneUI, glob), tipos = new Map([...glob, ...prop].map(v => [v.n, v.t]));
+    const usados = nombresUsados([...ents, ...funciones().map(f => ({ logic: f }))], this.app.sceneUI, glob), tipos = new Map([...glob, ...prop].map(v => [v.n, v.t]));
     const conocidos = new Set([...usados, ...tipos.keys(), ...Object.keys(LECTURAS), 'dinero', ...Object.values(ITEMS).map(i => i.varName).filter(Boolean)]);
     return this._con = { tipos, conocidos, nombres: [...new Set([...prop.map(v => v.n), ...glob.map(v => v.n), ...usados])], tipo: (n) => tipos.get(n) || 'num' };
   }
@@ -59,6 +60,7 @@ export class LogicGraph {
     if (!this.G) { this.links.replaceChildren(); return; }
     this._con = null;
     this.G.links = this.G.links.filter(l => l.t[1] === 'in' || this.vale(l));   // cables de datos que dejaron de calzar
+    if (this.app.objects.get(this.d.id)?.userData.entity === this.d && this.d.logic !== this.G) this.G = this.d.logic;
     this.hint.classList.toggle('hidden', !!this.bloques().length);
     this.hint.replaceChildren(h('b', {}, `"${this.d.name}" no tiene lógica todavía`), h('br'),
       'Pulsa ', h('b', {}, '＋ Cuando'), ' para elegir qué la dispara (entrar en una zona, una tecla, cada 2 segundos…). Después arrastra desde su ● hacia la derecha y suelta en el vacío para elegir qué pasa.');
@@ -72,7 +74,9 @@ export class LogicGraph {
     const ch = (re = false) => this.changed(re);
     const rows = [];
     // tipo del bloque (se puede cambiar sin rehacer los cables)
-    if (n.k === 'cuando') rows.push(h('div', { class: 'ne-row opt' }, h('select', { class: 'lgc-type', 'aria-label': 'Disparador', onchange: (e) => { n.t = e.target.value; n.p = { once: n.p?.once }; for (const [k, , dv] of paramsOf(n)) if (dv !== '') n.p[k] = dv; ch(true); } },
+    if (n.t === 'fn_entrada' || n.t === 'fn_salida') rows.push(h('div', { class: 'lgc-help' }, n.t === 'fn_entrada' ? 'Aquí llegan los datos que recibe.' : 'Lo que entrega al que la usa. Después sigue por su cable.'));
+    else if (n.k === 'fn') rows.push(h('div', { class: 'ne-row opt' }, h('button', { class: 'lgc-ini', onclick: () => this.app.ui.ws.logic.abrirFuncion(n.t) }, 'Abrir la función')));
+    else if (n.k === 'cuando') rows.push(h('div', { class: 'ne-row opt' }, h('select', { class: 'lgc-type', 'aria-label': 'Disparador', onchange: (e) => { n.t = e.target.value; n.p = { once: n.p?.once }; for (const [k, , dv] of paramsOf(n)) if (dv !== '') n.p[k] = dv; ch(true); } },
       ...this.grupos(TRIGGER_GROUPS, n.t).map(([g, list]) => h('optgroup', { label: g }, ...list.map(t => h('option', { value: t, selected: n.t === t || null }, EVENT_TRIGGERS[t])))))));
     else if (n.k === 'hacer') rows.push(h('div', { class: 'ne-row opt' }, h('select', { class: 'lgc-type', 'aria-label': 'Acción', onchange: (e) => { n.t = e.target.value; n.p = {}; for (const [k, , dv] of paramsOf(n)) if (dv !== '') n.p[k] = dv; if (n.t === 'mensaje') n.p.texto = 'Hola'; if (EVENT_ACTIONS[n.t]?.target) n.target ||= 'self'; else delete n.target; ch(true); } },
       ...this.grupos(ACTION_GROUPS, n.t).map(([g, list]) => h('optgroup', { label: g }, ...list.map(t => h('option', { value: t, selected: n.t === t || null }, EVENT_ACTIONS[t].label)))))));
@@ -91,12 +95,12 @@ export class LogicGraph {
       if ((n.t === 'si' && k === 'cond' || n.k === 'cuando' && n.t === 'variable') && !this.cableDe(n.id, k)) { const a = this.revisar(n.p[k]); if (a) rows.push(h('div', { class: 'lgc-aviso' + (a.mal ? ' mal' : '') }, '⚠ ' + a.txt)); }
     }
     for (const [o, t] of this.outs(n)) rows.push(h('div', { class: 'ne-row out' }, h('span', {}, o), h('i', { class: 'ne-sock lgc-sock lgc-dout', 'data-io': 'dout', 'data-node': n.id, 'data-name': o, title: TIPOS[t].label, style: `background:${TIPOS[t].color}` })));
-    if (n.k === 'cuando') rows.push(h('div', { class: 'ne-row opt' }, h('label', { class: 'lgc-chk' }, h('input', { type: 'checkbox', checked: n.p?.once || null, onchange: (e) => { n.p.once = e.target.checked; ch(false); } }), 'solo la primera vez')));
+    if (n.k === 'cuando' && n.t !== 'fn_entrada') rows.push(h('div', { class: 'ne-row opt' }, h('label', { class: 'lgc-chk' }, h('input', { type: 'checkbox', checked: n.p?.once || null, onchange: (e) => { n.p.once = e.target.checked; ch(false); } }), 'solo la primera vez')));
     // salidas
     for (const o of outsOf(n)) rows.push(h('div', { class: 'ne-row out' }, h('span', {}, o === '▶' ? 'luego' : o), h('i', { class: 'ne-sock lgc-sock', 'data-io': 'out', 'data-node': n.id, 'data-name': o })));
     const head = h('div', { class: 'ne-head', style: `background:${KIND_COLOR[n.k]}` },
       hasIn(n) ? h('i', { class: 'ne-sock lgc-sock lgc-in', 'data-io': 'in', 'data-node': n.id, 'data-name': 'in' }) : null,
-      h('small', {}, KIND_TXT[n.k]), ' ', n.k === 'flujo' ? `${FLOW[n.t]?.icon || ''} ${labelOf(n)}` : n.k === 'dato' ? labelOf(n) : '', h('em', { class: 'lgc-n' }));
+      h('small', {}, KIND_TXT[n.k]), ' ', n.k === 'flujo' ? `${FLOW[n.t]?.icon || ''} ${labelOf(n)}` : n.k === 'dato' || n.k === 'fn' || n.t === 'fn_entrada' || n.t === 'fn_salida' ? labelOf(n) : '', h('em', { class: 'lgc-n' }));
     return h('div', { class: 'ne-node lgc-node lgc-' + n.k + (n.id === this.sel ? ' sel' : ''), 'data-id': n.id, style: `left:${n.x}px;top:${n.y}px` }, head, ...rows);
   }
   esSpawn() { return this.d?.type === 'spawn'; }
@@ -124,6 +128,8 @@ export class LogicGraph {
     return h('input', { type: 'text', inputmode: K.txt ? 'text' : 'decimal', class: K.txt ? '' : 'lgc-num', title: 'Es el mismo dato del inspector', value: v ?? '', onchange: (e) => pon(e.target.value) });
   }
   paramInput(n, k) {
+    if (k.startsWith('d:')) { const q = escritos(n).find(x => x.n === k.slice(2)); return this.valorInput(q.t, n.p[k] ?? q.v, (v) => { n.p[k] = v; this.changed(false); }); }
+    if (n.t === 'enviar' || n.t === 'recibe') return this.recadoInput(n, k);
     const ce = n.k === 'cuando' ? EL_EVENTO_CTRL[n.t]?.[k] : n.k === 'hacer' ? EL_ACCIONES[n.t]?.ctrl?.[k] : null;
     if (ce) return duenoDe(n.t) === this.d.type && (!n.target || n.target === 'self') ? this.campoInput(ce) : h('small', { class: 'lgc-llega' }, 'el del objetivo');
     const set = (v, re = false) => { n.p[k] = v; this.changed(re); };
@@ -151,6 +157,14 @@ export class LogicGraph {
     const num = /^(seg|veces|cada|x|y|z|valor|volumen|cantidad|dano|alcance|velocidad)$/.test(k) && !(n.t === 'variable' && k === 'valor');
     return h('input', { type: 'text', inputmode: num ? 'decimal' : 'text', class: num ? 'lgc-num' : '', value: n.p[k] ?? '', placeholder: k === 'texto' ? 'usa {variable} para mostrar valores' : '', onchange: (e) => set(e.target.value, k === 'cond' || k === 'value') });
   }
+  /** cuál de los mensajes del proyecto */
+  recadoInput(n, k) {
+    const cur = n.p[k] || '', l = mensajes();
+    return h('select', { class: 'lgc-tgt', 'aria-label': 'Mensaje', onchange: (e) => { let v = e.target.value; if (v === '\n') { v = this.app.ui.ws.logic.fn.nuevoMensaje().id; this.app.ui.ws.logic.verFunciones(true); } n.p[k] = v; this.changed(true); } },
+      h('option', { value: '' }, '— elige —'), ...l.map(m => h('option', { value: m.id, selected: m.id === cur || null }, m.n)), cur && !l.some(m => m.id === cur) ? h('option', { value: cur, selected: true }, 'mensaje borrado') : null, h('option', { value: '\n' }, '＋ Nuevo…'));
+  }
+  /** opciones "de la clase…" para las listas de objetos */
+  deClases(txt = '⬡ ') { return clases().map(c => ['clase:' + c.id, txt + c.n]); }
   /** elegir una variable (o escribir el nombre de una nueva) */
   varInput(n, k, vacia = false) {
     const C = this.contexto(), cur = n.p[k] || '', ns = C.nombres.includes(cur) || !cur ? C.nombres : [cur, ...C.nombres];
@@ -172,19 +186,20 @@ export class LogicGraph {
     if (!o) return this.valorInput(D.ins.find(q => q[0] === k)[2], n.p[k], set);
     if (Array.isArray(o[2])) return h('select', { onchange: (e) => set(e.target.value) }, ...o[2].map(([v, l]) => h('option', { value: v, selected: (n.p[k] ?? o[3]) === v || null }, l)));
     if (o[2] === 'var') return this.varInput(n, k);
+    if (o[2] === 'clase') { const l = clases().map(c => [c.id, c.n]), v = n.p[k] || ''; return h('select', { class: 'lgc-tgt', onchange: (e) => set(e.target.value) }, ...[['', '— elige —'], ...l, ...(v && !clase(v) ? [[v, 'clase borrada']] : [])].map(([a, b]) => h('option', { value: a, selected: a === v || null }, b))); }
     if (o[2] === 'item') return h('select', { onchange: (e) => set(e.target.value) }, ...Object.entries(ITEMS).map(([id, x]) => h('option', { value: id, selected: n.p[k] === id || null }, x.name)));
     return this.valorInput(o[2], n.p[k], set);
   }
   objInput(cur, set) {
     const objs = [...this.app.objects.values()].map(g => g.userData.entity).filter(e => e.id !== this.d.id).slice(0, 200), tags = [...new Set(objs.map(e => e.tag).filter(t => t && t !== 'Untagged'))];
-    const opts = [['self', this.esSpawn() ? 'este objeto (el jugador)' : 'este objeto'], ['jugador', '☺ el jugador'], ...tags.map(t => ['tag:' + t, '🏷 primero de ' + t]), ...objs.map(e => ['nombre:' + e.name, e.name])];
+    const opts = [['self', this.esSpawn() ? 'este objeto (el jugador)' : 'este objeto'], ['jugador', '☺ el jugador'], ...tags.map(t => ['tag:' + t, '🏷 primero de ' + t]), ...this.deClases('⬡ primero de '), ...objs.map(e => ['nombre:' + e.name, e.name])];
     cur = cur || 'self'; if (!opts.some(o => o[0] === cur)) opts.push([cur, cur]);
     return h('select', { class: 'lgc-tgt', onchange: (e) => set(e.target.value) }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur || null }, l)));
   }
   /** a quién se refiere un disparador: cualquiera, el jugador, una etiqueta o un objeto */
   quienInput(cur, set, vacio = 'cualquier cosa', jugador = true) {
     const objs = [...this.app.objects.values()].map(g => g.userData.entity).filter(e => e.id !== this.d.id), tags = [...new Set(objs.map(e => e.tag).filter(t => t && t !== 'Untagged'))];
-    const opts = [['', vacio], ...(jugador ? [['jugador', '☺ el jugador']] : []), ...tags.map(t => ['tag:' + t, '🏷 ' + t]), ...(jugador && objs.some(e => e.type === 'vida') ? ['Peatón', 'Auto', 'Policía'].map(t => [t, '🏙 ' + t]) : []), ...objs.slice(0, 200).map(e => ['nombre:' + e.name, e.name])];
+    const opts = [['', vacio], ...(jugador ? [['jugador', '☺ el jugador']] : []), ...tags.map(t => ['tag:' + t, '🏷 ' + t]), ...this.deClases(), ...(jugador && objs.some(e => e.type === 'vida') ? ['Peatón', 'Auto', 'Policía'].map(t => [t, '🏙 ' + t]) : []), ...objs.slice(0, 200).map(e => ['nombre:' + e.name, e.name])];
     cur = cur || ''; if (!opts.some(o => o[0] === cur)) opts.push([cur, cur]);
     return h('select', { class: 'lgc-tgt', onchange: (e) => set(e.target.value) }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur || null }, l)));
   }
@@ -196,7 +211,7 @@ export class LogicGraph {
   }
   targetInput(n) {
     const objs = [...this.app.objects.values()].map(g => g.userData.entity), tags = [...new Set(objs.map(e => e.tag).filter(t => t && t !== 'Untagged'))];
-    const opts = [['self', this.esSpawn() ? '☺ el jugador' : 'este objeto'], ...(this.esSpawn() ? [] : [['jugador', '☺ el jugador']]), ...tags.map(t => ['tag:' + t, '🏷 ' + t]), ...objs.filter(e => e.id !== this.d.id).slice(0, 200).map(e => ['nombre:' + e.name, e.name])];
+    const opts = [['self', this.esSpawn() ? '☺ el jugador' : 'este objeto'], ...(this.esSpawn() ? [] : [['jugador', '☺ el jugador']]), ...tags.map(t => ['tag:' + t, '🏷 ' + t]), ...this.deClases('⬡ todos los de '), ...objs.filter(e => e.id !== this.d.id).slice(0, 200).map(e => ['nombre:' + e.name, e.name])];
     const cur = n.target || 'self';
     if (!opts.some(o => o[0] === cur)) opts.splice(1, 0, [cur, cur]);
     return h('select', { class: 'lgc-tgt', onchange: (e) => { n.target = e.target.value; this.changed(false); } }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur || null }, l)));
@@ -238,7 +253,7 @@ export class LogicGraph {
   }
   /** con el juego andando: ilumina los bloques que se acaban de ejecutar */
   vivo() {
-    const E = this.app.playing && this.d ? this.app.play?.events : null, pr = E?.grafos.get(this.d.id);
+    const E = this.app.playing && this.d ? this.app.play?.events : null, pr = this.d?.type === 'funcion' ? E && E.vistas.has(this.d.id) && { nodos: E.vistas.get(this.d.id) } : E?.grafos.get(this.d.id);
     const ahora = E ? this.est.actual() : null, algo = !!(pr || ahora);
     if (!algo && !this._vivo) return;
     this._vivo = algo; this.el.classList.toggle('lgc-vivo', algo);
@@ -278,6 +293,7 @@ export class LogicGraph {
     if (kinds.includes('dato')) for (const cat of DATOS_CATS) { const l = Object.entries(DATOS).filter(([t, D]) => D.cat === cat && sirve('dato', t)); if (l.length) items.push({ label: `● Dato · ${cat}`, disabled: true, fn() { } }, ...l.map(([t, D]) => ({ label: D.label, fn: make('dato', t) }))); }
     if (kinds.includes('cuando')) for (const [g, list] of this.grupos(TRIGGER_GROUPS)) { items.push({ label: `⚡ Cuando · ${g}`, disabled: true, fn() { } }); for (const t of list) items.push({ label: EVENT_TRIGGERS[t], fn: make('cuando', t) }); }
     if (kinds.includes('flujo')) { items.push({ label: '◇ Flujo', disabled: true, fn() { } }); for (const [t, f] of Object.entries(FLOW)) if (sirve('flujo', t)) items.push({ label: `${f.icon}  ${f.label}`, fn: make('flujo', t) }); }
+    if (kinds.includes('hacer') || kinds.includes('fn')) { const l = funciones().filter(f => sirve('fn', f.id) && !(this.d.type === 'funcion' && llama(f.id, this.d.id))); if (l.length) items.push({ label: 'ƒ Funciones', disabled: true, fn() { } }, ...l.map(f => ({ label: f.n, fn: make('fn', f.id) }))); }
     if (kinds.includes('hacer')) for (const [g, l0] of this.grupos(ACTION_GROUPS)) { const list = l0.filter(t => sirve('hacer', t)); if (!list.length) continue; items.push({ label: `▶ Hacer · ${g}`, disabled: true, fn() { } }); for (const t of list) items.push({ label: EVENT_ACTIONS[t].label, fn: make('hacer', t) }); }
     return items;
   }
@@ -291,7 +307,7 @@ export class LogicGraph {
     const z0 = parseFloat(document.documentElement.style.zoom) || 1;
     Object.assign(this.ghost.style, { left: cx / z0 + 'px', top: cy / z0 + 'px' });
     const at = this.toWorld(cx, cy);
-    this.app.ui.openMenu('lgc-drop', this.ghost, this.menuItems(from?.hacia ? ['dato'] : from?.dato ? ['dato', 'flujo', 'hacer'] : from ? ['flujo', 'hacer'] : ['cuando', 'flujo', 'hacer', 'dato'], [at[0] + 10, at[1] - 20], from));
+    this.app.ui.openMenu('lgc-drop', this.ghost, this.menuItems(from?.hacia ? ['dato'] : from?.dato ? ['dato', 'flujo', 'hacer'] : from ? ['flujo', 'hacer'] : this.d.type === 'funcion' ? ['flujo', 'hacer', 'dato'] : ['cuando', 'flujo', 'hacer', 'dato'], [at[0] + 10, at[1] - 20], from));
   }
   /** bloque que lee una variable, a la vista */
   ponerVar(nombre) {
@@ -302,6 +318,7 @@ export class LogicGraph {
     if (this.app.playing) return this.app.ui.toast('Detén el juego para cambiar la lógica');
     if (!this.G || !this.sel) return this.app.ui.toast('Toca un bloque para elegirlo');
     if (esEstado(this.sel)) { this.est.borrar(this.sel); this.sel = null; return this.changed(); }
+    const q = this.nodo(this.sel); if (q?.t === 'fn_entrada' || q?.t === 'fn_salida' && this.G.nodes.filter(n => n.t === 'fn_salida').length < 2) return this.app.ui.toast('La función necesita su comienzo y su final');
     this.G.nodes = this.G.nodes.filter(n => n.id !== this.sel); this.G.links = this.G.links.filter(l => l.f[0] !== this.sel && l.t[0] !== this.sel);
     this.sel = null; this.changed();
   }
@@ -309,7 +326,8 @@ export class LogicGraph {
     if (this.app.playing) return this.app.ui.toast('Detén el juego para cambiar la lógica');
     if (this.G && esEstado(this.sel)) { this.est.duplicar(this.sel); return this.changed(); }
     const n = this.G?.nodes.find(q => q.id === this.sel); if (!n) return this.app.ui.toast('Toca un bloque para elegirlo');
-    const c = addNode(this.G, n.k, n.t, n.x + 30, n.y + 40); c.p = structuredClone(n.p || {}); if (n.target) c.target = n.target;
+    if (n.t === 'fn_entrada') return this.app.ui.toast('Una función empieza en un solo lugar');
+    const c = addNode(this.G, n.k, n.t, n.x + 30, n.y + 40); if (n.fn) c.fn = n.fn; c.p = structuredClone(n.p || {}); if (n.target) c.target = n.target;
     for (const l of this.G.links.filter(l => l.t[0] === n.id && l.t[1] !== 'in')) this.G.links.push({ f: [...l.f], t: [c.id, l.t[1]] });   // la copia lee los mismos datos
     this.sel = c.id; this.changed();
   }

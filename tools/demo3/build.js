@@ -6,6 +6,8 @@ import * as TX from '../demo2/tex.js';
 import * as TN from './tex.js';
 import { SLOTS } from '../demo2/level.js';
 import { punta, caleta, posada, conservera, gruta } from './niveles.js';
+import { enlazar } from '../../js/core/reutilizar.js';
+import { crearClases } from './logica.js';
 import { menuUI, nivelUI } from './ui.js';
 
 const paso = (t) => { console.log('[demo]', t); window.nxPaso?.(t); };
@@ -54,12 +56,13 @@ export async function construirNoche({ nombre = 'Camanchaca · la noche larga' }
     game: { ...DEFAULT_GAME, hpMax: 100, dayNight: false, startHour: 3.6, weather: 'despejado', autoPickup: true, startItems: '', autoexec: '', recordar: true, vars: structuredClone(VARS) },
   });
   const nivel = (name, entities, dentro, musica) => ({ id: sid(), name, kind: 'nivel', inBuild: true, format: 'nextco', version: 2, settings: { ...ajustes(dentro, musica), ...(name === 'La gruta' ? { ambient: 0.75 } : {}) }, entities, ui: nivelUI() });
+  const reusar = {}; enlazar(reusar); crearClases();   // clases, función y mensaje que comparten todas las escenas
   const lugares = [];
   for (const [n, fn, dentro, mus] of [['Punta Ánimas', punta, false], ['La caleta', caleta, false], ['La posada', posada, true], ['La conservera', conservera, true, 'proc:ambiente_tension'], ['La gruta', gruta, true, 'proc:ambiente_tension']]) { paso('Levantando: ' + n); lugares.push(nivel(n, fn(M, T2), dentro, mus)); }
   const P0 = lugares[0].entities, menuEnts = P0.filter(e => ['malla', 'plano', 'luz', 'particulas'].includes(e.type)).map(e => ({ ...structuredClone(e), logic: null })); menuEnts.push(structuredClone(P0.find(e => e.type === 'spawn')));
   const menu = { id: sid(), name: 'Menú', kind: 'menu', inBuild: true, format: 'nextco', version: 2, view: { pos: [13, 7, 20], target: [2, 7, -11] }, settings: ajustes(false), entities: menuEnts, ui: menuUI('Punta Ánimas') };
 
-  const data = { format: 'nextco', version: 3, scenes: [menu, ...lugares], start: menu.id, current: lugares[0].id, materials: L };
+  const data = { format: 'nextco', version: 3, scenes: [menu, ...lugares], start: menu.id, current: lugares[0].id, materials: L, ...reusar };
   for (const v of projects.list()) if (v.name === nombre) projects.remove(v.id);
   const id = projects.create(nombre, data); projects.currentId = id;
   const cuenta = (t) => lugares.reduce((s, l) => s + l.entities.filter(e => e.type === t).length, 0);

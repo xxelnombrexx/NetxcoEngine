@@ -5,6 +5,7 @@ import { prepararGrafo, TOPE_PASOS } from './logicrun.js';
 import { J_ACCIONES, J_EVENTOS, hacerJugador } from './jugador.js';
 import { EL_ACCIONES, EL_EVENTOS, hacerElemento } from './elementos.js';
 import { S_ACCIONES, S_EVENTOS } from './sucesos.js';
+import { clase, esDeClase, funciones } from './reutilizar.js';
 import { JUGADOR, LECTURAS, aNum, aTexto, compilarCondicion, declaradas, nombresUsados, posDe, valorDe } from './logicdata.js';
 
 export const EVENT_TRIGGERS = {
@@ -36,6 +37,8 @@ export const EVENT_TRIGGERS = {
   ...EL_EVENTOS,
   // v3.25: golpes, ruidos, lo que hay delante y rutas (en cualquier elemento)
   ...S_EVENTOS,
+  // v3.26: mensajes con datos entre objetos
+  recibe:   'Al recibir un mensaje',
 };
 export const EVENT_ACTIONS = {
   mensaje:    { label: 'Mostrar mensaje', params: ['texto'] },
@@ -67,6 +70,7 @@ export const EVENT_ACTIONS = {
   ...J_ACCIONES,
   ...EL_ACCIONES,
   ...S_ACCIONES,
+  enviar:     { label: 'Enviar un mensaje a', target: true, cables: true, params: ['mensaje'], help: 'Lo reciben los objetos que tengan "Al recibir un mensaje".' },
 };
 const ZONE = ['entrar', 'salir', 'tocar', 'objeto_entra'];
 const KEY_ALIAS = { ' ': 'espacio', space: 'espacio', spacebar: 'espacio', intro: 'enter', return: 'enter', arrowup: 'arriba', arrowdown: 'abajo', arrowleft: 'izquierda', arrowright: 'derecha', escape: 'esc' };
@@ -90,6 +94,7 @@ export class EventSystem {
   constructor(ctx) {
     this.ctx = ctx; this.vars = {}; this.handlers = []; this.timers = []; this.tweens = new Map(); this.time = 0; this.dt = 0; this.steps = 0; this.lecturas = 0; this.hondura = 0; this.cuadro = 0;
     this.grafos = new Map();      // id del objeto → grafo preparado (el editor lo mira para iluminar los bloques)
+    this.vistas = new Map();      // id de función → cuántas veces pasó por cada bloque, sumando todas sus llamadas
     this.por = Object.create(null); this.vigilados = []; this.deObjeto = new Map();
     this.def = Object.create(null); this.usados = new Set(); this.avisos = []; this.conds = new Map();
     this.ms = 0; this.msCuadro = 0; this.bloques = 0; this._hondo = 0; this._ac = 0;
@@ -97,13 +102,13 @@ export class EventSystem {
 
   init(objects) {
     this.dispose();
-    this.handlers = []; this.timers = []; this.tweens.clear(); this.time = 0; this.dt = 0; this.avisos = []; this.grafos.clear(); this.conds.clear();
+    this.handlers = []; this.timers = []; this.tweens.clear(); this.time = 0; this.dt = 0; this.avisos = []; this.grafos.clear(); this.vistas.clear(); this.conds.clear();
     this.por = Object.create(null); this.vigilados = []; this.deObjeto = new Map(); this.loopWarned = false;
     const all = [...objects], ents = all.map(g => g.userData.entity).filter(Boolean), decl = declaradas(this.ctx.app);
     // variables globales declaradas; las que nadie declara siguen siendo números que empiezan en 0
     this.def = Object.create(null);
     for (const v of decl) if (v.n) { this.def[v.n] = v; if (!(v.n in this.vars)) this.vars[v.n] = valorDe(v.t, v.v); }
-    this.usados = nombresUsados(ents, this.ctx.app?.sceneUI, decl);
+    this.usados = nombresUsados([...ents, ...funciones().map(f => ({ logic: f }))], this.ctx.app?.sceneUI, decl);
     for (const g of all) g.userData.basePos = g.position.clone();
     for (const g of all) {
       const d = g.userData.entity;
@@ -144,7 +149,7 @@ export class EventSystem {
   /** objetos que cuentan para "otro objeto entra en su zona" */
   candidates(value, self, all) {
     const v = String(value || '').trim();
-    const list = !v ? all.filter(g => g.userData.body || g.userData.entity?.type === 'enemigo') : v.startsWith('tag:') || v.startsWith('nombre:') ? this.buscar(v, self) : all.filter(g => g.userData.entity?.name === v);
+    const list = !v ? all.filter(g => g.userData.body || g.userData.entity?.type === 'enemigo') : v.startsWith('tag:') || v.startsWith('nombre:') || v.startsWith('clase:') ? this.buscar(v, self) : all.filter(g => g.userData.entity?.name === v);
     return list.filter(g => g !== self);
   }
 
@@ -157,10 +162,13 @@ export class EventSystem {
     return f;
   }
   cond(str) { return this.leerCond(str)(); }
-  tipoVar(n, L) { return L?.def[n]?.t || this.def[n]?.t || 'num'; }
+  /** de quién es la variable: de la función, del objeto que la llama, o null si es de todo el juego */
+  duenoVar(n, L) { while (L && !L.def[n]) L = L.sube; return L || null; }
+  tipoVar(n, L) { return this.duenoVar(n, L)?.def[n].t || this.def[n]?.t || 'num'; }
   /** función que lee una variable: primero las propias del objeto, después las globales */
   lectorVar(n, L) {
-    if (L?.def[n]) { const V = L.val; return () => V[n]; }
+    L = this.duenoVar(n, L);
+    if (L) { const V = L.val; return () => V[n]; }
     const V = this.vars;
     if (this.def[n]) return () => V[n];
     // "salud", "tiempo"… leen el juego, salvo que el proyecto use ese nombre para una variable suya
@@ -171,7 +179,8 @@ export class EventSystem {
   lectorNum(n, L) { const f = this.lectorVar(n, L); return this.tipoVar(n, L) === 'num' ? f : () => aNum(f()); }
   /** función que cambia una variable y avisa a quien espera "Cuando cambia una variable" */
   escritorVar(n, L, op = '=') {
-    const def = L?.def[n] || this.def[n], tipo = def?.t || 'num', propia = !!L?.def[n], V = propia ? L.val : this.vars;
+    L = this.duenoVar(n, L);
+    const def = L?.def[n] || this.def[n], tipo = def?.t || 'num', propia = !!L, V = propia ? L.val : this.vars;
     const cambio = () => {
       const hs = this.de('cambia_var');
       for (let i = 0; i < hs.length; i++) { const h = hs[i], q = String(h.ev.value || '').trim(); if ((!q || q === n) && (propia ? h.L === L : !(q && h.L?.def[n]))) this.fire(h); }
@@ -209,6 +218,7 @@ export class EventSystem {
     ref = String(ref || '').trim(); if (!ref) return true;
     if (ref === 'jugador') return g === JUGADOR;
     const d = g?.userData?.entity; if (!d) return ref === nombre;
+    if (ref.startsWith('clase:')) return esDeClase(d.clase, ref.slice(6));
     return ref.startsWith('tag:') ? d.tag === ref.slice(4) : ref.startsWith('nombre:') ? d.name === ref.slice(7) : d.name === ref;
   }
   /** algo golpeó a algo. r: { que, de, dano, como, arma, punto, nombre } */
@@ -252,6 +262,16 @@ export class EventSystem {
     if (!que && min >= R) return null;
     const r = g.userData.frente ||= { que: null, metros: 0 }; r.que = que; r.metros = min; return r;
   }
+  /** entrega un mensaje con datos: lo reciben los bloques "Al recibir un mensaje" de cada objetivo */
+  recado(id, r, objetivos) {
+    for (const o of objetivos) {
+      const g = o === JUGADOR ? this.ctx.play.spawnG : o, hs = g && this.deObjeto.get(g)?.recibe; if (!hs) continue;
+      const R = g.userData.recado ||= Object.create(null), antes = R[id], aMedias = antes?.en > 0; R[id] = r; r.en = (r.en || 0) + 1;
+      for (let i = 0; i < hs.length; i++) if (hs[i].ev.value === id) this.fire(hs[i]);
+      r.en--; if (aMedias) R[id] = antes;   // la respuesta llegó en medio de otro mensaje igual: el primero sigue con sus datos
+    }
+  }
+  vistaDe(f) { let v = this.vistas.get(f.id); if (!v) this.vistas.set(f.id, v = new Map(f.nodes.map(n => [n.id, { veces: 0, ultimo: -99 }]))); return v; }
   global(name) { for (const h of this.de('global')) if (h.ev.value === name) this.fire(h); }
   /** botón del Lienzo UI pulsado (por nombre; un disparador sin nombre responde a cualquiera) */
   uiButton(el) { const v = (x) => String(x || '').trim().toLowerCase(); for (const h of this.de('boton_ui')) if (!v(h.ev.value) || v(h.ev.value) === v(el?.name) || h.ev.value === el?.id) this.fire(h); }
@@ -277,7 +297,7 @@ export class EventSystem {
     this.escritorVar(name, null, op)(v);
   }
   /** "{llaves}" dentro de un texto se cambia por el valor de la variable */
-  text(s, L = null) { return String(s ?? '').replace(/\{([\wáéíóúñ]+)\}/gi, (m, k) => L?.def[k] || k in this.vars || (!this.usados.has(k) && Object.hasOwn(LECTURAS, k)) ? aTexto(this.lectorVar(k, L)()) : m); }
+  text(s, L = null) { return String(s ?? '').replace(/\{([\wáéíóúñ]+)\}/gi, (m, k) => this.duenoVar(k, L) || k in this.vars || (!this.usados.has(k) && Object.hasOwn(LECTURAS, k)) ? aTexto(this.lectorVar(k, L)()) : m); }
   /** objeto elegido en un bloque ('self', 'jugador', 'nombre:…', 'tag:…'): el primero que calce, o null */
   refObjeto(ref, self) { return !ref ? null : this.resolve(ref, self)[0] || null; }
   /** el Spawn donde se empieza a jugar es solo una marca: en los bloques, ese objeto es el jugador */
@@ -292,6 +312,7 @@ export class EventSystem {
     const objs = [...this.ctx.app.objects.values()];
     if (target.startsWith('nombre:')) { const n = target.slice(7); return objs.filter(g => g.userData.entity.name === n); }
     if (target.startsWith('tag:')) { const t = target.slice(4); return objs.filter(g => g.userData.entity.tag === t); }
+    if (target.startsWith('clase:')) { const c = target.slice(6); return clase(c) ? objs.filter(g => esDeClase(g.userData.entity.clase, c)) : []; }
     return [];
   }
 

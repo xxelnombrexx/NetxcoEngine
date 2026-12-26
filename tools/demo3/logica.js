@@ -1,6 +1,7 @@
 // Ayudas para escribir la lógica de la demo. Todo queda como bloques normales: se abren y se cambian en la pestaña Lógica.
 import * as THREE from 'three';
-import { defaultData } from '../../js/core/gameobject.js';
+import { defaultData, uid } from '../../js/core/gameobject.js';
+import { anotar, copiaDe, crearClase, crearFuncion, crearMensaje } from '../../js/core/reutilizar.js';
 import { emptyLogic, addNode } from '../../js/core/logic.js';
 import { ponerLogica } from '../../js/core/elementos.js';
 
@@ -38,6 +39,47 @@ export function grafo(filas, { vars = [], G = emptyLogic() } = {}) {
 }
 
 
+let CLASES = null;
+/** las clases de la demo, con una función y un mensaje. Hay que tener el proyecto enlazado (reutilizar.js) */
+export function crearClases() {
+  const queja = crearFuncion('Quejarse'); queja.ins.push({ n: 'volumen', t: 'num', v: 0.35 });
+  const [entra, sale] = queja.nodes; queja.links = []; sale.x = 820;
+  const bs = addNode(queja, 'flujo', 'si', 280, 40), son = addNode(queja, 'hacer', 'sonido', 550, 40), sv = addNode(queja, 'dato', 'salud', -20, 260), cv = addNode(queja, 'dato', 'comparar', 140, 260);
+  sv.p.de = 'self'; Object.assign(cv.p, { op: '>', b: '0' }); son.p.sonido = 'zombi_grito'; delete bs.p.cond;
+  queja.links.push({ f: [entra.id, '▶'], t: [bs.id, 'in'] }, { f: [bs.id, 'Sí'], t: [son.id, 'in'] }, { f: [bs.id, 'No'], t: [sale.id, 'in'] }, { f: [son.id, '▶'], t: [sale.id, 'in'] },
+    { f: [sv.id, 'Salud'], t: [cv.id, 'a'] }, { f: [cv.id, 'Sí/No'], t: [bs.id, 'cond'] }, { f: [entra.id, 'volumen'], t: [son.id, 'volumen'] });
+  const vengan = crearMensaje('vengan'); vengan.datos.push({ n: 'volumen', t: 'num' });
+  const quejarse = (p, x = {}) => ({ k: 'fn', t: queja.id, p, ...x });
+
+  // Zombi: el enemigo del motor sin bolas de fuego, que se queja, oye los ruidos y acude cuando lo llaman
+  const d = defaultData('enemigo', { name: 'Zombi', tag: 'Zombi', scl: [1, 1, 1] });
+  d.enemy = { hp: 4, speed: 0.85, damage: 14, range: 9, cuerpo: 'persona', voz: 'zombi', ropa: '#5a5648', pantalon: '#2b2c31', piel: '#8d9a7c', pelo: '#2a2620' };
+  ponerLogica(d);
+  const G = d.logic, fuera = G.nodes.find(n => n.t === 'e_lanzar').id;
+  G.nodes = G.nodes.filter(n => n.id !== fuera); G.links = G.links.filter(l => l.f[0] !== fuera && l.t[0] !== fuera);
+  const rato = dato('azar', { a: '0', b: '6', entero: false }), oido = c('recibe', { value: vengan.id });
+  grafo([
+    [c('oye', { value: '11' }), h('e_perseguir', {}, 'self')],
+    [c('cada', { value: '10' }), f('esperar', {}, { cables: { seg: [rato, 'Valor'] } }), quejarse({ 'd:volumen': '0.35' })],
+    [oido, quejarse({}, { cables: { 'd:volumen': [oido, 'volumen'] } }), h('e_perseguir', {}, 'self')],
+  ], { G });
+  const zombi = crearClase(d, 'Zombi');
+
+  // el que cae y se vuelve a levantar, una sola vez
+  const v = structuredClone(zombi.d), cae = v.logic.nodes.find(n => n.t === 'e_morir'), y = cae.y;
+  const una = addNode(v.logic, 'flujo', 'una_vez', cae.x + 270, y), esp = addNode(v.logic, 'flujo', 'esperar', cae.x + 540, y), sube = addNode(v.logic, 'hacer', 'e_levantar', cae.x + 810, y), va = addNode(v.logic, 'hacer', 'e_perseguir', cae.x + 1080, y);
+  esp.p.seg = '14'; sube.p.valor = '2';
+  v.logic.links.push({ f: [cae.id, '▶'], t: [una.id, 'in'] }, { f: [una.id, '▶'], t: [esp.id, 'in'] }, { f: [esp.id, '▶'], t: [sube.id, 'in'] }, { f: [sube.id, '▶'], t: [va.id, 'in'] });
+  const vuelve = crearClase(v, 'Zombi que se levanta', zombi.id);
+
+  // el jefe: más grande, más duro, y al primer golpe llama a los demás
+  const j = structuredClone(zombi.d); Object.assign(j, { scl: [1.25, 1.25, 1.25] }); Object.assign(j.enemy, { hp: 20, speed: 1.1, damage: 24, range: 11, ropa: '#c8a02a', pantalon: '#22262c' });
+  j.logic.nodes.find(n => n.t === 'oye').p.value = '30';
+  grafo([[c('golpe', { once: true }), h('enviar', { mensaje: vengan.id, 'd:volumen': '0.7' }, 'clase:' + zombi.id)]], { G: j.logic });
+  const farero = crearClase(j, 'El farero', zombi.id);
+  CLASES = { zombi, vuelve, farero };
+}
+
 /** inclinación y giro (grados) → la rotación XYZ que usan los objetos, con el horizonte derecho */
 export function derecha(cabeceo, giro) {
   const g = Math.PI / 180, e = new THREE.Euler(cabeceo * g, giro * g, 0, 'YXZ').reorder('XYZ');
@@ -67,30 +109,17 @@ export function crear(mats) {
   };
 
   /**
-   * El zombi: un enemigo del motor con su grafo original a la vista y unos bloques más.
-   * Sin bolas de fuego; se queja, oye los ruidos, a veces se vuelve a levantar.
+   * Un zombi: una copia de su clase con lo que tenga distinto (vida, ropa, oído y bloques de más en `mas`).
    */
   const ROPA = [['#5a5648', '#2b2c31'], ['#3f5560', '#2a2a2a'], ['#6b4a3a', '#30343c'], ['#4c5a45', '#25282c'], ['#77705c', '#3b3126']]; let nz = 0;
-  const zombi = (name, pos, yaw = 0, { vida = 4, vel = 0.85, dano = 14, ve = 9, oye = 11, vuelve = false, mas = [], colores, scl = 1, x = {} } = {}) => {
-    const [ropa, pantalon] = colores || ROPA[nz++ % ROPA.length];
-    const d = defaultData('enemigo', { name, pos, rot: [0, yaw, 0], scl: [scl, scl, scl], tag: 'Zombi', ...x });
-    d.enemy = { hp: vida, speed: vel, damage: dano, range: ve, cuerpo: 'persona', voz: 'zombi', ropa, pantalon, piel: '#8d9a7c', pelo: '#2a2620' };
-    ponerLogica(d);
-    const G = d.logic, fuera = G.nodes.find(n => n.t === 'e_lanzar').id;
-    G.nodes = G.nodes.filter(n => n.id !== fuera); G.links = G.links.filter(l => l.f[0] !== fuera && l.t[0] !== fuera);
-    const vida0 = dato('salud', { de: 'self' }), vive = dato('comparar', { op: '>', b: '0' }, { cables: { a: [vida0, 'Salud'] } });
-    const filas = [
-      [c('oye', { value: String(oye) }), h('e_perseguir', {}, 'self')],
-      [c('cada', { value: String(8 + (nz % 4) * 2) }), si({ dato: vive, salida: 'Sí/No' }, [h('sonido', { sonido: 'zombi_grito', volumen: '0.35' }, 'self')])],
-      ...mas,
-    ];
-    if (vuelve) {   // el que cae y se vuelve a levantar, una sola vez
-      const cae = G.nodes.find(n => n.t === 'e_morir'), y = cae.y;
-      const una = addNode(G, 'flujo', 'una_vez', cae.x + 270, y), esp = addNode(G, 'flujo', 'esperar', cae.x + 540, y), sube = addNode(G, 'hacer', 'e_levantar', cae.x + 810, y), ve2 = addNode(G, 'hacer', 'e_perseguir', cae.x + 1080, y);
-      esp.p.seg = '14'; sube.p.valor = '2';
-      G.links.push({ f: [cae.id, '▶'], t: [una.id, 'in'] }, { f: [una.id, '▶'], t: [esp.id, 'in'] }, { f: [esp.id, '▶'], t: [sube.id, 'in'] }, { f: [sube.id, '▶'], t: [ve2.id, 'in'] });
+  const zombi = (name, pos, yaw = 0, { vida = 4, vel = 0.85, dano = 14, ve = 9, oye = 11, vuelve = false, mas = [], colores, de = vuelve ? 'vuelve' : 'zombi' } = {}) => {
+    const d = copiaDe(CLASES[de], uid()); Object.assign(d, { name, pos, rot: [0, yaw, 0] });
+    if (de !== 'farero') {   // lo que cada uno tiene distinto queda anotado como ajuste de esa copia
+      const [ropa, pantalon] = colores || ROPA[nz++ % ROPA.length];
+      Object.assign(d.enemy, { hp: vida, speed: vel, damage: dano, range: ve, ropa, pantalon }); d.logic.nodes.find(n => n.t === 'oye').p.value = String(oye);
     }
-    grafo(filas, { G }); return add(d);
+    if (mas.length) grafo(mas, { G: d.logic });
+    anotar(d); return add(d);
   };
   return { ents, add, malla, viva, vacio, llegada, usar, luz, zona, camara, plano, objeto, sonido, paso, zombi };
 }

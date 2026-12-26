@@ -2,6 +2,7 @@
 // "Este objeto": cada objeto tiene la suya (d.logic.vars). "Todo el juego": una sola para todos
 // (settings.game.vars), y conserva su valor al cambiar de escena.
 import { h } from './dom.js';
+import { funciones } from '../core/reutilizar.js';
 import { TIPOS, NOMBRE_VAR, declaradas, valorDe } from '../core/logicdata.js';
 
 const INICIAL = { num: 0, bool: false, text: '', vec: [0, 0, 0], obj: 'self' };
@@ -15,7 +16,7 @@ export class LogicVars {
 
   /** cambia el nombre en los bloques que la usan (los de este objeto, o los de toda la escena) */
   renombrar(v, nuevo, global) {
-    const viejo = v.n, objs = global ? [...this.app.objects.values()].map(g => g.userData.entity).filter(e => !(e.logic?.vars || []).some(q => q.n === viejo)) : [this.lg.d];
+    const viejo = v.n, objs = global ? [...this.app.objects.values()].map(g => g.userData.entity).filter(e => !(e.logic?.vars || []).some(q => q.n === viejo)) : [this.lg.d]; if (global) for (const f of funciones()) if (!(f.vars || []).some(q => q.n === viejo)) objs.push({ logic: f });
     for (const e of objs) for (const n of e.logic?.nodes || []) { if (n.p?.nombre === viejo) n.p.nombre = nuevo; if (n.t === 'cambia_var' && n.p?.value === viejo) n.p.value = nuevo; }
     v.n = nuevo;
   }
@@ -35,7 +36,7 @@ export class LogicVars {
         this.renombrar(v, n, global); this.guardar();
       } }),
       sel(Object.entries(TIPOS).filter(([k]) => !global || k !== 'obj').map(([k, t]) => [k, t.label]), v.t, (t) => { v.t = t; v.v = structuredClone(INICIAL[t]); this.guardar(); }, 'Tipo'),
-      sel([['p', 'este objeto'], ['g', 'todo el juego']], global ? 'g' : 'p', (a) => {
+      sel([['p', this.lg.d.type === 'funcion' ? 'esta función' : 'este objeto'], ['g', 'todo el juego']], global ? 'g' : 'p', (a) => {
         if ((a === 'g') === global) return;
         if (a === 'g' && v.t === 'obj') { app.ui.toast('Una variable de objeto solo puede ser de este objeto'); return this.render(); }
         const otra = global ? this.propias() : this.globales();
@@ -46,7 +47,7 @@ export class LogicVars {
       h('button', { title: 'Poner un bloque que la lee', 'aria-label': 'Poner un bloque que la lee', onclick: () => this.lg.ponerVar(v.n) }, '●＋'),
       h('button', { title: 'Borrar', 'aria-label': 'Borrar', onclick: () => {
         const usos = this.lg.G.nodes.filter(n => n.p?.nombre === v.n).length;
-        if (usos && !confirm(`"${v.n}" se usa en ${usos} bloque(s) de este objeto. ¿Borrarla igual?`)) return;
+        if (usos && !confirm(`"${v.n}" se usa en ${usos} bloque(s) de aquí. ¿Borrarla igual?`)) return;
         lista.splice(lista.indexOf(v), 1); this.guardar();
       } }, '✕'));
   }

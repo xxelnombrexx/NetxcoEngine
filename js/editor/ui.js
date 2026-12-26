@@ -16,6 +16,8 @@ import { applyClip, setKey, snapshot } from '../core/animation.js';
 import { audio, SOUND_LABELS, AUDIO_DEFAULTS } from '../core/audio.js';
 import { h, cell, group, footer, btn, bar, select, num, chk, txt, color, range, fmtSize, fmtDate, stripExt } from './dom.js';
 import { ResourceBrowser, prefabs } from './browser.js';
+import { empacar } from './reutil.js';
+import { clases } from '../core/reutilizar.js';
 import { DockUI } from './docks.js';
 import { materialGroup } from './matpanel.js';
 import { ensureMats } from '../core/materials.js';
@@ -451,6 +453,7 @@ export class UI {
   // ======================= CREAR (vista de iconos) =======================
   createGroups() { return CREATE_GROUPS; }
   render_create(body) {
+    if (clases().length) body.append(group('⬡ Tus clases', h('div', { class: 'icons' }, ...clases().map(c => h('button', { class: 'icon', onclick: () => { this.close(); this.app.reutil.colocar(c); } }, h('span', { class: 'glyph' }, TYPES[c.d.type]?.icon || '⬡'), h('small', {}, c.n))))));
     for (const [title, types] of CREATE_GROUPS) {
       body.append(group(title, h('div', { class: 'icons' }, ...types.map(t =>
         h('button', { class: 'icon', onclick: () => this.create(t) }, h('span', { class: 'glyph' }, TYPES[t].icon), h('small', {}, TYPES[t].label))))));
@@ -937,6 +940,7 @@ export class UI {
         h('input', { type: 'text', class: 'ih-tag', list: 'taglist', value: d.tag, onchange: (e) => { d.tag = e.target.value || 'Untagged'; updH(); } }), h('datalist', { id: 'taglist' }, TAGS.map(t => h('option', { value: t }))),
         h('label', { class: 'ih-chk' }, chk(d.editorHidden, (v) => { d.editorHidden = v; updH(); }), 'Oculto en editor')),
       h('div', { class: 'ih-sub' }, `${TYPES[d.type]?.label} · ${id}`)));
+    if (d.clase) body.append(app.reutil.grupo(d) || '');
 
     // con padre, los valores son locales (relativos al padre)
     this.vecRefs = { id };
@@ -1164,8 +1168,8 @@ export class UI {
     body.append(bar(btn('Guardar como prefab', () => {
       const n = prompt('Nombre del prefab', d.name); if (!n?.trim()) return;
       const data = structuredClone(d); data.baseY = new THREE.Box3().setFromObject(g).min.y;
-      prefabs.add(data, n.trim()); toast('Prefab guardado en Assets/Prefabs');
-    }), btn('Enfocar', () => app.editor.focus(g)), btn('Duplicar', () => app.duplicate(id)), btn('Eliminar', () => { if (confirm('¿Eliminar este objeto?')) app.removeEntity(id); }, 'red')));
+      const dep = empacar(d); if (dep) data.dep = dep; prefabs.add(data, n.trim()); toast('Prefab guardado en Assets/Prefabs');
+    }), d.clase ? null : btn('Crear clase', () => { if (app.reutil.crear(d)) this.renderInspector(true); }), btn('Enfocar', () => app.editor.focus(g)), btn('Duplicar', () => app.duplicate(id)), btn('Eliminar', () => { if (confirm('¿Eliminar este objeto?')) app.removeEntity(id); }, 'red')));
   }
   // ---------- coordenadas reales (lat/lon) ----------
   geoGroup(g, d, ref, upd) {

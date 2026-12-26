@@ -9,6 +9,7 @@ import { EVENT_TRIGGERS, EVENT_ACTIONS } from './events.js';
 import { DATOS } from './logicdata.js';
 import { EL_ACTION_GROUPS, EL_ETIQUETA, EL_EVENTO_CTRL, EL_SALIDAS, EL_TRIGGER_GROUPS, EL_ACCIONES } from './elementos.js';
 import { S_ACCIONES, S_CAMPOS, S_DATOS, S_ETIQUETA, S_INICIAL } from './sucesos.js';
+import { funcion, mensaje } from './reutilizar.js';
 import { J_ETIQUETA, J_EVENTO_CTRL, J_SALIDAS } from './jugador.js';
 export { DATOS };
 
@@ -22,7 +23,7 @@ export const TRIGGER_VALUE = {
 export const TRIGGER_GROUPS = [
   ['Partida', ['inicio', 'tiempo', 'cada', 'cuadro', 'tecla', 'boton_ui', 'global']],
   ['Jugador', ['entrar', 'salir', 'tocar', 'cerca', 'lejos', 've_jugador', 'usar', 'pega']],
-  ['Objeto', ['golpe', 'objeto_entra', 'disparo', 'muerte', 'fin_animacion']],
+  ['Objeto', ['recibe', 'golpe', 'objeto_entra', 'disparo', 'muerte', 'fin_animacion']],
   ['Sentidos y camino', ['oye', 'delante', 'libre', 'ruta_punto', 'ruta_fin']],
   ['Variables', ['cambia_var', 'variable']],
   ['Controles y sucesos del jugador', ['j_mover', 'j_saltar', 'j_correr', 'j_agachar', 'j_impulso', 'j_usar', 'j_atacar', 'j_caida', 'j_dano', 'j_vacio', 'j_morir']],
@@ -37,35 +38,41 @@ export const FLOW = {
 };
 /** acciones que van en el menú Hacer (esperar va en Flujo) */
 export const ACTION_GROUPS = [
-  ['Objetos', ['mostrar', 'ocultar', 'destruir', 'mover', 'volver', 'animar', 'particulas', 'impulso', 'sonido', 'video', 'estado', 'golpear', 'ruido']],
+  ['Objetos', ['enviar', 'mostrar', 'ocultar', 'destruir', 'mover', 'volver', 'animar', 'particulas', 'impulso', 'sonido', 'video', 'estado', 'golpear', 'ruido']],
   ['Camino', ['ruta', 'ruta_parar', 'ruta_seguir']],
   ['Jugador', ['mensaje', 'salud', 'teleport', 'dar_objeto', 'quitar_objeto']],
   ['Funciones del jugador', ['j_caminar', 'j_salto', 'j_corre', 'j_agacha', 'j_dash', 'j_usa', 'j_ataca', 'j_herir', 'j_perder', 'j_reaparecer', 'j_terminar']],
   ...EL_ACTION_GROUPS,
   ['Partida', ['variable', 'emitir', 'comando', 'ui', 'ui_texto', 'escena', 'guardar_partida', 'cargar_partida', 'victoria']],
 ];
-export const KIND_COLOR = { cuando: '#a33', flujo: '#2f4f9a', hacer: '#2b6e3a', dato: '#6a4a8a' };
+export const KIND_COLOR = { cuando: '#a33', flujo: '#2f4f9a', hacer: '#2b6e3a', dato: '#6a4a8a', fn: '#8a4a1e' };
 
 let seq = 0;
 const nid = () => 'L' + Date.now().toString(36).slice(-4) + (seq++).toString(36);
 export function emptyLogic() { return { nodes: [], links: [] }; }
 
 export function labelOf(n) {
+  if (n.t === 'fn_entrada') return 'Empieza la función'; if (n.t === 'fn_salida') return 'Termina la función';
+  if (n.k === 'fn') return funcion(n.t)?.n || 'Función borrada';
   if (n.k === 'cuando') return EVENT_TRIGGERS[n.t] || n.t;
   if (n.k === 'flujo') return FLOW[n.t]?.label || n.t;
   if (n.k === 'dato') return DATOS[n.t]?.label || n.t;
   return EVENT_ACTIONS[n.t]?.label || n.t;
 }
 /** salidas de turno (los DATO no tienen: solo entregan valores) */
-export function outsOf(n) { return n.k === 'dato' ? [] : n.k === 'flujo' ? FLOW[n.t]?.outs || ['▶'] : ['▶']; }
+export function outsOf(n) { return n.k === 'dato' || n.t === 'fn_salida' ? [] : n.k === 'flujo' ? FLOW[n.t]?.outs || ['▶'] : ['▶']; }
 export function hasIn(n) { return n.k !== 'cuando' && n.k !== 'dato'; }
 /** campos editables del bloque: [clave, etiqueta, valor por defecto] */
 export function paramsOf(n) {
+  const E = escritos(n); if (E) return [...(n.t === 'enviar' ? [['mensaje', 'cuál', '']] : []), ...E.map(q => ['d:' + q.n, q.n, q.v ?? ''])];
+  if (n.t === 'recibe') return [['value', 'cuál', '']]; if (n.t === 'fn_entrada') return [];
   if (n.k === 'cuando') { if (J_EVENTO_CTRL[n.t]) return [['value', 'a partir de (m/s)', '']]; if (EL_EVENTO_CTRL[n.t]) return [['value', 'a menos de (m)', '']]; if (S_CAMPOS[n.t]) return S_CAMPOS[n.t]; const v = TRIGGER_VALUE[n.t]; return v ? [['value', v[0], v[1]]] : []; }
   if (n.k === 'flujo') return FLOW[n.t]?.params || [];
   if (n.k === 'dato') { const D = DATOS[n.t]; return D ? [...D.opts, ...D.ins].map(([k, l, , dv]) => [k, l, dv ?? '']) : []; }
   return (EVENT_ACTIONS[n.t]?.params || []).map(k => [k, n.t in EL_ACCIONES ? EL_ETIQUETA[k] || k : n.t.startsWith('j_') ? J_ETIQUETA[k] || k : n.t in S_ACCIONES ? S_ETIQUETA[k] || k : k === 'llegada' ? 'aparece en' : k, S_INICIAL[n.t]?.[k] ?? (n.t === 'j_herir' ? '10' : n.t === 'e_danar' ? '1' : n.t === 'e_levantar' ? '2' : '')]);
 }
+/** datos que se le escriben (o llegan por cable) a una función, a su final o a un mensaje: [{ n, t }] o null */
+export const escritos = (n) => n.k === 'fn' ? funcion(n.t)?.ins || [] : n.t === 'fn_salida' ? funcion(n.fn)?.outs || [] : n.t === 'enviar' ? mensaje(n.p?.mensaje)?.datos || [] : null;
 export function addNode(G, k, t, x, y) {
   const n = { id: nid(), k, t, x: Math.round(x), y: Math.round(y), p: {} };
   for (const [key, , dv] of paramsOf(n)) if (dv !== '') n.p[key] = structuredClone(dv);
@@ -79,6 +86,7 @@ const TIPO_PARAM = { texto: 'text', x: 'num', y: 'num', z: 'num', seg: 'num', va
 const CON_VECTOR = ['mover', 'impulso', 'teleport'];
 /** entradas que aceptan un cable de datos: [clave, etiqueta, tipo]. tipoVar(nombre) dice el tipo de una variable */
 export function dataIns(n, tipoVar = () => 'num') {
+  const suyos = escritos(n)?.map(q => ['d:' + q.n, q.n, q.t]); if (suyos) return n.t === 'enviar' ? [['target', 'sobre', 'obj'], ...suyos] : suyos;
   if (n.k === 'dato') return (DATOS[n.t]?.ins || []).map(([k, l, t]) => [k, l, t]);
   if (n.k === 'cuando') return n.t === 'variable' ? [['value', 'condición', 'bool']] : [];
   if (n.k === 'flujo') return n.t === 'si' ? [['cond', 'condición', 'bool']] : (FLOW[n.t]?.params || []).map(([k, l]) => [k, l, 'num']);
@@ -90,6 +98,9 @@ export function dataIns(n, tipoVar = () => 'num') {
 }
 /** salidas de datos: [nombre, tipo] */
 export function dataOuts(n, tipoVar = () => 'num') {
+  if (n.k === 'fn') return (funcion(n.t)?.outs || []).map(q => [q.n, q.t]);
+  if (n.t === 'fn_entrada') return (funcion(n.fn)?.ins || []).map(q => [q.n, q.t]);
+  if (n.t === 'recibe') { const m = mensaje(n.p?.value); return m ? [['Quién', 'obj'], ...m.datos.map(q => [q.n, q.t])] : []; }
   if (n.k === 'cuando') return S_DATOS[n.t] ? Object.entries(S_DATOS[n.t]).map(([k, [t]]) => [k, t]) : J_SALIDAS[n.t] || EL_SALIDAS[n.t] || [];
   if (n.k !== 'dato') return [];
   return (DATOS[n.t]?.outs || []).map(([nm, t]) => [nm, t === 'var' ? tipoVar(n.p?.nombre) : t]);

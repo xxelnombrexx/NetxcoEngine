@@ -19,7 +19,9 @@ import { updateSprites } from './core/gameobject.js';
 import { QUALITY } from './core/engine.js';
 import { normalizePerf } from './core/optimize.js';
 import { audio, AUDIO_SETTINGS, PROC_SOUNDS } from './core/audio.js';
+import { Clases } from './editor/reutil.js';
 import { History } from './core/history.js';
+import { anotar, clases, enlazar, foto, reponer, sincronizar } from './core/reutilizar.js';
 import { ITEMS } from './game/items.js';
 import { CONTROLLER_PRESETS, controllerFromPreset } from './play/controller.js';
 import { GameConsole } from './core/console.js';
@@ -47,7 +49,7 @@ import { registerFonts } from './ui/canvas.js';
 import { CajaNegra, cajaNegra } from './core/cajanegra.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.25';
+export const VERSION = '3.26';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -111,7 +113,7 @@ class App {
     this.play = new PlayMode(this);
     // Máquina de estados del PROGRAMA (fuera del juego)
     this.mode = new StateMachine(this, { editor: {}, juego: {} }, 'editor', 'programa');
-    this.ui = new UI(this);
+    this.ui = new UI(this); this.reutil = new Clases(this);
     this.worldEd = new WorldEditor(this);
     this.view = new ViewGizmo(this);
     this.ctxbar = new CtxBar(this);
@@ -201,7 +203,7 @@ class App {
     if (!data) { toast('No se pudo abrir el proyecto'); return false; }
     this.projectId = id; projects.currentId = id;
     this.proj = normalizeProject(data);
-    bindLibrary(this.proj);   // materiales del proyecto
+    bindLibrary(this.proj); enlazar(this.proj);   // materiales, funciones, mensajes y clases del proyecto
     this.sceneId = null;
     await this.openScene(this.proj.current, false);
     if (notify) toast(`Proyecto: ${this.projectName}`);
@@ -238,6 +240,7 @@ class App {
   storeScene() {   // vuelca la escena abierta en el proyecto (no durante el juego)
     if (this.playing || !this.proj || !this.sceneId) return;
     const sc = this.scenes.find(s => s.id === this.sceneId); if (!sc) return;
+    if (clases().length) for (const g of this.objects.values()) if (g.userData.entity.clase) anotar(g.userData.entity);
     const d = this.serialize();
     sc.settings = d.settings; sc.entities = d.entities; sc.ui = d.ui;
     const cam = this.engine.camera, t = this.editor?.orbit?.target;
@@ -392,7 +395,7 @@ class App {
       const d = structuredClone(this.objects.get(k).userData.entity);
       d.id = map.get(k); d.pos[0] += 1;
       if (k === id) d.name += ' (copia)'; else d.parent = map.get(d.parent) || d.parent;
-      copiarMateriales(d);   // la copia tiene sus propios materiales (copias con su pintura y sus nodos)
+      if (!d.clase) copiarMateriales(d);   // las copias de una clase comparten sus materiales. la copia tiene sus propios materiales (copias con su pintura y sus nodos)
       await this.addEntity(d, { silent: true });
     }
     this.tree.move(map.get(id), id, true);   // la copia queda justo debajo del original
@@ -456,11 +459,13 @@ class App {
     this.engine.invalidate();
     if (this.playing) return;
     clearTimeout(this._saveT); this._saveT = setTimeout(() => this.saveLocal(true), 800);
+    this.reutil?.tocado();
     this.history.schedule();
   }
   // aplica un estado guardado (deshacer/rehacer) reconstruyendo solo lo que cambió
   async applyState(json) {
     const sel = this.selected;
+    if (JSON.stringify(json.reusar ?? null) !== JSON.stringify(foto())) { reponer(json.reusar); sincronizar(this); this.emit('reusar'); }
     const nu = normalizeUI(json.ui);
     if (JSON.stringify(nu) !== JSON.stringify(this.sceneUI)) { this.sceneUI = nu; this.emit('ui'); }
     const ns = this.normalizeSettings(json.settings);

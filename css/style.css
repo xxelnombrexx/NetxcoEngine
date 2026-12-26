@@ -1212,6 +1212,13 @@ body.ws-nolabels #ctxbar .cx{height:32px;min-width:34px}
 .lgv-f :is(input[type=text],select){background:#55585e;color:#fff;border:1px solid #222;border-radius:3px;font-size:11px;padding:2px 4px;min-height:24px}
 .lgv-f input.lgv-n{flex:1 1 110px;min-width:110px}.lgv-v input[type=text]{width:70px}.lgv-v .lgc-vec input{width:38px}
 .lgv-c{width:9px;height:9px;border-radius:2px;flex:none}
+.lgv h4{margin:6px 8px 2px;font-size:11px;color:#9ad}.lgv small{color:#aab;font-size:11px}
+.lgv-sub{padding-left:22px}.lgv-mas{margin:2px 8px 4px 22px}
+/* clases (v3.26) */
+#clase-modo{position:fixed;left:50%;top:calc(var(--edtop,32px) + 6px);transform:translateX(-50%);z-index:29;display:flex;align-items:center;gap:8px;background:#ffe9c9;color:#222;border:1px solid #a60;border-radius:8px;padding:4px 8px;font:12px var(--chi);max-width:92vw;box-shadow:0 2px 6px #0006}
+#clase-modo.hidden,body.logic-on #clase-modo{display:none}
+.lg-clase{display:inline-flex;align-items:center;gap:6px;border:1px solid #a60;border-radius:6px;padding:1px 6px;font-size:12px;white-space:nowrap}.lg-clase.on{background:#ffe9c9;color:#222}
+.cl-aj p{margin:4px 0}.cl-f{display:flex;align-items:center;gap:4px;padding:2px 0}.cl-f span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (pointer:coarse){ .lgc-din{left:-10px} .lgv button,.lgv-f :is(input[type=text],select){min-height:30px} }
 #prueba-logica{position:absolute;left:50%;top:calc(6px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:30;background:rgba(0,0,0,.72);color:#fff;font:12px/1.4 var(--mono,monospace);white-space:pre-wrap;padding:6px 10px;border-radius:6px;text-align:center;pointer-events:none;width:max-content;max-width:80vw}
 #prueba-logica button{pointer-events:auto;margin-top:6px;min-height:34px;padding:0 14px}

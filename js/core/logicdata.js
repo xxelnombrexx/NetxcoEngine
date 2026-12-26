@@ -3,6 +3,7 @@
 // Regla para el celular: al jugar no se crean objetos nuevos. Cada bloque que entrega un vector
 // tiene uno propio y lo reutiliza; quien lo quiera guardar, lo copia.
 import * as THREE from 'three';
+import { esDeClase } from './reutilizar.js';
 
 export const TIPOS = {
   num:  { label: 'número', color: '#7fd0ff' },
@@ -161,6 +162,7 @@ export const DATOS = {
     hacer: (E, x, p) => { const f = op(COMP, p.op, '<'), a = x.a, b = x.b; return [() => f(a(), b())]; } },
   iguales:   { label: '¿Textos iguales?', cat: 'Comparar', ins: [['a', 'A', 'text', ''], ['b', 'B', 'text', '']], outs: [['Sí/No', 'bool']], opts: [], help: 'No distingue mayúsculas.', hacer: (E, x) => [() => String(x.a()).toLowerCase() === String(x.b()).toLowerCase()] },
   mismo:     { label: '¿Es el mismo objeto?', cat: 'Comparar', ins: [['a', 'A', 'obj', 'self'], ['b', 'B', 'obj', 'jugador']], outs: [['Sí/No', 'bool']], opts: [], hacer: (E, x) => [() => { const a = x.a(); return !!a && a === x.b(); }] },
+  de_clase:  { label: '¿Es de la clase?', cat: 'Comparar', ins: [['de', 'objeto', 'obj', 'self']], outs: [['Sí/No', 'bool']], opts: [['clase', 'clase', 'clase', '']], help: 'También dice que sí con las clases que nacen de ella.', hacer: (E, x, p) => [() => esDeClase(x.de()?.userData?.entity.clase, p.clase)] },
   y_o:       { label: 'Y / O', cat: 'Comparar', ins: [['a', 'A', 'bool', false], ['b', 'B', 'bool', false]], outs: [['Sí/No', 'bool']], opts: [['op', 'unir con', [['y', 'A y B'], ['o', 'A o B']], 'y']], hacer: (E, x, p) => [p.op === 'o' ? () => x.a() || x.b() : () => x.a() && x.b()] },
   no:        { label: 'No (al revés)', cat: 'Comparar', ins: [['a', 'valor', 'bool', false]], outs: [['Sí/No', 'bool']], opts: [], hacer: (E, x) => [() => !x.a()] },
   // --- texto y vectores

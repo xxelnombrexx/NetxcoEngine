@@ -174,7 +174,7 @@ export function renderEvents(ui, body) {
       a.p = a.p || {};
       return h('div', { class: 'action' },
         h('div', { class: 'ctrl' }, h('span', { class: 'badge' }, String(j + 1)),
-          select(Object.entries(EVENT_ACTIONS).filter(([k]) => !k.startsWith('j_') && !duenoDe(k)).map(([k, x]) => ({ value: k, label: x.label })), a.do, (v) => { a.do = v; a.p = {}; save(true); }),
+          select(Object.entries(EVENT_ACTIONS).filter(([k, x]) => !k.startsWith('j_') && !x.cables && !duenoDe(k)).map(([k, x]) => ({ value: k, label: x.label })), a.do, (v) => { a.do = v; a.p = {}; save(true); }),
           btn('✕', () => { ev.actions.splice(j, 1); save(true); }, 'mini')),
         def.target ? h('div', { class: 'ctrl' }, h('small', { class: 'lbl' }, 'Sobre'), select(tOpts, a.target || 'self', (v) => { a.target = v; save(); })) : null,
         (def.params || []).length ? h('div', { class: 'params' }, ...def.params.map(k => h('div', { class: 'param' }, h('small', {}, k),
@@ -188,7 +188,7 @@ export function renderEvents(ui, body) {
               : txt(a.p[k], (v) => { a.p[k] = v; save(); })))) : null);
     });
     body.append(group(`⚡ Evento ${i + 1}`,
-      cell('Cuando', select(Object.entries(EVENT_TRIGGERS).filter(([k]) => !k.startsWith('j_') && !duenoDe(k)).map(([k, l]) => ({ value: k, label: l })), ev.on, (v) => { ev.on = v; save(true); })),
+      cell('Cuando', select(Object.entries(EVENT_TRIGGERS).filter(([k]) => !k.startsWith('j_') && k !== 'recibe' && !duenoDe(k)).map(([k, l]) => ({ value: k, label: l })), ev.on, (v) => { ev.on = v; save(true); })),
       needsValue ? cell(ev.on === 'tiempo' ? 'Segundos' : 'Nombre', txt(ev.value, (v) => { ev.value = v; save(); })) : null,
       cell(ev.on === 'variable' ? 'Condición' : 'Solo si', txt(ev.cond, (v) => { ev.cond = v; save(); }, 'ej: llaves >= 1')),
       cell('Una sola vez', chk(ev.once, (v) => { ev.once = v; save(); })),

@@ -243,7 +243,7 @@ export function gruta(mats, T) {
 
   // la llave aparece cuando cae el farero
   K.objeto('Llave de la torre', 'llave_dorada', 1, [-0.8, 0.85, -14.5], { logic: grafo([[c('inicio', una), h('ocultar', {}, 'self')], [c('global', { value: 'cayó el farero' }), h('mostrar', {}, 'self')], [c('usar'), meta('Subir a la torre y encender la lámpara'), msj('La llave de la torre.')]]) });
-  const jefe = K.zombi('El farero', [2, 0, -12.4], 180, { vida: 20, vel: 1.1, dano: 24, ve: 11, oye: 30, scl: 1.25, colores: ['#c8a02a', '#22262c'], mas: [[c('muerte', una), son('campana', '0.6'), h('emitir', { evento: 'cayó el farero' }), msj('El farero deja de moverse. Sobre su mesa brilla una llave.')]] });
+  const jefe = K.zombi('El farero', [2, 0, -12.4], 180, { de: 'farero', mas: [[c('muerte', una), son('campana', '0.6'), h('emitir', { evento: 'cayó el farero' }), msj('El farero deja de moverse. Sobre su mesa brilla una llave.')]] });
   jefe.tag = 'Jefe';
   // con menos de 8 de vida se apura: la velocidad entra por un cable
   const G = jefe.logic, anda = G.nodes.find(n => n.t === 'e_acercarse'), v = addNode(G, 'dato', 'salud', anda.x - 560, anda.y + 260), q = addNode(G, 'dato', 'comparar', anda.x - 290, anda.y + 260), e = addNode(G, 'dato', 'elegir', anda.x - 20, anda.y + 260);

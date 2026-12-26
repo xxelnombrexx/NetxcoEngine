@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.25",
+ "version": "3.26",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -80,6 +80,7 @@
   "js/core/console.js",
   "js/core/deliver.js",
   "js/core/elementos.js",
+  "js/core/reutilizar.js",
   "js/core/sucesos.js",
   "js/core/engine.js",
   "js/core/events.js",
@@ -88,6 +89,7 @@
   "js/core/logicdata.js",
   "js/core/logicrun.js",
   "js/editor/logicvars.js",
+  "js/editor/reutil.js",
   "js/play/pruebalogica.js",
   "js/core/fsm.js",
   "js/core/gameobject.js",

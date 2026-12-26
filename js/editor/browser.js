@@ -11,6 +11,9 @@ import { PARTICLE_PRESETS, presetConfig } from '../core/particles.js';
 import { PROC_SOUNDS, SOUND_LABELS, audio, AUDIO_DEFAULTS } from '../core/audio.js';
 import { CONTROLLER_PRESETS, controllerFromPreset } from '../play/controller.js';
 import { QUAD_PRESETS, quadTextureURL } from '../core/quads.js';
+import { materialAlCrear } from '../core/materials.js';
+import { clases, crearClase } from '../core/reutilizar.js';
+import { desempacar } from './reutil.js';
 import { ITEMS, CATEGORIES, itemIconURL } from '../game/items.js';
 
 // ---------------- prefabs (guardados en el teléfono, compartidos entre proyectos) ----------------
@@ -43,13 +46,15 @@ export const FX_PRESETS = {
   calido: { label: '🌅 Cálido', fx: { vignette: 0.3, scanlines: 0, grain: 0.05, grade: 'calido' } },
 };
 
+const CLASES = 'Assets/Clases';
+const firma = (d) => { let n = 0; for (const c of JSON.stringify({ ...d, logic: 0, fsm: 0 })) n = (n * 31 + c.charCodeAt(0)) | 0; return n; };   // la miniatura cambia si cambia el aspecto
 const BUILTIN = {
   'Integrado/Objetos recogibles': 'item', 'Integrado/Quads': 'quad',
   'Integrado/Texturas': 'proctex', 'Integrado/Sprites': 'sprite', 'Integrado/Sonidos': 'sound', 'Integrado/Partículas': 'particle',
   'Integrado/Objetos': 'object', 'Integrado/Cielos': 'sky', 'Integrado/Efectos de pantalla': 'fx', 'Integrado/Movimiento': 'movement',
 };
-const KIND_ICON = { item: '◇', folder: '📁', image: '🖼', model: '🧊', audio: '♪', video: '🎬', prefab: '◈', proctex: '▦', sprite: '👾', sound: '♪', particle: '✺', object: '■', sky: '☁', fx: '◐', movement: '🏃', map: '🗺', geo: '🌐', font: '🔤', paquete: '📦', lienzo: '🎨', fuente: '🅰' };
-const KIND_LABEL = { item: 'Objeto recogible', folder: 'Carpeta', image: 'Imagen', model: 'Modelo 3D', audio: 'Audio', video: 'Video', prefab: 'Prefab', proctex: 'Textura integrada', sprite: 'Sprite integrado', sound: 'Sonido integrado', particle: 'Partículas', object: 'Objeto', sky: 'Cielo', fx: 'Efecto de pantalla', movement: 'Perfil de movimiento', map: 'Mapa (OSM)', geo: 'Mapa vectorial (OSM/KML/GeoJSON)', font: 'Fuente (para el Lienzo UI y los textos del Lienzo 2D)', paquete: 'Paquete .nextco o juego compilado (.zip)', lienzo: 'Lienzo 2D (dibujo con capas)', fuente: 'Letras dibujadas (se editan en Lienzo 2D › Fuente)' };
+const KIND_ICON = { item: '◇', folder: '📁', image: '🖼', model: '🧊', audio: '♪', video: '🎬', prefab: '◈', clase: '⬡', proctex: '▦', sprite: '👾', sound: '♪', particle: '✺', object: '■', sky: '☁', fx: '◐', movement: '🏃', map: '🗺', geo: '🌐', font: '🔤', paquete: '📦', lienzo: '🎨', fuente: '🅰' };
+const KIND_LABEL = { item: 'Objeto recogible', folder: 'Carpeta', image: 'Imagen', model: 'Modelo 3D', audio: 'Audio', video: 'Video', prefab: 'Prefab', clase: 'Clase', proctex: 'Textura integrada', sprite: 'Sprite integrado', sound: 'Sonido integrado', particle: 'Partículas', object: 'Objeto', sky: 'Cielo', fx: 'Efecto de pantalla', movement: 'Perfil de movimiento', map: 'Mapa (OSM)', geo: 'Mapa vectorial (OSM/KML/GeoJSON)', font: 'Fuente (para el Lienzo UI y los textos del Lienzo 2D)', paquete: 'Paquete .nextco o juego compilado (.zip)', lienzo: 'Lienzo 2D (dibujo con capas)', fuente: 'Letras dibujadas (se editan en Lienzo 2D › Fuente)' };
 
 // ---------------- miniaturas 3D (usa el renderer principal con un render target pequeño) ----------------
 class Thumbs {
@@ -101,6 +106,7 @@ export class ResourceBrowser {
   // ---------- datos ----------
   userFolders() {
     const set = new Set(['Assets', 'Assets/Prefabs', ...readJ(FOLD_KEY, [])]);
+    if (clases().length) set.add(CLASES);
     for (const a of assets.list()) set.add(a.folder || 'Assets');
     for (const p of prefabs.list()) set.add(p.folder || 'Assets/Prefabs');
     for (const f of [...set]) { const parts = f.split('/'); for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join('/')); }
@@ -108,7 +114,7 @@ export class ResourceBrowser {
   }
   addFolder(path) { const l = readJ(FOLD_KEY, []); if (!l.includes(path)) { l.push(path); localStorage.setItem(FOLD_KEY, JSON.stringify(l)); } }
   async removeFolder(path) {
-    if (path === 'Assets' || path === 'Assets/Prefabs') return this.ui.toast('Esta carpeta no se puede borrar');
+    if (path === 'Assets' || path === 'Assets/Prefabs' || path === CLASES) return this.ui.toast('Esta carpeta no se puede borrar');
     const parent = path.split('/').slice(0, -1).join('/') || 'Assets';
     for (const a of assets.list()) if ((a.folder || 'Assets').startsWith(path)) await assets.update(a.id, { folder: parent });
     for (const p of prefabs.list()) if ((p.folder || '').startsWith(path)) prefabs.update(p.id, { folder: parent });
@@ -135,6 +141,7 @@ export class ResourceBrowser {
       const subs = this.userFolders().filter(f => f.startsWith(path + '/') && !f.slice(path.length + 1).includes('/'));
       out = subs.map(f => ({ id: 'dir:' + f, kind: 'folder', name: f.split('/').pop(), data: f }));
       for (const a of assets.list()) if ((a.folder || 'Assets') === path) out.push({ id: 'as:' + a.id, kind: a.kind, name: a.name, data: a, user: true });
+      if (path === CLASES) for (const c of clases()) out.push({ id: 'cl:' + c.id, kind: 'clase', name: c.n, data: { id: c.id, data: c.d, clase: c } });
       for (const p of prefabs.list()) if ((p.folder || 'Assets/Prefabs') === path) out.push({ id: 'pf:' + p.id, kind: 'prefab', name: p.name, data: p, user: true });
     }
     // búsqueda: busca en TODO (carpetas propias e integradas)
@@ -146,7 +153,7 @@ export class ResourceBrowser {
       const seen = new Set();
       out = all.filter(i => i.name.toLowerCase().includes(q) && !seen.has(i.id) && seen.add(i.id));
     }
-    const F = { objeto: ['item'], imagen: ['image', 'proctex', 'sprite', 'quad'], modelo: ['model', 'object'], audio: ['audio', 'sound'], video: ['video'], prefab: ['prefab'], efecto: ['particle', 'fx', 'sky'] }[this.filter];
+    const F = { objeto: ['item'], imagen: ['image', 'proctex', 'sprite', 'quad'], modelo: ['model', 'object'], audio: ['audio', 'sound'], video: ['video'], prefab: ['prefab', 'clase'], efecto: ['particle', 'fx', 'sky'] }[this.filter];
     if (F) out = out.filter(i => i.kind === 'folder' || F.includes(i.kind));
     return out;
   }
@@ -170,12 +177,12 @@ export class ResourceBrowser {
       ...(isBuiltin ? [] : [bar(
         btn('Importar aquí…', () => { ui.importFolder = this.path; ui.fileInput.value = ''; ui.fileInput.click(); }, 'blue'),
         btn('Nueva carpeta', () => { const n = prompt('Nombre de la carpeta'); if (n?.trim()) { this.addFolder(this.path + '/' + n.trim().replace(/\//g, '-')); this.refresh(); } }),
-        this.path !== 'Assets' && this.path !== 'Assets/Prefabs' ? btn('Borrar carpeta', async () => { if (confirm('¿Borrar esta carpeta? Su contenido pasa a la carpeta superior.')) { await this.removeFolder(this.path); this.refresh(); } }) : null)]));
+        this.path !== 'Assets' && this.path !== 'Assets/Prefabs' && this.path !== CLASES ? btn('Borrar carpeta', async () => { if (confirm('¿Borrar esta carpeta? Su contenido pasa a la carpeta superior.')) { await this.removeFolder(this.path); this.refresh(); } }) : null)]));
 
     // árbol + cuadrícula
     const tree = h('div', { class: 'brow-tree' });
     const node = (path, depth, icon) => h('div', { class: 'tnode' + (this.path === path ? ' sel' : ''), style: `padding-left:${4 + depth * 10}px`, onclick: () => this.go(path) }, `${icon} ${path.split('/').pop()}`);
-    for (const f of this.userFolders()) tree.append(node(f, f.split('/').length - 1, f.endsWith('Prefabs') ? '◈' : '📁'));
+    for (const f of this.userFolders()) tree.append(node(f, f.split('/').length - 1, f.endsWith('Prefabs') ? '◈' : f === CLASES ? '⬡' : '📁'));
     tree.append(node('Integrado', 0, '📦'));
     for (const f of Object.keys(BUILTIN)) tree.append(node(f, 1, '▫'));
     const grid = h('div', { class: 'brow-grid', style: `--tile:${this.size}px` });
@@ -220,6 +227,7 @@ export class ResourceBrowser {
       case 'object': glyph(TYPES[it.data].icon); break;
       case 'fx': glyph(FX_PRESETS[it.data].label.split(' ')[0]); break;
       case 'model': this.thumbs.url('m:' + it.data.id, async () => (await assets.model(it.data.id))?.scene).then(u => u && img(u)).catch(() => {}); break;
+      case 'clase': this.thumbs.url('c:' + it.data.id + ':' + firma(it.data.data), () => buildObject(structuredClone(it.data.data))).then(u => u && img(u)).catch(() => {}); break;
       case 'prefab': this.thumbs.url('p:' + it.data.id + ':' + it.data.created, () => buildObject(structuredClone(it.data.data))).then(u => u && img(u)).catch(() => {}); break;
     }
   }
@@ -227,13 +235,14 @@ export class ResourceBrowser {
   // ---------- vista previa y acciones ----------
   preview(it) {
     const big = h('div', { class: 'pv-thumb' });
-    if (it.kind === 'model' || it.kind === 'prefab') {
+    if (it.kind === 'model' || it.kind === 'prefab' || it.kind === 'clase') {
       const cv = h('canvas', { width: 128, height: 128 });
       big.append(cv);
       this.startSpin(cv, it);
     } else this.fillThumb(big, it);
     const info = [KIND_LABEL[it.kind]];
     if (it.kind === 'item') { const x = ITEMS[it.data]; info.push(CATEGORIES[x.cat].label, x.desc); }
+    if (it.kind === 'clase') { const c = it.data.clase, p = clases().find(x => x.id === c.padre), n = this.app.reutil.cuantas(c.id); if (p) info.push(`nace de «${p.n}»`); info.push(n === 1 ? '1 copia' : n + ' copias'); }
     if (it.user && it.data.size) info.push(fmtSize(it.data.size));
     if (it.user && it.data.created) info.push(fmtDate(it.data.created));
     if (it.user) info.push(it.data.folder || 'Assets');
@@ -295,7 +304,17 @@ export class ResourceBrowser {
         A.push(['✎ Editar letras', async () => { const L = app.lienzo2d; if (L.fSucio && L.fuente) await L.guardarFuente(true); L.fuente = JSON.parse(new TextDecoder().decode(await assets.buffer(it.data.id))); L.fuenteId = it.data.id; L.fUndo = []; L.fSucio = false; await ui.ws.go('dibujo'); L.modo = 'fuente'; L.render(); }, 'blue']);
         break;
       case 'video': A.push(['＋ Pantalla', () => this.place(it.name, () => defaultData('video', { asset: it.data.id, name: stripExt(it.name) })), 'blue']); break;
-      case 'prefab': A.push(['＋ Colocar', () => this.placePrefab(it.data), 'blue']); break;
+      case 'prefab': A.push(['＋ Colocar', () => this.placePrefab(it.data), 'blue'], ['⬡ Convertir en clase', () => {
+        const d = structuredClone(it.data.data), dep = d.dep; delete d.dep; desempacar(d, dep); materialAlCrear(d);
+        const c = crearClase(d, it.name); app.changed(); this.path = CLASES; this.sel = null; ui.refresh(); ui.toast(`Clase «${c.n}» creada en este proyecto`);
+      }]); break;
+      case 'clase': {
+        const c = it.data.clase, R = app.reutil, fin = () => { this.sel = null; ui.refresh(); };
+        A.push(['＋ Colocar', () => R.colocar(c), 'blue'], ['✎ Editar', () => R.abrir(c)],
+          ['Nueva a partir de esta', () => { const n = prompt(`Nombre de la clase que nace de «${c.n}»`, ''); if (!n?.trim()) return; crearClase(c.d, n.trim(), c.id); app.changed(); fin(); }],
+          ['Renombrar', () => { R.renombrar(c); fin(); }], ['Borrar', () => { R.borrar(c); fin(); }, 'red']);
+        break;
+      }
       case 'proctex':
         toSel('Aplicar a selección', d => MESH_TYPES.includes(d.type), d => { d.texture = it.data; });
         A.push(['＋ Cubo con textura', () => this.place(it.name, () => defaultData('cubo', { texture: it.data, name: 'Cubo ' + it.data }))]);
@@ -368,7 +387,7 @@ export class ResourceBrowser {
   }
   placePrefab(p) {
     this.ui.place(p.name, async (pt) => {
-      const d = structuredClone(p.data); d.id = uid();
+      const d = structuredClone(p.data), dep = d.dep; delete d.dep; d.id = uid(); desempacar(d, dep);
       const dy = d.pos[1] - (p.data.baseY ?? 0);
       d.pos = [pt.x, pt.y + dy, pt.z];
       await this.app.addEntity(d, { select: true });

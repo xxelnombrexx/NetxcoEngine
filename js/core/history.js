@@ -1,5 +1,7 @@
 // Deshacer / rehacer: guarda instantáneas de la escena (JSON) y al restaurar solo reconstruye
 // los objetos que cambiaron (rápido incluso en escenas grandes y celulares lentos).
+import { foto } from './reutilizar.js';
+
 export class History {
   constructor(app, max = 60) {
     this.app = app; this.max = max;
@@ -13,7 +15,7 @@ export class History {
   get canRedo() { return this.index < this.stack.length - 1; }
 
   reset() { clearTimeout(this._t); this._t = null; this.stack = [this.snap()]; this.index = 0; this.emit(); }
-  snap() { return JSON.stringify(this.app.serialize()); }
+  snap() { const r = foto(); return JSON.stringify(r ? { ...this.app.serialize(), reusar: r } : this.app.serialize()); }
 
   // se llama en cada cambio; agrupa cambios seguidos (ej. arrastrar un deslizador) en un solo paso
   schedule() {
