@@ -28,7 +28,7 @@ for (const [n, c] of [['oni', T.oni()], ['karakasa', T.karakasa()], ['llama', T.
 // nodos: se hornean sin guardar en Recursos
 import { newGraph, addNode, bake } from '../../js/core/matnodes.js';
 async function nodo(name, spec, res = 128) {
-  const gr = newGraph({ color: '#ccc', metal: 0, rough: .8, spec: .5, emissive: '#000', emissiveStrength: 1, opacity: 1, map: '' });
+  const gr = newGraph({ color: '#ccc', metal: 0, rough: .8, spec: .5, emissive: '#000', emissiveStrength: 1, opacity: 1, map: '' }); gr.lineal = false;
   const node = (t, x, y, p = {}) => { const n = addNode(gr, t, x, y); Object.assign(n.p, p); return n; };
   const link = (a, o, b, i) => gr.links.push({ f: [a.id, o], t: [b.id, i] });
   spec({ g: gr, node, link, out: gr.nodes[0] });

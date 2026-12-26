@@ -514,8 +514,8 @@ export class PadEditor {
   }
   socketsCable() {
     const ne = this.app.nodeEd, C = this._cable; if (!ne?.nodeEls || !C) return [];
-    const out = [];
-    for (const [id, el] of ne.nodeEls) { if (id === C.from[0]) continue; for (const s of el.querySelectorAll('.ne-sock[data-io="in"]')) { const r = s.getBoundingClientRect(); if (r.width) out.push({ s, k: [id, s.dataset.name], x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }); } }
+    const out = [], shader = ne.tipoSalida(C.from) === 's';   // el cable verde (shader) solo entra en entradas verdes
+    for (const [id, el] of ne.nodeEls) { if (id === C.from[0]) continue; for (const s of el.querySelectorAll('.ne-sock[data-io="in"]')) { if ((ne.tipoEntrada([id, s.dataset.name]) === 's') !== shader) continue; const r = s.getBoundingClientRect(); if (r.width) out.push({ s, k: [id, s.dataset.name], x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }); } }
     return out;
   }
   elSocket(k) { return k && this.app.nodeEd?.nodeEls?.get(k[0])?.querySelector(`.ne-sock[data-io="in"][data-name="${CSS.escape(k[1])}"]`) || null; }

@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.28",
+ "version": "3.29",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -102,6 +102,7 @@
   "js/core/materials.js",
   "js/core/envlight.js",
   "js/core/matnodes.js",
+  "js/core/matnodes.worker.js",
   "js/core/matbake.js",
   "js/core/history.js",
   "js/core/migrate.js",

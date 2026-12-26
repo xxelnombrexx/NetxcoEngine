@@ -27,7 +27,7 @@ export async function put(canvas, name, folder = 'Texturas de la demo') {
  */
 export async function nodeTexture(name, res, spec, folder) {
   const g = newGraph({ color: '#cccccc', metal: 0, rough: 0.8, spec: 0.5, emissive: '#000000', emissiveStrength: 1, opacity: 1, map: '' });
-  g.res = res;
+  g.res = res; g.lineal = false;   // las recetas de las demos se ajustaron con la mezcla anterior a la v3.29
   // addNode ya pone los valores por defecto: solo se sobreescriben los que pide la receta
   const node = (type, x, y, p = {}) => { const n = addNode(g, type, x, y); Object.assign(n.p, p); return n; };
   const link = (a, out, b, inp) => g.links.push({ f: [a.id, out], t: [b.id, inp] });

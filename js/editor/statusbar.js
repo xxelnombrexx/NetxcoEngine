@@ -95,8 +95,8 @@ export class StatusBar {
     }
     // nodos de material (espacio Material)
     if (app.nodeEd?.isOpen && (this.zone === 'nodos' || (!M && ws === 'material'))) return { title: 'Nodos de material', hints: M
-      ? [['m:izq', 'Arrastrar salida → entrada: unir'], ['m:izq', 'Título: mover el bloque'], ['m:izq', 'Fondo: mover la vista'], ['m:rueda', 'Zoom'], ['Mayús+A', 'Agregar nodo'], ['Supr', 'Borrar nodo'], ['F', 'Encuadrar']]
-      : [['t:1', 'Arrastra de un punto a otro: unir'], ['t:1', 'Título: mover'], ['t:2', 'Zoom y mover'], ['＋ Nodo', 'Agregar']] };
+      ? [['m:izq', 'Arrastrar salida → entrada: unir'], ['m:izq', 'Título: mover el bloque'], ['m:izq', 'Fondo: mover la vista'], ['m:rueda', 'Zoom'], ['Mayús+A', 'Agregar nodo'], ['V', 'Ver el nodo'], ['M', 'Silenciar'], ['Supr', 'Borrar nodo'], ['F', 'Encuadrar']]
+      : [['t:1', 'Arrastra de un punto a otro: unir'], ['t:1', 'Título: mover'], ['t:2', 'Zoom y mover'], ['＋ Nodo', 'Agregar'], ['👁 Ver', 'Ver el nodo elegido']] };
     // editor de texturas (espacio Texturas)
     if (w?.tp?.isOpen && (this.zone === 'tpaint' || (!M && ws === 'pintura'))) {
       const T = { pincel: 'Pincel', borrar: 'Borrador', difuminar: 'Difuminar', clonar: 'Clonar', rellenar: 'Rellenar', gotero: 'Gotero', mano: 'Mover la vista' }[w.tp.tool];

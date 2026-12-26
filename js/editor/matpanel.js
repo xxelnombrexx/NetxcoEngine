@@ -5,6 +5,7 @@ import { PROC_TEXTURES } from '../core/textures.js';
 import { assets } from '../core/assets.js';
 import * as MAT from '../core/materials.js';
 import * as MD from '../world/meshdata.js';
+import { PROP, bsdfDirecto } from '../core/matnodes.js';
 import { normalDesdeColor } from '../core/bake.js';
 
 const pct = (v) => Math.round(v * 100) + ' %', f2 = (v) => (+v).toFixed(2);
@@ -45,8 +46,9 @@ export function materialGroup(ui, g, d) {
   const rebuild = () => app.updateEntity(d.id, { rebuild: true });
   const setSlot = (i) => { (ui._matSlot ||= {})[d.id] = i; ui.renderInspector(true); };
   // con nodos activos, los valores del panel también van al bloque BSDF (si esa entrada no está conectada)
-  const NK = { color: 'Color base', metal: 'Metálico', rough: 'Rugosidad', spec: 'Especular', emissive: 'Emisión', emissiveStrength: 'Fuerza de emisión', opacity: 'Alfa' };
-  const toNodes = (patch) => { const b = m.nodes?.on && m.nodes.nodes.find(n => n.type === 'bsdf'); if (!b) return; for (const [k, v] of Object.entries(patch)) if (NK[k] && !m.nodes.links.some(l => l.t[0] === b.id && l.t[1] === NK[k])) b.p[NK[k]] = v; };
+  const NK = Object.fromEntries(Object.entries(PROP).map(([nm, k]) => [k, nm]));
+  const conNodos = !!m.nodes?.on, directo = conNodos ? bsdfDirecto(m.nodes) : null;
+  const toNodes = (patch) => { if (!directo) return; for (const [k, v] of Object.entries(patch)) if (NK[k] && !m.nodes.links.some(l => l.t[0] === directo.id && l.t[1] === NK[k])) directo.p[NK[k]] = v; };
   const set = (patch, re = false) => { toNodes(patch); MAT.updateMat(propio(), patch, app); app.changed(); if (re) ui.renderInspector(true); else refreshPrev(); };
   const we = app.worldEd, editing = isMesh && we?.active && we.meshG === g && we.tab === 'malla';
 
@@ -92,7 +94,12 @@ export function materialGroup(ui, g, d) {
   const R = (label, key, min, max, step, fmt = f2, extra) => cell(label, ...range(m[key], min, max, step, (v, fin) => { toNodes({ [key]: v }); MAT.updateMat(propio(), { [key]: v }, app); if (fin) { app.changed(); refreshPrev(); } }, fmt), extra || null);
   const M = (label, key, isColor) => cell(label, mapPicker(m[key], (v) => { MAT.forgetTexture(v); set({ [key]: v }, true); }, { color: isColor }));
   const paint = (ch) => h('button', { class: 'mini', title: 'Pintar este mapa', 'aria-label': 'Pintar ' + MAT.CHANNELS[ch].label, onclick: () => { if (we) we.paintTarget = { mat: id, ch }; app.ui.ws?.go('pintura'); } }, '🖌');
-  const surface = group('◐ Superficie',
+  const modoAlfa = [cell('Modo de alfa', select([{ value: 'opaco', label: 'Opaco' }, { value: 'recorte', label: 'Recorte (hojas, rejas)' }, { value: 'tramado', label: 'Tramado (carteles, pelo)' }, { value: 'mezcla', label: 'Mezcla (vidrio, humo)' }], m.blend, (v) => set({ blend: v }, true))),
+    m.blend === 'recorte' ? R('  Umbral de recorte', 'alphaCut', 0, 1, 0.01) : null];
+  // el material mezcla shaders: sus valores salen de varios nodos y no de uno solo, así que se editan allá
+  const surface = conNodos && !directo ? group('◐ Superficie',
+    h('div', { class: 'gf' }, 'Este material combina varios shaders. Sus colores y valores se editan en los nodos.'),
+    bar(btn('Abrir los nodos', () => app.ui.ws?.go('material'))), ...modoAlfa) : group('◐ Superficie',
     cell('Color base', color(m.color, (v) => set({ color: v })), paint('color')), M('  Textura', 'map', true),
     R('Metálico', 'metal', 0, 1, 0.01, f2, paint('metal')), M('  Mapa metálico', 'metalMap', false),
     R('Rugosidad', 'rough', 0, 1, 0.01, f2, paint('rough')), M('  Mapa de rugosidad', 'roughMap', false),
@@ -109,9 +116,8 @@ export function materialGroup(ui, g, d) {
     }, 'mini')) : null,
     cell('Emisión', color(m.emissive, (v) => set({ emissive: v })), paint('emissive')), R('  Fuerza', 'emissiveStrength', 0, 20, 0.1), M('  Mapa de emisión', 'emissiveMap', true),
     R('Alfa', 'opacity', 0, 1, 0.01, pct),
-    cell('Modo de alfa', select([{ value: 'opaco', label: 'Opaco' }, { value: 'recorte', label: 'Recorte (hojas, rejas)' }, { value: 'tramado', label: 'Tramado (carteles, pelo)' }, { value: 'mezcla', label: 'Mezcla (vidrio, humo)' }], m.blend, (v) => set({ blend: v }, true))),
-    m.blend === 'recorte' ? R('  Umbral de recorte', 'alphaCut', 0, 1, 0.01) : null);
-  const extras = group('✦ Más (capa transparente, tela, vidrio)',
+    ...modoAlfa);
+  const extras = conNodos && !directo ? null : group('✦ Más (capa transparente, tela, vidrio)',
     R('Capa transparente', 'clearcoat', 0, 1, 0.01), m.clearcoat > 0 ? R('  Rugosidad de la capa', 'clearcoatRough', 0, 1, 0.01) : null,
     R('Brillo de tela', 'sheen', 0, 1, 0.01), m.sheen > 0 ? cell('  Color de la tela', color(m.sheenColor, (v) => set({ sheenColor: v }))) : null,
     R('Transmisión (vidrio)', 'transmission', 0, 1, 0.01), m.transmission > 0 ? R('  Grosor', 'thickness', 0, 5, 0.05) : null,
@@ -130,6 +136,6 @@ export function materialGroup(ui, g, d) {
     h('div', { class: 'mat-head' }, prevImg, h('div', { class: 'mat-headr' }, slots, picker, name)),
     slotBtns, assignBtns,
     !isMesh ? bar(btn('Volver a color simple', () => { delete d.mats; rebuild(); ui.renderInspector(true); })) : null);
-  return [head, surface, extras, tiling];
+  return [head, surface, extras, tiling].filter(Boolean);
 }
 const numIn = (v, onset, step = 0.1) => h('input', { type: 'number', step, value: v, inputmode: 'decimal', onchange: (e) => { const x = parseFloat(e.target.value); if (!isNaN(x)) onset(x); } });

@@ -1118,6 +1118,20 @@ body.ws-nesplit.ws-split-v #nodeed{right:var(--drw);width:auto;bottom:auto;heigh
 .ne-node{position:absolute;min-width:170px;max-width:220px;background:#3b3d42;border:1px solid #111;border-radius:6px;box-shadow:0 3px 8px rgba(0,0,0,.45);font-size:11px}
 .ne-node.sel{outline:2px solid #ffb84d}
 .ne-node.ne-out{min-width:200px}
+.ne-node.mudo{opacity:.5}.ne-node.mudo .ne-head{text-decoration:line-through}
+.ne-node.viendo{box-shadow:0 0 0 3px #5fd3ff,0 3px 8px rgba(0,0,0,.45)}
+#nodeed .ne-head small{display:block;font-weight:normal;font-size:9.5px;opacity:.8}
+.ne-bar button.on{background:#5fd3ff}.ne-bar button.hidden{display:none}
+.ne-mas{display:block;width:calc(100% - 16px);margin:4px 8px 6px;min-height:22px}
+.ne-busca{position:absolute;left:8px;top:8px;width:min(300px,calc(100% - 16px));max-height:calc(100% - 16px);display:flex;flex-direction:column;background:#2c2d32;color:#eee;border:1px solid #000;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.6);z-index:5;font-size:12px}
+.ne-busca.hidden{display:none}
+.ne-bcab{display:flex;gap:6px;padding:6px}.ne-bcab input{flex:1;min-width:0;height:30px;padding:0 8px;background:#1d1e21;color:#fff;border:1px solid #555;border-radius:5px}
+.ne-bcab button{width:32px;border:1px solid #111;border-radius:5px;background:#55585e;color:#fff}
+.ne-blista{overflow-y:auto;overscroll-behavior:contain;padding:0 6px 6px;min-height:0}
+.ne-blista button{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:2px 8px;border:0;border-radius:4px;background:none;color:#eee;text-align:left}
+.ne-blista button:is(:hover,:focus-visible){background:#4a6fb0}
+.ne-blista i{width:10px;height:10px;border-radius:3px;flex:none}.ne-blista span{flex:1}.ne-blista small{opacity:.65}
+.ne-bcat{padding:8px 8px 2px;font-size:10.5px;opacity:.6}.ne-blista p{padding:8px;margin:0}
 .ne-head{padding:5px 8px;border-radius:5px 5px 0 0;font-weight:bold;color:#fff;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .ne-row{display:flex;align-items:center;gap:6px;padding:3px 8px;min-height:20px;position:relative}
 .ne-row.out{justify-content:flex-end}
