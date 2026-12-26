@@ -4,7 +4,7 @@ const INDEX = 'nextco_proyectos', PREFIX = 'nextco_proy_', CURRENT = 'nextco_act
 export const DEFAULT_GAME = {
   hpMax: 100, ammo: 50, speed: 5.0, sprint: 1.65, staminaMax: 100,
   dayNight: true, startHour: 13, dayLength: 12, weather: 'despejado',
-  autoexec: '', startItems: '', autoPickup: true,
+  autoexec: '', startItems: '', autoPickup: true, recordar: false,
 };
 
 function read(key, def) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch { return def; } }

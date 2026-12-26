@@ -458,6 +458,7 @@ export class CityLife {
     for (const v of this.parked) if (!v.dead) test(v.pos.x, v.pos.y + 0.9, v.pos.z, v.r, v);
     if (!best) return null;
     const o = best.obj;
+    this.ultimo = { g: o.log !== undefined && o.g?.userData.entity ? o.g : null, nombre: o.a && o.state !== undefined ? 'Peatón' : o.shootT !== undefined ? 'Policía' : 'Auto' };
     if (o.a && o.state !== undefined) { this.killPed(o, 'bala'); this.p.pfx?.blood(best.point, eye.clone().sub(best.point)); }
     else if (o.v && o.shootT !== undefined) { o.v.hp -= 14; this.crime(0.6); this.p.pfx?.impact(best.point, eye.clone().sub(best.point)); }
     else if (o.a) { o.hp -= 14; o.stopT = 4; if (o.hp <= 0) this.wreckTraffic(o); this.p.pfx?.impact(best.point, eye.clone().sub(best.point)); }

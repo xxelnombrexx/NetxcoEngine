@@ -3,6 +3,7 @@
 // Soltar un cable en el vacío abre el menú para crear ahí el bloque siguiente, ya unido.
 import { h } from './dom.js';
 import { EVENT_TRIGGERS, EVENT_ACTIONS } from '../core/events.js';
+import { COMO, RUTA_MODOS, S_QUIEN } from '../core/sucesos.js';
 import { TRIGGER_GROUPS, FLOW, ACTION_GROUPS, KIND_COLOR, DATOS, labelOf, outsOf, hasIn, paramsOf, addNode, emptyLogic, dataIns, dataOuts, circulo } from '../core/logic.js';
 import { TIPOS, DATOS_CATS, LECTURAS, conversion, declaradas, leerCondicion, nombresUsados, valorDe } from '../core/logicdata.js';
 import { J_ACCIONES, J_EVENTOS, J_EVENTO_CTRL, J_TOPES } from '../core/jugador.js';
@@ -141,7 +142,13 @@ export class LogicGraph {
     if (n.t === 'ui' && k === 'accion') return sel(UI_ACC.map(a => [a, a]));
     if (n.t === 'video' && k === 'modo') return sel(['reproducir', 'pausar', 'reiniciar'].map(a => [a, a]));
     if (n.t === 'particulas' && k === 'modo') return sel(PART.map(a => [a, a]));
-    const num = /^(seg|veces|cada|x|y|z|valor|volumen|cantidad)$/.test(k) && !(n.t === 'variable' && k === 'valor');
+    if (n.k === 'cuando' && S_QUIEN[n.t] === k) return this.quienInput(n.p[k], set);
+    if (n.k === 'cuando' && k === 'como') return sel(COMO);
+    if (n.t === 'ruta' && k === 'modo') return sel(RUTA_MODOS);
+    if (n.t === 'ruta' && k === 'puntos') return this.quienInput(n.p[k], set, '— elige —', false);
+    if (n.t === 'escena' && k === 'escena') { const e = sel([['', 'la siguiente'], ...(this.app.scenes || []).map(s => [s.name, s.name]), ...(n.p.escena && !(this.app.scenes || []).some(s => s.name === n.p.escena) ? [[n.p.escena, n.p.escena]] : [])]); e.addEventListener('change', () => this.render()); return e; }
+    if (n.t === 'escena' && k === 'llegada') return this.llegadaInput(n, set);
+    const num = /^(seg|veces|cada|x|y|z|valor|volumen|cantidad|dano|alcance|velocidad)$/.test(k) && !(n.t === 'variable' && k === 'valor');
     return h('input', { type: 'text', inputmode: num ? 'decimal' : 'text', class: num ? 'lgc-num' : '', value: n.p[k] ?? '', placeholder: k === 'texto' ? 'usa {variable} para mostrar valores' : '', onchange: (e) => set(e.target.value, k === 'cond' || k === 'value') });
   }
   /** elegir una variable (o escribir el nombre de una nueva) */
@@ -173,6 +180,19 @@ export class LogicGraph {
     const opts = [['self', this.esSpawn() ? 'este objeto (el jugador)' : 'este objeto'], ['jugador', '☺ el jugador'], ...tags.map(t => ['tag:' + t, '🏷 primero de ' + t]), ...objs.map(e => ['nombre:' + e.name, e.name])];
     cur = cur || 'self'; if (!opts.some(o => o[0] === cur)) opts.push([cur, cur]);
     return h('select', { class: 'lgc-tgt', onchange: (e) => set(e.target.value) }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur || null }, l)));
+  }
+  /** a quién se refiere un disparador: cualquiera, el jugador, una etiqueta o un objeto */
+  quienInput(cur, set, vacio = 'cualquier cosa', jugador = true) {
+    const objs = [...this.app.objects.values()].map(g => g.userData.entity).filter(e => e.id !== this.d.id), tags = [...new Set(objs.map(e => e.tag).filter(t => t && t !== 'Untagged'))];
+    const opts = [['', vacio], ...(jugador ? [['jugador', '☺ el jugador']] : []), ...tags.map(t => ['tag:' + t, '🏷 ' + t]), ...(jugador && objs.some(e => e.type === 'vida') ? ['Peatón', 'Auto', 'Policía'].map(t => [t, '🏙 ' + t]) : []), ...objs.slice(0, 200).map(e => ['nombre:' + e.name, e.name])];
+    cur = cur || ''; if (!opts.some(o => o[0] === cur)) opts.push([cur, cur]);
+    return h('select', { class: 'lgc-tgt', onchange: (e) => set(e.target.value) }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur || null }, l)));
+  }
+  /** en qué objeto de la otra escena aparece el jugador (primero los puntos vacíos) */
+  llegadaInput(n, set) {
+    const s = (this.app.scenes || []).find(q => q.name === n.p.escena || q.id === n.p.escena), l = (s?.entities || []).filter(e => ['vacio', 'trigger', 'salida', 'spawn'].includes(e.type) && e.name).sort((a, b) => (b.type === 'vacio') - (a.type === 'vacio')).map(e => e.name), cur = n.p.llegada || '';
+    const opts = [['', 'el Spawn'], ...[...new Set(cur && !l.includes(cur) ? [cur, ...l] : l)].slice(0, 200).map(x => [x, x])];
+    return h('select', { class: 'lgc-tgt', onchange: (e) => set(e.target.value) }, ...opts.map(([v, t]) => h('option', { value: v, selected: v === cur || null }, t)));
   }
   targetInput(n) {
     const objs = [...this.app.objects.values()].map(g => g.userData.entity), tags = [...new Set(objs.map(e => e.tag).filter(t => t && t !== 'Untagged'))];

@@ -36,8 +36,8 @@ export const J_ACCIONES = {
 /** número del controlador que se edita dentro de un disparador */
 export const J_EVENTO_CTRL = { j_caida: { value: 'fallSafe' } };
 /** datos que entrega un disparador por un cable: [nombre, tipo] */
-export const J_SALIDAS = { j_dano: [['Daño', 'num']], j_caida: [['Daño', 'num']] };
-export const J_LEER = { j_dano: (P) => P._dano || 0, j_caida: (P) => P._danoCaida || 0 };
+export const J_SALIDAS = { j_dano: [['Daño', 'num'], ['Quién', 'obj']], j_caida: [['Daño', 'num']] };
+export const J_LEER = { j_dano: { 'Daño': ['num', (P) => P._dano || 0], 'Quién': ['obj', (P) => P._quien || null] }, j_caida: (P) => P._danoCaida || 0 };
 export const J_ETIQUETA = { velocidad: 'velocidad (m/s)', por: 'velocidad ×', fuerza: 'fuerza', valor: 'cuánto' };
 /** topes de los números del controlador: [mínimo, máximo] */
 export const J_TOPES = { speed: [0.5, 60], jump: [1, 60], sprint: [1, 10], crouchSpeed: [0.05, 1], dashForce: [1, 80], fallSafe: [1, 200] };

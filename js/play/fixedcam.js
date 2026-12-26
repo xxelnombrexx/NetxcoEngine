@@ -40,7 +40,9 @@ function makeAvatar() {
   const head = part(new THREE.BoxGeometry(0.26, 0.28, 0.26), skin, 0, 1.64, 0);
   head.add(part(new THREE.BoxGeometry(0.3, 0.08, 0.3), cap, 0, 0.15, 0), part(new THREE.BoxGeometry(0.3, 0.03, 0.14), cap, 0, 0.12, -0.2));
   g.add(hipL, hipR, torso, shL, shR, head);
-  g.userData.rig = { hipL, hipR, shL, shR, torso, head };
+  // lo que lleva en la mano: un tubo corto que cambia de largo y color según el arma equipada
+  const arma = part(new THREE.BoxGeometry(0.06, 1, 0.09), L(0x3a3f48), 0, -0.72, 0); arma.visible = false; shR.add(arma);
+  g.userData.rig = { hipL, hipR, shL, shR, torso, head, arma };
   g.traverse(o => { if (o.isMesh) o.castShadow = false; });
   return g;
 }
@@ -69,7 +71,7 @@ export class FixedCams {
     }
     this.statics = [];
     for (const g of root.children) {
-      const d = g.userData.entity; if (!d || d.visible === false) continue;
+      const d = g.userData.entity; if (!d || d.visible === false || g.userData.suelto) continue;
       if (DYNAMIC_TYPES.includes(d.type) || d.physics || d.fsm?.enabled || d.animator?.clips?.length || d.particles) continue;
       this.statics.push(g);
     }
@@ -121,7 +123,7 @@ export class FixedCams {
     // las luces encendidas SÍ entran al fondo: así los interiores de noche quedan iluminados en el
     // horneado, como en los fondos prerenderizados de la época (antes salían negros)
     for (const g of eng.root.children) if (g.visible && !this.statics.includes(g) && g.userData.entity?.type !== 'luz') { hidden.push(g); g.visible = false; }
-    for (const g of this.statics) if (!g.visible) { shown.push(g); g.visible = true; }
+    for (const g of this.statics) if (!g.visible && !g.userData.hidden) { shown.push(g); g.visible = true; }
     const extra = [];
     for (const o of [this.avatar, world.rain, world.snow, this.play.flash].filter(Boolean)) if (o.visible) { extra.push(o); o.visible = false; }
     const lods = [];
@@ -146,6 +148,12 @@ export class FixedCams {
     this.bg.visible = bgWas;
     c.key = this.stateKey();
   }
+  /** un bloque movió, mostró u ocultó algo: deja de estar pintado en los fondos y se dibuja aparte */
+  cambia(g) {
+    const i = this.statics ? this.statics.indexOf(g) : -1; if (i < 0) return;
+    this.statics.splice(i, 1); g.userData.fondo = false; g.visible = !g.userData.hidden;
+    if (this.cams.length) this.invalidate();
+  }
   /** obliga a rehornear los fondos (se llama cuando una luz se enciende, se apaga o se mueve) */
   invalidate() {
     for (const c of this.cams) c.key = '';
@@ -156,7 +164,7 @@ export class FixedCams {
     this.active = c;
     this.bgMat.uniforms.tColor.value = c.rt.texture; this.bgMat.uniforms.tDepth.value = c.rt.depthTexture;
     this.bg.visible = true;
-    for (const g of this.statics) g.visible = false;
+    for (const g of this.statics) { if (g.visible) g.userData.fondo = true; g.visible = false; }   // está pintado en el fondo: no se dibuja, pero sigue ahí
     this.avatar.visible = true;
     if (!this.holding) this.ctrlYaw = this.camYaw(c);
     document.getElementById('hands')?.style.setProperty('visibility', 'hidden');
@@ -165,7 +173,7 @@ export class FixedCams {
   exit() {
     if (!this.active) return;
     this.active = null; this.bg.visible = false; this.avatar.visible = false;
-    for (const g of this.statics) if (g.userData.entity?.visible !== false) g.visible = true;
+    for (const g of this.statics) { g.userData.fondo = false; if (g.userData.entity?.visible !== false && !g.userData.hidden) g.visible = true; }
     document.getElementById('hands')?.style.removeProperty('visibility');
     this.play.el.cross?.style.removeProperty('visibility');
   }
@@ -205,8 +213,17 @@ export class FixedCams {
     this.walk += dt * (2 + sp * 2.2);
     const sw = Math.sin(this.walk) * Math.min(1, sp / 3) * 0.7;
     rig.hipL.rotation.x = sw; rig.hipR.rotation.x = -sw; rig.shL.rotation.x = -sw * 0.8; rig.shR.rotation.x = sw * 0.8;
+    this.brazo(rig, P);
     const crouch = P.height < 1.6; a.scale.y = crouch ? 0.65 : 1;
     rig.torso.position.y = 1.18 + Math.abs(Math.cos(this.walk)) * 0.03 * Math.min(1, sp / 3);
+  }
+  /** brazo derecho: apunta al disparar y baja el arma de un golpe al pegar */
+  brazo(rig, P) {
+    const w = P.inventory?.weapon, tiro = w?.w.anim === 'shoot', an = P.hands?.anim, n = an?.name || '';
+    rig.arma.visible = !!w;
+    if (w && this._arma !== w) { this._arma = w; const largo = tiro ? (w.w.ammo === 'balas' ? 0.26 : 0.62) : Math.min(0.9, (w.w.range - 1.2) * 0.8 + 0.2); rig.arma.scale.y = largo; rig.arma.position.y = -0.68 - largo / 2; rig.arma.material.color.set(tiro ? 0x2c3038 : 0xaab4be); }
+    if (tiro && P.fireCd > -1.2) { rig.shR.rotation.x = -1.5 - Math.max(0, P.fireCd) * 0.5; if (w.w.ammo !== 'balas') rig.shL.rotation.x = -1.3; }
+    else if (an && /punch|stab|slash|smash/.test(n)) { const k = Math.min(1, an.t / an.def.dur), s = Math.sin(k * Math.PI); (n === 'punchL' ? rig.shL : rig.shR).rotation.x = -0.4 - s * 1.5; }
   }
   // después de colocar la cámara en 1ª persona: la sustituye por la fija
   applyCamera(cam) {

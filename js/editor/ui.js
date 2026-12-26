@@ -33,7 +33,7 @@ import { assets as assetLib } from '../core/assets.js';
 import { mapRef, parseLatLon } from '../map/georef.js';
 import { exportGLB, deliverFile, EXPORT_DEFAULTS } from './exporter.js';
 import { ITEMS, CATEGORIES, itemIconURL } from '../game/items.js';
-import { ELEMENTOS, NPC_DEFAULTS, tieneOriginal } from '../core/elementos.js';
+import { ELEMENTOS, NPC_DEFAULTS, tieneOriginal, ENEMIGO_COLORES } from '../core/elementos.js';
 import { VEHICLE_KINDS, CAR_COLORS } from '../game/vehicles.js';
 import { MISSION_KINDS, LIFE_DEFAULTS, MISSION_DEFAULTS } from '../play/citylife.js';
 import { COMPONENTS, physicsGroup, spriteGroup, audioGroup, playerGroup, componentCard, renderParticles, renderEvents, renderFsm, renderAnimation } from './components.js';
@@ -579,6 +579,8 @@ export class UI {
         cell('Munición inicial', num(gm.ammo, (v) => setG('ammo', Math.max(0, Math.round(v))), 5)),
         cell('Estamina máxima', num(gm.staminaMax, (v) => setG('staminaMax', Math.max(1, v)), 5)),
         cell('Recoger al pasar', chk(gm.autoPickup !== false, (v) => setG('autoPickup', v))),
+        cell('Las escenas recuerdan lo que pasó', chk(!!gm.recordar, (v) => setG('recordar', v))),
+        h('div', { class: 'gf' }, 'Al volver a una escena siguen abiertas las puertas, tomados los objetos y caídos los enemigos. Actívalo en todas las escenas que se conecten.'),
         cell('Objetos iniciales', txt(gm.startItems, (v) => setG('startItems', v), 'ej: cuchillo, venda:2')),
         h('div', { class: 'gf' }, 'Por defecto empiezas sin nada. Ids disponibles: comando items en la consola.'),
         h('div', { class: 'gf' }, 'Velocidad, saltos, deslizamiento, escalada y cámara están en el Spawn › Controlador del jugador.'),
@@ -992,12 +994,15 @@ export class UI {
       body.append(group('▣ Collider', cell('Sólido', chk(d.solid, (v) => { d.solid = v; upd(); })), d.type === 'rampa' ? h('div', { class: 'gf' }, 'Rampa caminable (rota solo en Y).') : null));
     }
     if (d.type === 'spawn') body.append(playerGroup(this, d, upd));
-    if (d.type === 'enemigo' || d.type === 'sprite') body.append(spriteGroup(this, d, upd));
+    if ((d.type === 'enemigo' && d.enemy.cuerpo !== 'persona') || d.type === 'sprite') body.append(spriteGroup(this, d, upd));
     if (d.type === 'enemigo') body.append(group('👹 Enemigo',
       cell('Vida', num(d.enemy.hp, (v) => { d.enemy.hp = v; upd(); }, 1)),
       cell('Velocidad', num(d.enemy.speed, (v) => { d.enemy.speed = v; upd(); }, 0.1)),
       cell('Daño', num(d.enemy.damage, (v) => { d.enemy.damage = v; upd(); }, 1)),
-      cell('Visión', num(d.enemy.range, (v) => { d.enemy.range = v; upd(); }, 1), h('span', { class: 'val' }, 'm'))));
+      cell('Visión', num(d.enemy.range, (v) => { d.enemy.range = v; upd(); }, 1), h('span', { class: 'val' }, 'm')),
+      cell('Cuerpo', select([{ value: '', label: 'Dibujo (imagen)' }, { value: 'persona', label: 'Persona 3D' }], d.enemy.cuerpo || '', (v) => { d.enemy.cuerpo = v; d.scl = v ? [1, 1, 1] : [1.4, 1.8, 1]; upd(true); this.renderInspector(); })),
+      ...(d.enemy.cuerpo === 'persona' ? [['Ropa', 'ropa'], ['Pantalón', 'pantalon'], ['Piel', 'piel'], ['Pelo', 'pelo']].map(([l, k]) => cell(l, color(d.enemy[k] || ENEMIGO_COLORES[k], (v) => { d.enemy[k] = v; upd(true); }))) : []),
+      cell('Voz', select([{ value: '', label: 'Demonio' }, { value: 'zombi', label: 'Quejidos' }], d.enemy.voz || '', (v) => { d.enemy.voz = v; upd(); }))));
     if (d.type === 'npc') {
       const N = (d.npc = { ...NPC_DEFAULTS, ...(d.npc || {}) }), n = (k, max, paso) => num(N[k], (v) => { N[k] = Math.max(0, Math.min(max, v)); upd(); }, paso), piel = (k) => color(N[k], (v) => { N[k] = v; upd(true); });
       body.append(group('🧑 NPC',

@@ -11,6 +11,7 @@ export const CATEGORIES = {
   municion:   { label: 'Munición',    color: '#e0e0e0', icon: '▮' },
 };
 
+// fueraMapa: no aparece repartido al azar por la ciudad (solo donde lo pongas)
 // use: equip | heal | stamina | buff | key | throw | toggle | random | examine | sound | ammo
 export const ITEMS = {
   // ---- armas cortopunzantes y contundentes ----
@@ -25,6 +26,8 @@ export const ITEMS = {
   martillo:      { name: 'Martillo', cat: 'arma', use: 'equip', w: { dmg: 2, range: 1.7, cd: 0.62, anim: 'smash' }, desc: 'Golpe seco hacia abajo.' },
   llave_inglesa: { name: 'Llave inglesa', cat: 'arma', use: 'equip', w: { dmg: 1.4, range: 1.8, cd: 0.5, anim: 'smash' }, desc: 'Pesada en la punta.' },
   escopeta:      { name: 'Escopeta', cat: 'arma', use: 'equip', w: { dmg: 3, range: 40, cd: 0.75, anim: 'shoot', ammo: 'cartuchos' }, desc: 'Necesita cartuchos. Muy ruidosa.' },
+  pistola:       { name: 'Pistola', fueraMapa: true, cat: 'arma', use: 'equip', w: { dmg: 1, range: 40, cd: 0.5, anim: 'shoot', ammo: 'balas', tiro: 1 }, desc: 'Necesita balas. Cada tiro cuenta.' },
+  recortada:     { name: 'Escopeta recortada', fueraMapa: true, cat: 'arma', use: 'equip', w: { dmg: 4, range: 40, cd: 1.0, anim: 'shoot', ammo: 'cartuchos', tiro: 4 }, desc: 'Golpea como cuatro tiros de pistola.' },
   // ---- potenciadores (temporales) ----
   botas:         { name: 'Botas veloces', cat: 'powerup', use: 'buff', fx: { effect: 'velocidad', mult: 1.45, dur: 30 }, desc: '+45% de velocidad por 30 s.' },
   resorte:       { name: 'Resorte', cat: 'powerup', use: 'buff', fx: { effect: 'salto', mult: 1.5, dur: 30 }, desc: 'Saltos 50% más altos por 30 s.' },
@@ -42,12 +45,14 @@ export const ITEMS = {
   pastillas:     { name: 'Pastillas', cat: 'consumible', use: 'heal', hp: 25, stack: 4, desc: 'Recupera 25 de salud.' },
   manzana:       { name: 'Manzana', cat: 'consumible', use: 'heal', hp: 10, stack: 5, desc: 'Crujiente. +10 de salud.' },
   lata_comida:   { name: 'Lata de comida', cat: 'consumible', use: 'heal', hp: 20, stack: 3, desc: 'Fría, pero sirve. +20 de salud.' },
+  boldo:         { name: 'Hojas de boldo', fueraMapa: true, cat: 'consumible', use: 'heal', hp: 30, stack: 3, desc: 'Remedio de la costa. +30 de salud.' },
   energetica:    { name: 'Bebida energética', cat: 'consumible', use: 'stamina', amount: 100, stack: 3, desc: 'Llena la estamina al instante.' },
   // ---- llaves ----
   llave_dorada:  { name: 'Llave dorada', cat: 'llave', use: 'key', varName: 'llaves', desc: 'Abre la puerta de la salida.' },
   llave_roja:    { name: 'Llave roja', cat: 'llave', use: 'key', varName: 'llave_roja', desc: 'Abre puertas rojas.' },
   llave_azul:    { name: 'Llave azul', cat: 'llave', use: 'key', varName: 'llave_azul', desc: 'Abre puertas azules.' },
   tarjeta:       { name: 'Tarjeta de acceso', cat: 'llave', use: 'key', varName: 'tarjeta', desc: 'Banda magnética gastada.' },
+  fusible:       { name: 'Fusible', cat: 'llave', use: 'key', desc: 'Para un generador.' },
   // ---- arrojadizos ----
   botella:       { name: 'Botella', cat: 'arrojadizo', use: 'throw', th: { kind: 'botella', dmg: 0.6 }, stack: 4, desc: 'Lánzala: se rompe y distrae.' },
   petardo:       { name: 'Petardo', cat: 'arrojadizo', use: 'throw', th: { kind: 'petardo', dmg: 3, radius: 3.5 }, stack: 5, desc: 'Explota al caer.' },
@@ -68,6 +73,7 @@ export const ITEMS = {
   cubo:          { name: 'Cubo de colores', cat: 'curiosidad', use: 'random', msgs: ['Lo giras un rato… sin éxito.', '¡Una cara completa!', 'Peor que antes.'], snd: 'interruptor', desc: 'Rompecabezas de bolsillo.' },
   // ---- munición ----
   cartuchos:     { name: 'Cartuchos', cat: 'municion', use: 'ammo', stack: 40, desc: 'Munición para la escopeta.' },
+  balas:         { name: 'Balas', fueraMapa: true, cat: 'municion', use: 'ammo', stack: 60, desc: 'Munición para la pistola.' },
 };
 export const ITEM_IDS = Object.keys(ITEMS);
 export const itemDef = (id) => ITEMS[id] || null;
@@ -94,6 +100,11 @@ const PAINT = {
   martillo: c => { line(c, 7, 21, 13, 8, wood, 2); px(c, steel, 8, 4, 11, 5); px(c, dark, 8, 8, 11, 1); },
   llave_inglesa: c => { line(c, 6, 19, 15, 9, steel, 3); circ(c, 16, 7, 4, steel); px(c, '#00000000'); c.clearRect(15, 3, 3, 4); },
   escopeta: c => { px(c, dark, 3, 9, 15, 3); px(c, steel, 3, 9, 15, 1); px(c, wood, 15, 11, 7, 4); px(c, wood2, 16, 11, 5, 2); px(c, dark, 12, 12, 2, 4); },
+  pistola: c => { px(c, dark, 4, 7, 16, 5); px(c, steel, 4, 7, 16, 1); px(c, '#4a3426', 4, 12, 5, 8); px(c, dark, 10, 12, 3, 3); },
+  recortada: c => { px(c, dark, 3, 9, 13, 4); px(c, steel, 3, 9, 13, 1); px(c, wood, 15, 10, 6, 4); px(c, wood, 18, 13, 3, 5); px(c, dark, 13, 13, 2, 3); },
+  boldo: c => { line(c, 12, 21, 12, 8, '#5a7a3a', 1); circ(c, 8, 9, 3, '#4f8a4a'); circ(c, 16, 9, 3, '#5f9a55'); circ(c, 12, 5, 3, '#6fae62'); circ(c, 9, 15, 2, '#4f8a4a'); circ(c, 15, 15, 2, '#5f9a55'); },
+  fusible: c => { px(c, steel, 5, 9, 4, 7, 15, 9, 4, 7); px(c, '#cfe6f0', 9, 10, 6, 5); line(c, 9, 12, 14, 12, '#d96a2b'); },
+  balas: c => { for (let i = 0; i < 4; i++) { px(c, gold, 4 + i * 4, 10, 3, 9); px(c, wood2, 4 + i * 4, 6, 3, 4); } },
   botas: c => { px(c, '#3a7aff', 6, 6, 6, 10); px(c, '#3a7aff', 6, 14, 12, 5); px(c, '#ffffff', 6, 18, 12, 2); px(c, '#9cc8ff', 7, 7, 2, 7); line(c, 1, 10, 4, 10, '#5affc8'); line(c, 2, 14, 4, 14, '#5affc8'); },
   resorte: c => { for (let i = 0; i < 6; i++) line(c, 6, 5 + i * 3, 18, 6 + i * 3, i % 2 ? steel : blade, 2); px(c, red, 5, 20, 14, 2); },
   pluma: c => { line(c, 6, 20, 17, 4, '#ffffff', 2); for (let i = 0; i < 7; i++) line(c, 9 + i, 16 - i * 2, 14 + i, 17 - i * 2, '#dff6ff'); line(c, 5, 21, 7, 19, '#888'); },

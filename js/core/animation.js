@@ -243,7 +243,7 @@ export class Animator {
   constructor(g, d) { this.g = g; this.d = d; this.clip = null; this.capas = false; this.time = 0; this.playing = false; this.speed = 1; this.base = null; }
   play(name) {
     const an = this.d.animator; if (!an?.clips?.length) return false;
-    this.base = snapshot(this.g);
+    this.base = snapshot(this.g); this.mueve = (an.clips || []).some(c => c.tracks?.pos?.length);
     if (name === CAPAS || (!name && an.capas?.length)) { this.capas = true; this.clip = null; this.time = 0; this.playing = true; return true; }
     const clip = clipDe(an, name) || (name ? null : an.clips[0]);
     if (!clip) return false;
@@ -254,6 +254,7 @@ export class Animator {
     if (!this.playing) return;
     const an = this.d.animator; if (!an) return;
     this.time += dt * this.speed;
+    if (!this.mueve && this.base) this.base.pos = this.g.position.toArray();   // ningún clip la mueve: no deshace lo que hizo un bloque
     if (this.capas) {
       const todasRepiten = (an.capas || []).every(c => clipDe(an, c.clip)?.loop !== false);
       const dur = duracion(an);

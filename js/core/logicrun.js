@@ -5,9 +5,12 @@ import { EVENT_ACTIONS } from './events.js';
 import { dataIns, outsOf } from './logic.js';
 import { J_LEER } from './jugador.js';
 import { EL_LEER } from './elementos.js';
+import { S_DATOS } from './sucesos.js';
 import { DATOS, conversion, valorDe, compilarCondicion } from './logicdata.js';
 
-const LEER = { ...J_LEER, ...EL_LEER };
+/** disparador → { salida: [tipo, función] } */
+const LEER = { ...S_DATOS };
+for (const [t, lee] of Object.entries({ ...J_LEER, ...EL_LEER })) LEER[t] = typeof lee === 'function' ? { 'Daño': ['num', lee] } : lee;
 export const TOPE_PASOS = 4000;   // bloques por cuadro antes de cortar un círculo sin Esperar
 
 /** prepara el grafo G del objeto g. Devuelve { nodos: Map id → bloque listo, vars } */
@@ -50,9 +53,9 @@ export function prepararGrafo(E, g, G) {
       if (conv) return de === tipo ? get : () => conv(get());
       E.avisar(`"${d.name}": un cable de datos no calza con la entrada "${k}"`);
     }
-    if (c?.n.k === 'cuando' && LEER[c.n.t]) {   // dato que trae el propio disparador (cuánto daño…)
-      const lee = LEER[c.n.t], P = E.ctx.play, conv = conversion('num', tipo);
-      if (conv) return tipo === 'num' ? () => lee(P, g) : () => conv(lee(P, g));
+    if (c?.n.k === 'cuando' && LEER[c.n.t]?.[f[1]]) {   // dato que trae el propio disparador (cuánto daño, a quién…)
+      const [de, lee] = LEER[c.n.t][f[1]], P = E.ctx.play, conv = conversion(de, tipo);
+      if (conv) return tipo === de ? () => lee(P, g) : () => conv(lee(P, g));
     }
     if (tipo === 'obj') { const o = E.refObjeto(escrito, g); return () => o; }
     if (typeof escrito === 'string' && escrito.includes('{')) return tipo === 'text' ? () => E.text(escrito, L) : () => valorDe(tipo, E.text(escrito, L));
@@ -101,7 +104,7 @@ export function prepararGrafo(E, g, G) {
     switch (n.t) {
       case 'si': { const f = condicion(n, 'cond'), si = S['Sí'], no = S['No']; return () => seguir(f() ? si : no); }
       case 'esperar': { const seg = entrada(n, 'seg', 'num', p.seg), luego = () => seguir(S['▶']); return () => E.esperar(seg(), luego); }
-      case 'una_vez': { let paso = false; return () => { if (paso) return; paso = true; seguir(S['▶']); }; }
+      case 'una_vez': return () => { if (c.paso) return; c.paso = true; seguir(S['▶']); };
       case 'azar': { const con = ['A', 'B', 'C'].filter(o => S[o].length); return () => { if (con.length) seguir(S[con[Math.floor(Math.random() * con.length)]]); }; }
       case 'repetir': {
         const veces = entrada(n, 'veces', 'num', p.veces), cada = entrada(n, 'cada', 'num', p.cada), una = S['Cada vez'], fin = S['Al terminar'];

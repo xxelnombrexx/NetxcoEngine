@@ -1,7 +1,7 @@
 // NPC (v3.24): personaje que no pelea. El motor sabe esperar, caminar, mirar, hablar, seguir y huir;
 // cuándo hace cada cosa lo deciden los bloques de su lógica (core/elementos.js).
 import { NPC_DEFAULTS } from '../core/elementos.js';
-import { andarPersona } from '../game/personas.js';
+import { andarPersona, tumbar } from '../game/personas.js';
 
 const LEJOS = 90, PASO = 0.45;   // más allá de 90 m se queda quieto (ahorra trabajo al celular)
 const gira = (de, a, k) => { const d = Math.atan2(Math.sin(a - de), Math.cos(a - de)); return de + d * k; };
@@ -11,7 +11,7 @@ export class Npc {
     this.P = P; this.g = g; this.d = d; this.c = { ...NPC_DEFAULTS, ...(d.npc || {}) };
     this.base = g.position.clone(); this.dest = g.position.clone();
     this.estado = 'quieto'; this.t = 0; this.vel = this.c.velocidad; this.cerca = false; this.nFrase = 0;
-    this.atasco = 0; this.fase = 0; this.paso = 0; this.persona = g.children.find(o => o.userData.legs) || null;
+    this.atasco = 0; this.fase = 0; this.paso = 0; this.caido = 0; this.persona = g.children.find(o => o.userData.legs) || null;
   }
   avisa(t) { this.P.events.trigger(this.g, t); }
   ir(estado, vel) { this.estado = estado; if (vel !== undefined) this.vel = vel; this.atasco = 0; }
@@ -44,6 +44,9 @@ export class Npc {
   update(dt) {
     const g = this.g, P = this.P;
     if (!g.visible || g.userData.hidden) return;
+    const cae = this.estado === 'caido' ? 1 : 0;   // tendido en el suelo
+    if (this.caido !== cae) { this.caido += Math.sign(cae - this.caido) * Math.min(Math.abs(cae - this.caido), dt * 2.5); tumbar(g, this.caido); }
+    if (cae) return;
     const dx = P.pos.x - g.position.x, dz = P.pos.z - g.position.z, dist = Math.hypot(dx, dz);
     if (dist > LEJOS) return;
     this.paso = 0;
@@ -62,6 +65,7 @@ export class Npc {
         if ((this.t -= dt) <= 0) { this.estado = 'quieto'; this.cerca = false; this.avisa('n_calla'); break; }   // si sigues ahí, vuelve a notarte
       // falls through
       case 'mira': if (dist > 0.1) g.rotation.y = gira(g.rotation.y, Math.atan2(-dx, -dz), 1 - Math.exp(-7 * dt)); break;
+      case 'ruta': P.rutas.pasoNpc(this, dt); break;
       case 'sigue': if (dist > 1.9) this.andar(dx, dz, dt); else g.rotation.y = gira(g.rotation.y, Math.atan2(-dx, -dz), 1 - Math.exp(-7 * dt)); break;
       case 'huye': {
         const v = this.vel; this.vel = v * 3; this.atasco = this.andar(-dx, -dz, dt) ? 0 : this.atasco + dt; this.vel = v;

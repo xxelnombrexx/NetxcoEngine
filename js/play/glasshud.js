@@ -118,7 +118,7 @@ export class GlassHUD {
       this.equipIcon.style.visibility = wid ? 'visible' : 'hidden';
       if (wid) this.equipIcon.src = itemIconURL(wid);
     }
-    P.el.ammo.textContent = wid === 'escopeta' ? `${inv.count('cartuchos')}` : '';
+    P.el.ammo.textContent = inv.weapon?.w?.ammo ? `${inv.count(inv.weapon.w.ammo)}` : '';
     // potenciadores
     const keys = Object.keys(inv.effects).sort().join();
     if (keys !== this._bk) {

@@ -32,7 +32,7 @@ export function playerGroup(ui, d, upd) {
     c.climb !== 'no' ? n('climbSpeed', 0.1, 0.2) : null, c.climb !== 'no' ? n('climbCost', 1) : null, c.climb !== 'no' ? b('wallJump', 'Salto desde la pared') : null,
     b('dash', 'Dash en el aire'), c.dash ? n('dashForce', 0.5, 1) : null, c.dash ? n('dashCount', 1, 1) : null,
     b('fallDamage', 'Daño por caída'), c.fallDamage ? n('fallSafe', 0.5, 1) : null,
-    h('div', { class: 'sub' }, 'Cámara'), n('lookSmooth', 1), n('sens', 0.05, 0.1), n('bob', 0.1), n('tilt', 0.1), n('fovKick', 1), n('weight', 0.1, 0.2),
+    h('div', { class: 'sub' }, 'Cámara'), n('lookSmooth', 1), n('sens', 0.05, 0.1), n('bob', 0.1), n('tilt', 0.1), n('fovKick', 1), n('weight', 0.1, 0.2), n('apuntar', 5),
     h('div', { class: 'gf' }, 'Controles: ⤒ saltar (también salto en pared) · ⤓ agacharse / deslizarse corriendo · » correr (en el aire: dash) · empuja hacia una pared en el aire para agarrarte. Arrastra el dedo sobre cualquier botón para seguir apuntando.'),
   ];
   return group('🏃 Controlador del jugador', ...cells);

@@ -1,5 +1,5 @@
 // GameObjects: datos serializables (JSON) -> objetos 3D
-import { NPC_DEFAULTS, ponerLogica } from './elementos.js';
+import { NPC_DEFAULTS, ponerLogica, ENEMIGO_COLORES } from './elementos.js';
 import { buildPersona } from '../game/personas.js';
 import { threeMaterial, ensureMats, objectMaterials } from './materials.js';
 import { buildVehicleMesh, VEHICLE_DEFAULTS } from '../game/vehicles.js';
@@ -273,7 +273,10 @@ export async function buildVisual(g, d) {
     case 'npc':
       if (!d.asset) { g.add(buildPersona({ ...NPC_DEFAULTS, ...(d.npc || {}) })); break; }
     // falls through (con una imagen propia se dibuja como sprite)
-    case 'enemigo': case 'pickup': case 'sprite': {
+    case 'enemigo':
+      if (d.type === 'enemigo' && d.enemy?.cuerpo === 'persona') { g.add(buildPersona({ ...ENEMIGO_COLORES, ...d.enemy, brazos: true })); break; }
+    // falls through
+    case 'pickup': case 'sprite': {
       const sp = { ...SPRITE_DEFAULTS, ...(d.sprite || {}) };
       let src = null;
       if (d.asset && d.type !== 'pickup') {

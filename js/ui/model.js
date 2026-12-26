@@ -52,6 +52,7 @@ export const UI_ACTIONS = {
   variable:  { label: 'Variable (=, +, -)', params: ['nombre', 'op', 'valor'] },
   sonido:    { label: 'Reproducir sonido', params: ['sonido'] },
   comando:   { label: 'Comando de consola', params: ['comando'] },
+  cargar_partida: { label: 'Cargar la partida guardada' },
   salir:     { label: 'Salir del juego' },
 };
 // valores enlazables: barras, deslizadores y casillas

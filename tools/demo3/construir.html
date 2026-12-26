@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Construir la noche larga</title>
+<script type="importmap">
+{ "imports": { "three": "../../lib/three/build/three.module.js", "three/addons/": "../../lib/three/addons/" } }
+</script>
+<style>body{background:#0d1217;color:#cfe0ea;font:13px ui-monospace,monospace;padding:16px;white-space:pre-wrap}</style></head>
+<body><div id="log">Construyendo…
+</div>
+<script type="module">
+const log = document.getElementById('log');
+window.nxPaso = (t) => { log.textContent += t + '\n'; };
+try {
+  const { construirNoche } = await import('./build.js');
+  const r = await construirNoche();
+  window.__demo = r;
+  log.textContent += `\nLISTO · proyecto ${r.id}\n${JSON.stringify(r.stats)}\n`;
+  document.title = 'listo';
+} catch (e) { log.textContent += '\nERROR: ' + (e?.stack || e) + '\n'; document.title = 'error'; }
+</script></body></html>

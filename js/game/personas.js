@@ -20,15 +20,20 @@ export function buildPersona(o = null) {
   PED_MAT ||= r32Material(new THREE.MeshLambertMaterial({ vertexColors: true }), { affine: false });
   PED_MAT.userData.sharedMat = true;   // lo comparten todas: no se libera al borrar una
   const skin = o ? o.piel : pick(SKIN), shirt = o ? o.ropa : pick(SHIRT), pants = o ? o.pantalon : pick(PANTS), hair = o ? o.pelo : pick(HAIR);
+  const alza = !!o?.brazos;   // brazos aparte, estirados hacia adelante
   const body = mergeGeometries([
-    colorBox(0.46, 0.6, 0.26, 0, 1.12, 0, shirt), colorBox(0.13, 0.56, 0.15, -0.3, 1.12, 0, shirt), colorBox(0.13, 0.56, 0.15, 0.3, 1.12, 0, shirt),
-    colorBox(0.11, 0.12, 0.12, -0.3, 0.8, 0, skin), colorBox(0.11, 0.12, 0.12, 0.3, 0.8, 0, skin),
+    colorBox(0.46, 0.6, 0.26, 0, 1.12, 0, shirt),
+    ...(alza ? [] : [colorBox(0.13, 0.56, 0.15, -0.3, 1.12, 0, shirt), colorBox(0.13, 0.56, 0.15, 0.3, 1.12, 0, shirt), colorBox(0.11, 0.12, 0.12, -0.3, 0.8, 0, skin), colorBox(0.11, 0.12, 0.12, 0.3, 0.8, 0, skin)]),
     colorBox(0.26, 0.28, 0.26, 0, 1.58, 0, skin), colorBox(0.28, 0.09, 0.28, 0, 1.74, 0.01, hair), colorBox(0.4, 0.12, 0.24, 0, 0.86, 0, pants),
   ]);
   const leg = colorBox(0.17, 0.8, 0.19, 0, -0.4, 0, pants);
   const g = new THREE.Group(), b = new THREE.Mesh(body, PED_MAT), l1 = new THREE.Mesh(leg, PED_MAT), l2 = new THREE.Mesh(leg, PED_MAT);
   l1.position.set(-0.11, 0.82, 0); l2.position.set(0.11, 0.82, 0);
   g.add(b, l1, l2); g.userData.legs = [l1, l2];
+  if (alza) {
+    const br = mergeGeometries([colorBox(0.13, 0.5, 0.15, 0, -0.2, 0, shirt), colorBox(0.11, 0.2, 0.12, 0, -0.55, 0, skin)]);
+    g.userData.brazos = [-0.3, 0.3].map((x, i) => { const m = new THREE.Mesh(br, PED_MAT); m.position.set(x, 1.36, 0); m.rotation.x = i ? 1.25 : 1.05; g.add(m); return m; });
+  }
   return g;
 }
 /** mueve las piernas y el cuerpo según la velocidad. Devuelve la fase nueva */
@@ -38,3 +43,5 @@ export function andarPersona(g, fase, vel, dt) {
   g.children[0].position.y = Math.abs(Math.cos(fase)) * 0.04 * vel;
   return fase;
 }
+/** deja a una persona de pie (0) o tendida de espaldas (1) */
+export function tumbar(g, k) { const p = g.children.find(o => o.userData.legs); if (!p) return; p.rotation.x = k * k * Math.PI / 2; p.position.y = k * 0.14; }

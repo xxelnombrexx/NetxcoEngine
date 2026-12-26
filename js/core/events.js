@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { prepararGrafo, TOPE_PASOS } from './logicrun.js';
 import { J_ACCIONES, J_EVENTOS, hacerJugador } from './jugador.js';
 import { EL_ACCIONES, EL_EVENTOS, hacerElemento } from './elementos.js';
-import { JUGADOR, LECTURAS, aNum, aTexto, compilarCondicion, declaradas, nombresUsados, valorDe } from './logicdata.js';
+import { S_ACCIONES, S_EVENTOS } from './sucesos.js';
+import { JUGADOR, LECTURAS, aNum, aTexto, compilarCondicion, declaradas, nombresUsados, posDe, valorDe } from './logicdata.js';
 
 export const EVENT_TRIGGERS = {
   inicio:   'Al iniciar la partida',
@@ -33,6 +34,8 @@ export const EVENT_TRIGGERS = {
   ...J_EVENTOS,
   // v3.24: lo que les pasa a los demás elementos
   ...EL_EVENTOS,
+  // v3.25: golpes, ruidos, lo que hay delante y rutas (en cualquier elemento)
+  ...S_EVENTOS,
 };
 export const EVENT_ACTIONS = {
   mensaje:    { label: 'Mostrar mensaje', params: ['texto'] },
@@ -54,13 +57,16 @@ export const EVENT_ACTIONS = {
   victoria:   { label: 'Ganar el nivel' },
   dar_objeto: { label: 'Dar objeto al jugador', params: ['objeto', 'cantidad'] },
   quitar_objeto: { label: 'Quitar objeto al jugador', params: ['objeto', 'cantidad'] },
-  escena:     { label: 'Cargar escena', params: ['escena'] },
+  escena:     { label: 'Cargar escena', params: ['escena', 'llegada'], help: 'Para aparecer en un lugar distinto del Spawn, escribe el nombre de un objeto de la otra escena.' },
+  guardar_partida: { label: 'Guardar la partida' },
+  cargar_partida:  { label: 'Cargar la partida guardada' },
   ui:         { label: 'Lienzo UI: mostrar/ocultar/alternar', params: ['accion', 'elemento'] },
   ui_texto:   { label: 'Lienzo UI: cambiar texto', params: ['elemento', 'texto'] },
   esperar:    { label: 'Esperar (segundos)', params: ['seg'] },
   video:      { label: 'Video', target: true, params: ['modo'] },
   ...J_ACCIONES,
   ...EL_ACCIONES,
+  ...S_ACCIONES,
 };
 const ZONE = ['entrar', 'salir', 'tocar', 'objeto_entra'];
 const KEY_ALIAS = { ' ': 'espacio', space: 'espacio', spacebar: 'espacio', intro: 'enter', return: 'enter', arrowup: 'arriba', arrowdown: 'abajo', arrowleft: 'izquierda', arrowright: 'derecha', escape: 'esc' };
@@ -75,7 +81,7 @@ export const EVENT_PRESETS = {
 export function emptyEvent() { return { on: 'usar', value: '', once: false, delay: 0, cond: '', actions: [{ do: 'mensaje', target: 'self', p: { texto: 'Hola' } }] }; }
 
 /** disparadores que hay que mirar en cada cuadro; los demás no gastan nada mientras esperan */
-const VIGILAR = ['entrar', 'salir', 'tocar', 'objeto_entra', 'tiempo', 'cada', 'cuadro', 'cerca', 'lejos', 've_jugador', 'fin_animacion', 'variable'];
+const VIGILAR = ['entrar', 'salir', 'tocar', 'objeto_entra', 'tiempo', 'cada', 'cuadro', 'cerca', 'lejos', 've_jugador', 'fin_animacion', 'variable', 'delante', 'libre'];
 const _pt = new THREE.Vector3(), _de = new THREE.Vector3(), _dir = new THREE.Vector3(), _hit = new THREE.Vector3(), _ray = new THREE.Ray();
 
 const VACIO = [];
@@ -107,11 +113,12 @@ export class EventSystem {
       if (!G?.nodes?.length) continue;
       const pr = prepararGrafo(this, g, G); this.grafos.set(d.id, pr);
       for (const n of G.nodes) if (n.k === 'cuando')
-        this.addHandler({ g, bloque: pr.nodos.get(n.id), L: pr.L, cond: n.t === 'variable' ? pr.condDe(n) : null, ev: { on: n.t, value: n.p?.value ?? '', once: !!n.p?.once, delay: 0, cond: '' } });
+        this.addHandler({ g, bloque: pr.nodos.get(n.id), L: pr.L, cond: n.t === 'variable' ? pr.condDe(n) : null, ev: { on: n.t, value: n.p?.value ?? '', once: !!n.p?.once, delay: 0, cond: '', p: n.p } });
     }
     for (const h of this.de('objeto_entra')) h.cands = this.candidates(h.ev.value, h.g, all);
     if (this.de('tecla').length) { this._key = (e) => this.key(e); addEventListener('keydown', this._key); }
     if (this.avisos.length) for (const a of this.avisos) this.ctx.app?.console?.log?.('⚠ Lógica · ' + a, 'warn');
+    this.ctx.play?.recuerdo?.aplicar(this);   // lo que ya había pasado en esta escena (antes de "Al iniciar")
     for (const h of this.de('inicio')) this.fire(h);
   }
   de(tipo) { return this.por[tipo] || VACIO; }
@@ -197,6 +204,54 @@ export class EventSystem {
 
   // eventos puntuales desde el juego
   trigger(g, type) { const hs = this.deObjeto.get(g)?.[type]; if (hs) for (let i = 0; i < hs.length; i++) this.fire(hs[i]); }
+  /** ¿este objeto es el que pide el bloque? (vacío = cualquiera, 'jugador', 'tag:…', 'nombre:…' o el nombre escrito) */
+  calza(ref, g, nombre = '') {
+    ref = String(ref || '').trim(); if (!ref) return true;
+    if (ref === 'jugador') return g === JUGADOR;
+    const d = g?.userData?.entity; if (!d) return ref === nombre;
+    return ref.startsWith('tag:') ? d.tag === ref.slice(4) : ref.startsWith('nombre:') ? d.name === ref.slice(7) : d.name === ref;
+  }
+  /** algo golpeó a algo. r: { que, de, dano, como, arma, punto, nombre } */
+  impacto(r) {
+    const pide = (h, quien) => (!h.ev.p?.como || h.ev.p.como === r.como) && this.calza(h.ev.value, quien, r.nombre);
+    if (r.que?.userData) {
+      const hs = this.deObjeto.get(r.que)?.golpe;
+      if (hs) { r.que.userData.golpe = r; for (let i = 0; i < hs.length; i++) if (pide(hs[i], r.de)) this.fire(hs[i]); }
+    }
+    if (r.de !== JUGADOR) return;
+    const hs = this.de('pega'); if (!hs.length) return;
+    this.ctx.play._pega = r;
+    for (let i = 0; i < hs.length; i++) if (pide(hs[i], r.que)) this.fire(hs[i]);
+  }
+  /** un ruido en un punto: lo oyen los que estén dentro de su alcance y del oído de cada uno */
+  ruido(punto, alcance, de) {
+    const hs = this.de('oye');
+    for (let i = 0; i < hs.length; i++) {
+      const h = hs[i], g = h.g; if (g === de || g.userData.hidden) continue;
+      if (posDe(this, g, _de).distanceTo(punto) > Math.min(h.n || 12, alcance)) continue;
+      const r = g.userData.ruido ||= { punto: new THREE.Vector3(), de: null }; r.punto.copy(punto); r.de = de; this.fire(h);
+    }
+  }
+  /** lo más cercano que hay delante de un objeto, en un pasillo de 1,4 m de ancho; null si está libre */
+  mirarDelante(h) {
+    const g = h.g, P = this.ctx.play, R = h.n || 4, ref = String(h.ev.p?.que || '').trim();
+    const fx = -Math.sin(g.rotation.y), fz = -Math.cos(g.rotation.y); let min = R, que = null;
+    const mira = (o, pos) => {
+      const dx = pos.x - g.position.x, dz = pos.z - g.position.z, a = dx * fx + dz * fz;
+      if (a > 0.05 && a < min && Math.abs(dx * fz - dz * fx) < 0.7 && Math.abs(pos.y - g.position.y) < 2.5) { min = a; que = o; }
+    };
+    const vivo = (o) => o !== g && (o.visible || o.userData.fondo) && !o.userData.hidden;
+    if (!ref || ref === 'jugador') mira(JUGADOR, P.pos);
+    if (ref && ref !== 'jugador') { h.cands ||= this.buscar(ref.includes(':') ? ref : 'nombre:' + ref, g); for (const o of h.cands) if (vivo(o)) mira(o, o.position); }
+    else if (!ref) {
+      for (const e of P.enemies) if (vivo(e.g) && !e.sm.is('muerto')) mira(e.g, e.g.position);
+      for (const n of P.npcs) if (vivo(n.g)) mira(n.g, n.g.position);
+      _ray.set(_de.set(g.position.x, g.position.y + 0.6, g.position.z), _dir.set(fx, 0, fz));
+      for (const b of P.colliders) { const o = P.boxOwner.get(b); if (o === g || b.containsPoint(_de) || !_ray.intersectBox(b, _hit)) continue; const d = _hit.distanceTo(_de); if (d < min) { min = d; que = o || null; } }
+    }
+    if (!que && min >= R) return null;
+    const r = g.userData.frente ||= { que: null, metros: 0 }; r.que = que; r.metros = min; return r;
+  }
   global(name) { for (const h of this.de('global')) if (h.ev.value === name) this.fire(h); }
   /** botón del Lienzo UI pulsado (por nombre; un disparador sin nombre responde a cualquiera) */
   uiButton(el) { const v = (x) => String(x || '').trim().toLowerCase(); for (const h of this.de('boton_ui')) if (!v(h.ev.value) || v(h.ev.value) === v(el?.name) || h.ev.value === el?.id) this.fire(h); }
@@ -261,7 +316,11 @@ export class EventSystem {
       case 'salud': play.setHp(play.hp + num('valor')); break;
       case 'teleport': { const [tx, ty, tz] = play.lugarLibre ? play.lugarLibre(num('x'), num('y'), num('z')) : [num('x'), num('y'), num('z')]; play.pos.set(tx, ty, tz); play.vel.set(0, 0, 0); break; }
       case 'victoria': play.fsm.go('victoria'); break;
-      case 'escena': if (p.escena) this.ctx.app.gotoScene(p.escena); else this.ctx.app.nextScene(); break;
+      case 'escena': if (p.escena) this.ctx.app.gotoScene(p.escena, { llegada: p.llegada || '' }); else this.ctx.app.nextScene(); break;
+      case 'guardar_partida': play.recuerdo.guardar(); break;
+      case 'cargar_partida': play.recuerdo.cargar(); break;
+      case 'golpear': for (const g of targets || []) if (g) play.golpearA(g, this.quien(self), num('dano', 1)); break;
+      case 'ruido': for (const g of targets || []) if (g) this.ruido(posDe(this, g, _pt).clone(), num('alcance', 12), g); break;
       case 'ui': if (p.elemento) play.canvas?.act(['mostrar', 'ocultar', 'alternar'].includes(p.accion) ? p.accion : 'alternar', p.elemento); break;
       case 'ui_texto': if (p.elemento) play.canvas?.setTextOf(p.elemento, p.texto || ''); break;
       case 'dar_objeto': if (p.objeto) { const n = Math.max(1, parseInt(p.cantidad) || 1); const left = play.inventory?.add(p.objeto, n) ?? n; if (left < n) play.hudG?.note(`+ ${p.objeto}`, p.objeto); } break;
@@ -308,11 +367,15 @@ export class EventSystem {
       }
       case 'video': { const v = g.userData.video; if (!v) break; if (p.modo === 'pausar') v.pause(); else { if (p.modo === 'reiniciar') v.currentTime = 0; v.play().catch(() => {}); } break; }
       case 'impulso': play.impulse(g, new THREE.Vector3(num('x'), num('y'), num('z'))); break;
+      case 'ruta': play.rutas.empezar(g, p.puntos, num('velocidad', 1.3), p.modo || 'vuelta'); break;
+      case 'ruta_parar': play.rutas.parar(g); break;
+      case 'ruta_seguir': play.rutas.seguir(g); break;
       case 'estado': g.userData.brain?.event('global', p.evento); break;
       case 'sonido': play.sound(g, p.sonido, num('volumen', 1)); break;
     }
     // si lo que cambió es una luz, los fondos prerenderizados de las cámaras fijas se rehornean
     if (g.userData.entity?.type === 'luz' && ['mostrar', 'ocultar', 'mover', 'volver', 'destruir'].includes(kind)) play.fixed?.invalidate();
+    else if (['mostrar', 'ocultar', 'destruir', 'mover', 'volver', 'ruta'].includes(kind)) { g.userData.suelto = true; play.fixed?.cambia(g); }
   }
 
   update(dt, playerPos) {
@@ -349,6 +412,11 @@ export class EventSystem {
         if (near && !h.near && on !== 'lejos') this.fire(h);
         if (!near && h.near && on === 'lejos') this.fire(h);
         h.near = near;
+      }
+      else if (on === 'delante' || on === 'libre') {   // se mira 8 veces por segundo
+        if (h.g.userData.hidden || (h.losT = (h.losT ?? Math.random() * 0.12) - dt) > 0) continue; h.losT = 0.12;
+        const hay = !!this.mirarDelante(h);
+        if (hay !== h.near) { h.near = hay; if (hay === (on === 'delante')) this.fire(h); }
       }
       else if (on === 'fin_animacion') {
         const an = h.g.userData.animator, playing = !!an?.playing;

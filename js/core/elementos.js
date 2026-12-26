@@ -6,6 +6,8 @@
 import { VEHICLE_KINDS } from '../game/vehicles.js';
 
 export const NPC_DEFAULTS = { velocidad: 1.3, radio: 6, espera: 3, cerca: 4, frase: '¡Hola!|Ten cuidado por ahí.', ropa: '#2f6fb5', pantalon: '#26314a', piel: '#d9a77c', pelo: '#3b2a1c' };
+/** colores del enemigo con cuerpo de persona */
+export const ENEMIGO_COLORES = { ropa: '#5a5648', pantalon: '#2b2c31', piel: '#8d9a7c', pelo: '#2a2620' };
 const carro = (campo) => (d) => VEHICLE_KINDS[d.vehicle?.kind]?.[campo] ?? VEHICLE_KINDS.sedan[campo];
 const TIPO_MISION = [['llegar', 'llegar al punto'], ['conducir', 'llegar en un vehículo'], ['escapar', 'escapar de la policía'], ['dinero', 'juntar dinero']];
 
@@ -83,12 +85,14 @@ export const EL_ACCIONES = {
   e_danar:     { label: 'Hacer daño a un enemigo', params: ['valor'], help: 'Activa "Al recibir daño" en ese enemigo.' },
   e_calmar:    { label: 'Volver a vigilar' },
   e_morir:     { label: 'Caer muerto' },
+  e_levantar:  { label: 'Levantarse de nuevo', params: ['valor'], help: 'Solo si había caído. El número es la vida con que vuelve.' },
   n_esperar:   { label: 'Esperar en el lugar', params: ['seg'], ctrl: { seg: 'espera' } },
   n_patrullar: { label: 'Caminar a otro punto', params: ['velocidad', 'radio'], ctrl: { velocidad: 'velocidad', radio: 'radio' }, help: 'Elige un punto al azar alrededor de donde lo pusiste.' },
   n_mirar:     { label: 'Mirar al jugador' },
   n_hablar:    { label: 'Hablar', params: ['frase'], ctrl: { frase: 'frase' }, help: 'Separa varias frases con | y dirá una distinta cada vez.' },
   n_seguir:    { label: 'Seguir al jugador', params: ['velocidad'], ctrl: { velocidad: 'velocidad' } },
   n_huir:      { label: 'Huir del jugador', params: ['velocidad'], ctrl: { velocidad: 'velocidad' }, help: 'Corre al triple de su velocidad hasta quedar lejos.' },
+  n_caer:      { label: 'Caer al suelo', help: 'Queda tendido hasta que otro bloque lo mueva.' },
   p_dar:       { label: 'Dar al jugador', params: ['que', 'cantidad'], ctrl: { que: 'kind', cantidad: 'amount' }, solo: true, help: 'Si al jugador no le cabe, se detiene aquí.' },
   p_quitar:    { label: 'Desaparecer del mapa', solo: true },
   o_guardar:   { label: 'Guardar en la mochila', params: ['cantidad'], ctrl: { cantidad: 'qty' }, solo: true, help: 'Si la mochila está llena, se detiene aquí.' },
@@ -180,12 +184,14 @@ const HACER = {
   e_danar: (P, e, p, num) => { P.hitEnemy(e, num('valor', 1)); },
   e_calmar: (P, e) => { if (vivo(e)) e.sm.go('idle'); },
   e_morir: (P, e) => { P.enemyDie(e); },
+  e_levantar: (P, e, p, num) => P.enemyRise(e, num('valor', 2)),
   n_esperar: (P, n, p) => n.esperar(numero(p.seg, n.c.espera)),
   n_patrullar: (P, n, p) => n.patrullar(numero(p.velocidad, n.c.velocidad), numero(p.radio, n.c.radio)),
   n_mirar: (P, n) => n.ir('mira'),
   n_hablar: (P, n, p) => n.hablar(p.frase ?? n.c.frase),
   n_seguir: (P, n, p) => n.ir('sigue', numero(p.velocidad, n.c.velocidad)),
   n_huir: (P, n, p) => n.ir('huye', numero(p.velocidad, n.c.velocidad)),
+  n_caer: (P, n) => n.ir('caido'),
   p_dar: (P, q, p) => P.pickupGive(q, numero(p.cantidad, q.d.pickup?.amount ?? 25)),
   p_quitar: (P, q) => { q.taken = true; q.g.visible = false; P.hud(); },
   o_guardar: (P, it, p) => { if (it.taken) return false; if (typeof p.cantidad === 'number') it.d.item.qty = Math.max(1, Math.round(p.cantidad)); return P.pickupObject(it, !!it.aMano); },

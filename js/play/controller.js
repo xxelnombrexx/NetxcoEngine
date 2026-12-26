@@ -13,7 +13,7 @@ export const CONTROLLER_DEFAULTS = {
   climb: 'todo', climbSpeed: 2.6, climbCost: 22, wallJump: true,
   dash: true, dashForce: 9, dashCount: 1, doubleJump: false,
   fallDamage: true, fallSafe: 17,
-  lookSmooth: 28, sens: 1, bob: 1, tilt: 1, fovKick: 10, weight: 1.3,
+  lookSmooth: 28, sens: 1, bob: 1, tilt: 1, fovKick: 10, weight: 1.3, apuntar: 0,
 };
 
 export const CONTROLLER_PRESETS = {
@@ -29,7 +29,7 @@ export const CONTROLLER_LABELS = {
   jumpBuffer: 'Memoria de salto (s)', slideBoost: 'Impulso al deslizar (×)', slideFriction: 'Roce al deslizar', mantleHeight: 'Altura para trepar (m)',
   climbSpeed: 'Velocidad al escalar', climbCost: 'Estamina al escalar (/s)', dashForce: 'Fuerza del dash', dashCount: 'Dashes en el aire',
   fallSafe: 'Caída segura (m/s)', lookSmooth: 'Suavizado de mirada (0 = directo)', sens: 'Sensibilidad', bob: 'Balanceo de cámara',
-  tilt: 'Inclinación de cámara', fovKick: 'Efecto de velocidad (FOV)', weight: 'Peso (aterrizajes)',
+  tilt: 'Inclinación de cámara', fovKick: 'Efecto de velocidad (FOV)', weight: 'Peso (aterrizajes)', apuntar: 'Ayuda para apuntar (°)',
 };
 
 const STAND = 1.7, CROUCH = 1.0, EYE_STAND = 1.58, EYE_CROUCH = 0.92, R = 0.35, STEP = 0.45;

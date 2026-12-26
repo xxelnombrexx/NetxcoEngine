@@ -47,7 +47,7 @@ import { registerFonts } from './ui/canvas.js';
 import { CajaNegra, cajaNegra } from './core/cajanegra.js';
 const _fwd = new THREE.Vector3();
 
-export const VERSION = '3.24';
+export const VERSION = '3.25';
 const DEFAULT_SETTINGS = { sky: '#1d2430', skyImage: '', fog: '#1d2430', fogDensity: 0.01, ambient: 0.6, retro: true, showFps: false, fogInEditor: false, quality: 'media', previewFx: true };
 
 class App {
@@ -291,16 +291,19 @@ class App {
   }
   setSceneProp(id, k, v) { const s = this.scenes.find(x => x.id === id); if (s) { s[k] = v; if (k === 'start') { delete s.start; this.proj.start = id; } this.saveLocal(true); this.emit('scenes'); } }
   // durante el juego: cambiar de escena con fundido (o abrirla, en el editor)
-  async gotoScene(ref, { carry = true } = {}) {
+  async gotoScene(ref, { carry = true, llegada = '', partida = null } = {}) {
     const sc = this.sceneById(ref);
     if (!sc) { const m = `No existe la escena "${ref}"`; if (this.playing) this.play.message(m, 2200); else toast(m); return false; }
     if (!this.playing) { await this.openScene(sc.id); return true; }
     if (this._going) return false;
-    this._going = true;
+    this._going = true; if (sc.kind === 'menu' && sc.settings?.game?.recordar) carry = false;   // al menú no se lleva la partida: se retoma con "Cargar partida"
     const fade = document.getElementById('scene-fade');
     fade.classList.add('on'); await new Promise(r => setTimeout(r, 260));
     try {
-      const keep = carry ? this.play.carryState() : null;
+      const keep = partida ? partida.lleva : carry ? this.play.carryState() : null;
+      if (partida) this.memoria = structuredClone(partida.memoria); else if (keep) this.play.recuerdo.anotar(); else this.memoria = {};
+      if (!carry) this.play._carry = null;   // de vuelta al menú: la partida siguiente empieza sin lo de la anterior
+      this.play._memoria = structuredClone(this.memoria || {}); this.play._llegada = partida ? { pos: partida.pos, yaw: partida.yaw } : llegada;
       this.play.stop();
       this.playSceneId = sc.id;
       await this.loadScene(sc);
@@ -308,7 +311,7 @@ class App {
       for (const g of this.objects.values()) this.applyVisibility(g);
       this.world.configure(this.settings, this.settings.game);
       await this.applySettings();
-      await this.play.start(keep);
+      await this.play.start(keep); this.play.recuerdo.llegar(this.play._llegada);
     } catch (e) { console.error(e); toast('Error al cargar la escena: ' + e.message, 4000); }
     fade.classList.remove('on');
     this._going = false;
@@ -531,7 +534,7 @@ class App {
     document.getElementById('play-ui').classList.remove('hidden');
     document.body.classList.remove('editing');
     if (startSc && startSc.id !== this.sceneId) { this.playSceneId = startSc.id; await this.loadScene(startSc); }
-    this._playData = this.serialize();
+    this._playData = this.serialize(); this.memoria = {}; this.play._memoria = null; this.play._llegada = '';
     for (const g of this.objects.values()) this.applyVisibility(g);
     this.world.configure(this.settings, this.settings.game);
     await this.applySettings();

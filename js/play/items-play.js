@@ -4,6 +4,7 @@ import { conGrafo } from '../core/elementos.js';
 import { mando } from '../core/gamepad.js';
 import * as THREE from 'three';
 import { ITEMS, CATEGORIES, itemDef, itemTexture } from '../game/items.js';
+import { JUGADOR } from '../core/logicdata.js';
 import { Inventory } from '../game/inventory.js';
 import { defaultData, buildObject, disposeObject } from '../core/gameobject.js';
 import { Hands } from './hands.js';
@@ -34,7 +35,7 @@ export const ItemPlay = {
     for (const part of String(this.game.startItems || '').split(',').map(s => s.trim()).filter(Boolean)) {
       const [id, n] = part.split(':'); if (ITEMS[id]) this.inventory.add(id, parseInt(n) || 1);
     }
-    this.hands.play('wave');
+    if (!(this.recuerdo?.activo && this._llegada)) this.hands.play('wave');   // al llegar desde otra escena se puede atacar de inmediato
   },
   stopItems() {
     const scene = this.app.engine.scene;
@@ -218,7 +219,7 @@ export const ItemPlay = {
     if (!st || !n || this.worldItems.has(t.key)) return;
     const list = []; this.worldItems.set(t.key, list);
     const spots = t.city.itemSpots || [];
-    const pool = Object.entries(ITEMS).filter(([, d]) => d.cat !== 'llave');
+    const pool = Object.entries(ITEMS).filter(([, d]) => d.cat !== 'llave' && !d.fueraMapa);
     const w = { curiosidad: 34, consumible: 24, arrojadizo: 18, municion: 5, powerup: 11, arma: 8 };
     let s = t.seed || 1; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     const pick = (spotType) => {
@@ -254,15 +255,17 @@ export const ItemPlay = {
   // ---------- combate ----------
   attack(eye) {
     if (this.hands.busy) return;
+    this.apuntar(eye);
     const w = this.inventory.weapon, inv = this.inventory, power = inv.mult('fuerza');
     if (!w) {
       this.hands.play('punch', { onHit: () => this.melee({ dmg: 0.5 * power, range: 1.45, knock: 2, anim: 'punch' }, eye) });
       this.sfx('salto', 0.35, 1.6); this.fireCd = 0.3; mando.vibrar(0.1, 0.3, 50); return;
     }
     if (w.w.anim === 'shoot') {
-      if (!this.cheats.infAmmo && inv.count('cartuchos') <= 0) { this.hudG.note('SIN CARTUCHOS', 'cartuchos', '#ff8a6a'); this.sfx('error', 0.5); this.fireCd = 0.5; return; }
-      if (!this.cheats.infAmmo) inv.consume('cartuchos', 1);
-      this.hands.play('shoot'); this.shoot(eye); this.fireCd = w.w.cd; mando.vibrar(0.55, 0.8, 90); return;
+      const bala = w.w.ammo;
+      if (!this.cheats.infAmmo && inv.count(bala) <= 0) { this.hudG.note('SIN ' + itemDef(bala).name.toUpperCase(), bala, '#ff8a6a'); this.sfx('error', 0.5); this.fireCd = 0.5; return; }
+      if (!this.cheats.infAmmo) inv.consume(bala, 1);
+      this.hands.play('shoot'); this.shoot(eye, w.w.tiro || 1); this.fireCd = w.w.cd; mando.vibrar(0.55, 0.8, 90); return;
     }
     this.hands.play(w.w.anim, { onHit: () => this.melee({ ...w.w, dmg: w.w.dmg * power }, eye) });
     this.sfx('salto', 0.4, 0.9 + Math.random() * 0.2);
@@ -273,7 +276,7 @@ export const ItemPlay = {
     const wide = w.anim === 'slash' || w.anim === 'smash';
     const hits = [];
     for (const e of this.enemies) {
-      if (e.sm.is('muerto')) continue;
+      if (e.sm.is('muerto') || e.g.userData.hidden) continue;
       const dx = e.g.position.x - this.pos.x, dz = e.g.position.z - this.pos.z, d = Math.hypot(dx, dz);
       if (d > w.range + 0.45) continue;
       const cos = (dx * fx + dz * fz) / Math.max(d, 1e-4);
@@ -283,9 +286,9 @@ export const ItemPlay = {
     }
     hits.sort((a, b) => a.d - b.d);
     const list = wide ? hits.slice(0, 3) : hits.slice(0, 1);
-    if (!list.length && this.life?.melee(w.range, w.dmg)) { this.sfx('aterrizar', 0.9, 1.2); this.shakeAdd(0.18); return; }
+    if (!list.length && this.life?.melee(w.range, w.dmg)) { this.acierta(null, w.dmg, 'golpe', this.pos, 'Peatón'); this.sfx('aterrizar', 0.9, 1.2); this.shakeAdd(0.18); return; }
     for (const h of list) {
-      this.hitEnemy(h.e, w.dmg);
+      this.hitEnemy(h.e, w.dmg); this.acierta(h.e.g, w.dmg, 'golpe', h.e.g.position);
       const k = (w.knock || 1) * 0.12 / Math.max(h.d, 0.3);
       const p = h.e.g.position.clone(); p.x += h.dx * k; p.z += h.dz * k;
       this.collide(p, 0.4, h.e.g.position.y, 1.6); h.e.g.position.x = p.x; h.e.g.position.z = p.z;
@@ -293,9 +296,9 @@ export const ItemPlay = {
       this.pfx?.blood(bp, eye.clone().sub(bp));
     }
     if (list.length) { this.sfx('aterrizar', 0.9, 1.2); this.shakeAdd(0.18); this.recoil = Math.min(0.05, (this.recoil || 0) + 0.02); return; }
-    const t = this.target;
+    let t = this.target; if (this.fixed?.active) t = this.enFrente(w.range + 0.3) || t;
     if (t && !t.enemy && t.dist <= w.range + 0.3) {
-      t.brain?.event('disparo'); this.events?.trigger(t.g, 'disparo');
+      t.brain?.event('disparo'); this.events?.trigger(t.g, 'disparo'); this.acierta(t.g, w.dmg, 'golpe', t.point);
       if (t.g.userData.body) this.physics.impulse(t.g.userData.body, t.point.clone().sub(eye).normalize().multiplyScalar(3 + (w.knock || 0)));
       this.pfx?.impact(t.point, eye.clone().sub(t.point));
       this.sfx('aterrizar', 0.7, 1.5); this.shakeAdd(0.1);
@@ -311,7 +314,7 @@ export const ItemPlay = {
     spr.position.copy(cam.position).addScaledVector(dir, 0.5);
     const vel = dir.multiplyScalar(13).add(new THREE.Vector3(0, 3, 0)).add(new THREE.Vector3(this.vel.x, 0, this.vel.z));
     this.app.engine.scene.add(spr);
-    this.thrown.push({ obj: spr, vel, kind: def.th.kind, th: def.th, life: 4 });
+    this.thrown.push({ obj: spr, vel, nombre: def.name, kind: def.th.kind, th: def.th, life: 4 });
     this.sfx('salto', 0.5, 1.2);
   },
   updateThrown(dt) {
@@ -326,11 +329,13 @@ export const ItemPlay = {
       for (const e of this.enemies) if (!e.sm.is('muerto') && Math.hypot(e.g.position.x - o.position.x, e.g.position.z - o.position.z) < 0.6 && o.position.y < e.g.position.y + 1.9) { enemy = e; hit = true; break; }
       if (!hit) continue;
       this.app.engine.scene.remove(o); o.material.dispose(); this.thrown.splice(i, 1);
-      const P = o.position.clone(), up = new THREE.Vector3(0, 1, 0);
+      const P = o.position.clone(), up = new THREE.Vector3(0, 1, 0); this._con = t.nombre;
+      const caja = enemy ? null : this.colliders.find(b => b.containsPoint(P)), tocado = enemy?.g || (caja && this.boxOwner.get(caja)) || null;
       if (t.kind === 'petardo') {
         audio.play('proc:explosion', { pos: P, volume: 1 }); this.pfx?.emit('chispas', P, up, 24); this.pfx?.emit('polvo', P, up, 14);
         this.shakeAdd(Math.max(0.15, 0.9 - P.distanceTo(this.pos) * 0.08));
-        for (const e of this.enemies) if (!e.sm.is('muerto') && e.g.position.distanceTo(P) < t.th.radius) this.hitEnemy(e, t.th.dmg);
+        for (const e of this.enemies) if (!e.sm.is('muerto') && e.g.position.distanceTo(P) < t.th.radius) { this.hitEnemy(e, t.th.dmg); this.acierta(e.g, t.th.dmg, 'explosion', P); }
+        for (const g of this.events.deObjeto.keys()) if (g.userData.entity.type !== 'enemigo' && this.events.deObjeto.get(g).golpe && g.position.distanceTo(P) < t.th.radius) this.acierta(g, t.th.dmg, 'explosion', P);
         for (const b of this.physics.bodies) { const d = b.pos.distanceTo(P); if (d < t.th.radius) this.physics.impulse(b, b.pos.clone().sub(P).normalize().multiplyScalar(8 / Math.max(1, d)).add(new THREE.Vector3(0, 4, 0))); }
         if (this.pos.distanceTo(P) < t.th.radius * 0.7) this.damage(20);
       } else if (t.kind === 'bengala') {
@@ -344,6 +349,8 @@ export const ItemPlay = {
         for (const e of this.enemies) if (!e.sm.is('muerto') && e.g.position.distanceTo(P) < 10 && e.sm.is('idle')) e.sm.go('persecucion');
       }
       if (enemy && t.th.dmg) this.hitEnemy(enemy, t.th.dmg);
+      if (tocado && t.kind !== 'petardo') this.acierta(tocado, t.th.dmg, 'lanzado', P);
+      this.events.ruido(P, t.kind === 'petardo' ? 60 : 14, JUGADOR); this._con = null;
     }
   },
 };

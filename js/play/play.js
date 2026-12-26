@@ -5,10 +5,13 @@ import { Input } from './input.js';
 import { getSprite } from '../core/textures.js';
 import { ItemPlay } from './items-play.js';
 import { StateMachine, EntityBrain } from '../core/fsm.js';
-import { aTexto } from '../core/logicdata.js';
+import { JUGADOR, aTexto } from '../core/logicdata.js';
 import { avisa, controlesJugador, ctrlConCables, iniciarJugador } from '../core/jugador.js';
 import { conGrafo } from '../core/elementos.js';
 import { Npc } from './npcs.js';
+import { Rutas } from './rutas.js';
+import { Recuerdo } from './recuerdo.js';
+import { andarPersona, tumbar } from '../game/personas.js';
 import { PruebaLogica } from './pruebalogica.js';
 import { initController, stepMovement, controllerFromPreset } from './controller.js';
 import { PlayFX } from './fx.js';
@@ -39,11 +42,12 @@ import { assets as _assets } from '../core/assets.js';
 import { itemIconURL } from '../game/items.js';
 import { audio as _audio } from '../core/audio.js';
 const OPTS_KEY = 'nextco_opciones';   // opciones del jugador (volumen, retro…) compartidas entre escenas
+const _m = [0, 0, 0];
 const readOpts = () => { try { return JSON.parse(localStorage.getItem(OPTS_KEY)) || {}; } catch { return {}; } };
 const NON_COLLIDING = ['npc', 'vehiculo', 'vida', 'mision', 'enemigo', 'pickup', 'salida', 'luz', 'spawn', 'vacio', 'sprite', 'video', 'rampa', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad'];
 const CENTER = new THREE.Vector2(0, 0);
 
-const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
+const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpV3 = new THREE.Vector3();
 const clamp = THREE.MathUtils.clamp;
 const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 
@@ -86,6 +90,7 @@ export class PlayMode {
     this.flash = new THREE.PointLight(0xffd080, 0, 9, 1);
     this.cheats = { god: false, infStamina: false, infAmmo: false, noclip: false };
     this.showRay = true;
+    this.recuerdo = new Recuerdo(this);   // memoria de escenas y partida guardada (v3.25)
     this.pad = new PadJuego(this);   // mando (v3.16)
   }
 
@@ -100,7 +105,7 @@ export class PlayMode {
     this.ui.classList.toggle('menu-mode', this.menuMode);
     applyHud(this.ui, app.sceneUI.hud);
     this.applyPlayerOptions();
-    this.colliders = []; this.dynamic = []; this.ramps = []; this.brains = []; this.pickables = [];
+    this.colliders = []; this.dynamic = []; this.ramps = []; this.brains = []; this.pickables = []; this.mallas = []; this.rutas = new Rutas(this); this._pega = this._quien = null;
     this.enemies = []; this.npcs = []; this.pickups = []; this.exits = []; this._npcP ||= new THREE.Vector3(); this.mixers = []; this.fx = []; this.animators = [];
     this.physics = new Physics();
     this.boxOwner = new Map();
@@ -117,7 +122,8 @@ export class PlayMode {
       const isBody = d.physics && !NON_COLLIDING.includes(d.type);
       if (isBody) bodies.push(g);
       else if (d.type === 'malla' && d.solid !== false && d.mesh) {   // malla editable: cajas por cara
-        for (const b of meshColliders(g, evalMesh(d))) { this.colliders.push(b); this.boxOwner.set(b, g); }
+        const cajas = []; for (const b of meshColliders(g, evalMesh(d))) { this.colliders.push(b); this.boxOwner.set(b, g); cajas.push([b, b.clone()]); }
+        this.mallas.push({ g, cajas, pos: g.position.toArray() });
       }
       else if (d.solid && !NON_COLLIDING.includes(d.type)) {
         const parts = [];
@@ -239,12 +245,13 @@ export class PlayMode {
 
     eng.updaters.add(this._update);
     this.hud();
-    if (!this.menuMode) this.message(spawn ? '¡A jugar!' : 'No hay Spawn: empiezas en el origen', 1600);
+    if (!this.menuMode && !(keep && this.recuerdo.activo)) this.message(spawn ? '¡A jugar!' : 'No hay Spawn: empiezas en el origen', 1600);
     // comandos automáticos del proyecto
     const auto = (game.autoexec || '').split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('//'));
     for (const line of auto) this.app.console.exec(line, true);
     if (!this.menuMode) this.placeCamera(0);
     this.startAudio();
+    this._entra = keep; if (keep?.vars && this.recuerdo.activo) Object.assign(this.events.vars, structuredClone(keep.vars));   // para que "Al iniciar" ya las vea
     this.events.init([...eng.root.children]);
     this.prueba?.dispose(); this.prueba = null; this._reloj = 0;
     if (game.pruebaLogica) this.prueba = new PruebaLogica(this);
@@ -258,7 +265,7 @@ export class PlayMode {
     }
     if (this.mapCity?.isStreamer) { this.worldPicked = new Set(); this.initWorldItems(this.mapCity); }
     this.fixed?.dispose(); this.fixed = new FixedCams(this);
-    if (!this.menuMode) { this.fixed.init(); if (this.fixed.cams.length) this.message(`${this.fixed.cams.length} cámara(s) fija(s) en el nivel`, 1800); }
+    if (!this.menuMode) { this.fixed.init(); if (this.fixed.cams.length && !this.recuerdo.activo) this.message(`${this.fixed.cams.length} cámara(s) fija(s) en el nivel`, 1800); }
     // técnicas de optimización: oclusión, niveles de detalle, carteles y topes
     this.opt?.dispose(); this.opt = null;
     if (!this.menuMode) {
@@ -297,7 +304,7 @@ export class PlayMode {
     const w = this.app.world;
     const lt = this.life?.text(k); if (lt !== undefined) return lt;
     switch (k) {
-      case 'cargador': return this.inventory?.weaponId === 'escopeta' ? (this.cheats.infAmmo ? '∞' : this.inventory.count('cartuchos')) : '';
+      case 'cargador': { const b = this.inventory?.weapon?.w?.ammo; return b ? (this.cheats.infAmmo ? '∞' : this.inventory.count(b)) : ''; }
       case 'arma': return (this.inventory?.weapon?.name || 'Puños').toUpperCase();
       case 'salud': return this.hp; case 'saludMax': return this.game.hpMax; case 'estamina': return Math.round(this.stamina);
       case 'municion': return this.cheats.infAmmo ? '∞' : (this.inventory?.count('cartuchos') ?? 0);
@@ -349,6 +356,7 @@ export class PlayMode {
     switch (a.do) {
       case 'escena': if (p.escena) app.gotoScene(p.escena); else app.nextScene(); break;
       case 'siguiente': app.nextScene(); break;
+      case 'cargar_partida': this.recuerdo.cargar(); break;
       case 'reiniciar': this.el.pause.classList.add('hidden'); audio.resume(); this.restart(); break;
       case 'continuar': this.resume(); break;
       case 'pausa': this.pause(true); break;
@@ -396,7 +404,7 @@ export class PlayMode {
   restoreCarry(k) {
     this._carry = k;
     if (this.menuMode) return;
-    if (k.vars && this.events) Object.assign(this.events.vars, k.vars);
+    if (k.vars && this.events && !this.recuerdo.activo) Object.assign(this.events.vars, k.vars);
     if (k.hp > 0) this.hp = Math.min(this.game.hpMax, k.hp);
     if (k.slots && this.inventory) { this.inventory.slots = structuredClone(k.slots); this.inventory.equipped = k.equipped; this.inventory.emit(); }
     this.hud();
@@ -489,7 +497,11 @@ export class PlayMode {
   shakeAdd(n) { this.shake = Math.min(1, this.shake + n * (this.app.settings.fx.shake ?? 1)); }
   fxDust(n = 1) { this.pfx?.dust(this.pos, n); }
 
-  async restart() { this.stop(); await this.app.reloadSnapshot(); await this.start(); }
+  async restart() {
+    const rec = this.recuerdo.activo, k = rec ? this._entra : null;   // con memoria se vuelve a como se entró en la escena, con lo que se llevaba
+    if (rec) this.app.memoria = structuredClone(this._memoria || {});
+    this.stop(); await this.app.reloadSnapshot(); await this.start(k); if (rec) this.recuerdo.llegar(this._llegada);
+  }
   pause(menu = true) {
     if (!this.fsm?.is('jugando')) return;
     if (this.app.player && menu && !this.canvas.hasState('pausa')) return;   // juego publicado sin pantalla de pausa propia: no se pausa
@@ -576,11 +588,12 @@ export class PlayMode {
   makeEnemy(g, d) {
     const cfg = d.enemy || {}, P = this;
     const e = { g, d, sprite: g.userData.sprite, hp: cfg.hp ?? 3, speed: cfg.speed ?? 2.2, damage: cfg.damage ?? 10, range: cfg.range ?? 16,
+      persona: g.children.find(o => o.userData.legs) || null, caido: 0, fase: 0, px: g.position.x, pz: g.position.z, voz: cfg.voz === 'zombi' ? 'zombi' : 'demonio', mudo: false,
       log: conGrafo(d), golpe: 0, cd: 0.8 + Math.random(), los: Math.random() * 0.25, sees: false, hurt: 0, dist: 99, phase: Math.random() * 6, baseSy: g.scale.y, baseColor: new THREE.Color(d.color) };
     e.sm = new StateMachine(e, {
       idle:        { enter() { e.vio = false; }, update() {
         if (e.log) { e.busca = false; if (!e.sees) e.vio = false; P.events.trigger(g, 'e_vigila'); if (e.sees && e.busca && !e.vio && e.sm.is('idle')) { e.vio = true; P.events.trigger(g, 'e_ve'); } return; }
-        if (e.sees) { e.sm.go('persecucion'); if (!e.yelled) { e.yelled = true; P.sound(g, 'demonio_grito', 0.8); } }
+        if (e.sees) { e.sm.go('persecucion'); if (!e.yelled) { e.yelled = true; P.sound(g, e.voz + '_grito', 0.8); } }
       } },
       persecucion: { enter() { e.junto = false; }, update(dt) { P.enemyChase(e, dt); } },
       ataque: {
@@ -592,12 +605,12 @@ export class PlayMode {
             if (e.dist <= 2.1) e.aparte = false; else if (!e.aparte) { e.aparte = true; P.events.trigger(g, 'e_aleja'); }
             return;
           }
-          if (e.cd <= 0) { if (e.dist < 1.9) P.damage(e.damage); e.cd = 1.0; }
+          if (e.cd <= 0) { if (e.dist < 1.9) P.damage(e.damage, g); e.cd = 1.0; }
           if (e.dist > 2.1) e.sm.go('persecucion');
         },
       },
-      herido:  { enter() { e.hurt = 0.22; P.sound(g, 'demonio_dolor', 0.8); }, update(dt, t) { if (t > 0.22) { if (!e.log) e.sm.go('persecucion'); else if (e.hurt > -9) { e.hurt = -9; P.events.trigger(g, 'e_repone'); } } } },
-      muerto:  { enter() { if (e.sprite) e.sprite.material.color.set(0x553333); P.sound(g, 'demonio_muere', 1); }, update(dt) { g.scale.y = damp(g.scale.y, e.baseSy * 0.22, 10, dt); } },
+      herido:  { enter() { e.hurt = 0.22; P.sound(g, e.voz + '_dolor', 0.8); }, update(dt, t) { if (t > 0.22) { if (!e.log) e.sm.go('persecucion'); else if (e.hurt > -9) { e.hurt = -9; P.events.trigger(g, 'e_repone'); } } } },
+      muerto:  { enter() { if (e.sprite) e.sprite.material.color.set(0x553333); if (!e.mudo) P.sound(g, e.voz + '_muere', 1); }, update(dt) { if (!e.persona) g.scale.y = damp(g.scale.y, e.baseSy * 0.22, 10, dt); }, exit() { if (!e.persona) g.scale.y = e.baseSy; } },
     }, 'idle', d.name);
     return e;
   }
@@ -653,11 +666,67 @@ export class PlayMode {
     if (e.sm.is('muerto')) return;
     e.sm.go('muerto'); this.kills++; this.events?.trigger(e.g, 'muerte');
   }
+  /** un enemigo caído vuelve a ponerse de pie, vigilando */
+  enemyRise(e, hp) {
+    if (!e.sm.is('muerto')) return;
+    e.hp = Math.max(0.1, hp); e.fin = e.tiro = e.yelled = false; this.kills = Math.max(0, this.kills - 1); e.sm.go('idle');
+  }
+  /** cuerpo de persona: gira hacia donde va, mueve las piernas y cae de espaldas */
+  enemyBody(e, dt) {
+    const g = e.g, x = g.position.x - e.px, z = g.position.z - e.pz, muerto = e.sm.is('muerto'), cae = muerto ? 1 : 0;
+    if (e.caido !== cae) e.caido += Math.sign(cae - e.caido) * Math.min(Math.abs(cae - e.caido), dt * (muerto ? 2.6 : 0.9));
+    tumbar(g, e.caido);
+    if (!muerto && dt > 0) {
+      if (e.sm.is('persecucion', 'ataque')) { const a = Math.atan2(-(this.pos.x - g.position.x), -(this.pos.z - g.position.z)), d = a - g.rotation.y; g.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-6 * dt)); }
+      const v = Math.min(3, Math.hypot(x, z) / dt); if (v > 0.05) e.fase = andarPersona(e.persona, e.fase, v, dt);
+      const br = e.persona.userData.brazos, m = Math.sin(this.time * 2.1 + e.phase) * 0.12, ata = e.sm.is('ataque') ? Math.max(0, Math.sin(Math.min(1, e.cd) * Math.PI)) * 0.5 : 0;
+      br[0].rotation.x = 1.05 + m + ata; br[1].rotation.x = 1.25 - m + ata;
+    }
+    e.px = g.position.x; e.pz = g.position.z;
+  }
+  /** golpe de un objeto a otro, pedido por un bloque */
+  golpearA(g, de, dano) {
+    if (g === JUGADOR) return this.damage(dano, de);
+    const e = g.userData.entity.type === 'enemigo' ? g.userData.rt : null; if (e) this.hitEnemy(e, dano);
+    this.events.impacto({ que: g, de, dano, como: 'golpe', arma: '', punto: g.position.clone(), nombre: '' });
+  }
+  /** con cámara fija: lo primero que hay delante del personaje (no de la cámara) hasta R metros */
+  enFrente(R) {
+    const c = this.fixed.eyeCam, fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)), de = new THREE.Vector3(), p = new THREE.Vector3(); let min = R, mejor = null;
+    for (const alto of [1.3, 0.75, 0.3]) {
+      this.ray.set(de.set(this.pos.x, this.pos.y + alto, this.pos.z), fwd); this.ray.camera = c;
+      for (const b of this.colliders) {
+        const g = this.boxOwner.get(b); if (!g || g.userData.hidden || b.containsPoint(de) || !this.ray.ray.intersectBox(b, p)) continue;
+        const d = p.distanceTo(de); if (d < min) { min = d; mejor = { g, point: p.clone() }; }
+      }
+      for (const n of this.npcs) {   // personas: un cilindro
+        if (!n.g.visible || n.g.userData.hidden || alto > 1) continue;
+        const x = n.g.position.x - de.x, z = n.g.position.z - de.z, a = x * fwd.x + z * fwd.z; if (a > 0 && a < min && Math.abs(x * fwd.z - z * fwd.x) < 0.4) { min = a; mejor = { g: n.g, point: n.g.position.clone().setY(this.pos.y + 1.1) }; }
+      }
+    }
+    return mejor && { ...mejor, d: mejor.g.userData.entity, dist: min, enemy: null, brain: mejor.g.userData.brain };
+  }
+  /** ayuda para apuntar con cámara fija: gira hacia el enemigo visible más cercano dentro de ese ángulo */
+  apuntar(eye) {
+    const A = (this.ctrl.apuntar || 0) * Math.PI / 180; if (!A || !this.fixed?.active) return;
+    const w = this.inventory.weapon?.w; let min = !w ? 2.4 : w.ammo ? 14 : (w.range || 1.6) + 0.8, a = null;   // a mano solo ayuda con el que está al alcance
+    for (const e of this.enemies) {
+      if (e.sm.is('muerto') || e.dist > min || !e.g.visible) continue;
+      const y = Math.atan2(-(e.g.position.x - this.pos.x), -(e.g.position.z - this.pos.z)), d = Math.atan2(Math.sin(y - this.yaw), Math.cos(y - this.yaw));
+      if (Math.abs(d) > A || this.blocked(eye, tmpV3.set(e.g.position.x, e.g.position.y + 1, e.g.position.z))) continue;
+      min = e.dist; a = y;
+    }
+    if (a !== null) this.yaw = this.tYaw = a;
+  }
+  /** el jugador golpeó algo (g) o a alguien de la ciudad (solo nombre) */
+  acierta(g, dano, como, punto, nombre = '') {
+    this.events?.impacto({ que: g, de: JUGADOR, dano, como, arma: this._con ?? this.inventory?.weapon?.name ?? 'Puños', punto: punto.clone(), nombre });
+  }
   updateEnemies(dt, eye) {
     dt *= this.inventory?.mult('lentitud') ?? 1;
     const stealth = this.inventory?.has('sigilo');
     for (const e of this.enemies) {
-      const g = e.g;
+      const g = e.g; if (g.userData.hidden) continue;   // oculto por un bloque: no está
       e.dist = Math.hypot(this.pos.x - g.position.x, this.pos.z - g.position.z);
       if (!e.sm.is('muerto')) {
         e.los -= dt;
@@ -665,7 +734,8 @@ export class PlayMode {
         if (e.sprite) e.sprite.material.color.copy(e.hurt > 0 ? new THREE.Color(1, 0.25, 0.25) : e.baseColor);
         e.hurt -= dt;
       }
-      e.sm.update(dt);
+      if (e.sm.is('muerto') && e.persona && e.caido === 1) continue;   // tendido: no gasta nada
+      e.sm.update(dt); if (e.persona) this.enemyBody(e, dt);
     }
   }
   fireball(e) {
@@ -674,7 +744,7 @@ export class PlayMode {
     s.position.set(e.g.position.x, e.g.position.y + 1.1, e.g.position.z);
     const eye = new THREE.Vector3(this.pos.x, this.eyeY, this.pos.z);
     this.app.engine.scene.add(s);
-    this.fx.push({ obj: s, vel: eye.sub(s.position).normalize().multiplyScalar(9), life: 3, kind: 'bola', dmg: Math.round(e.damage * 0.8) });
+    this.fx.push({ obj: s, vel: eye.sub(s.position).normalize().multiplyScalar(9), life: 3, kind: 'bola', dmg: Math.round(e.damage * 0.8), de: e.g });
     this.sound(e.g, 'bola', 0.7);
   }
   spark(p) {
@@ -690,7 +760,7 @@ export class PlayMode {
       f.life -= dt; f.obj.position.addScaledVector(f.vel, dt);
       let dead = f.life <= 0;
       if (f.kind === 'bola' && !dead) {
-        if (f.obj.position.distanceTo(eye) < 0.6) { if (this.spawnG) avisa(this, 'disparo'); this.damage(f.dmg); dead = true; }
+        if (f.obj.position.distanceTo(eye) < 0.6) { if (this.spawnG) avisa(this, 'disparo'); this.damage(f.dmg, f.de); dead = true; }
         else if (this.colliders.some(b => b.containsPoint(f.obj.position))) dead = true;
       }
       if (dead) { scene.remove(f.obj); f.obj.material.dispose(); this.fx.splice(i, 1); }
@@ -698,10 +768,10 @@ export class PlayMode {
   }
 
   // ======================= jugador =======================
-  damage(n) {
+  damage(n, de = null) {
     if (!this.fsm.is('jugando', 'inventario') || this.cheats.god) return;
     n = Math.round(n * (this.inventory?.mult('escudo') ?? 1));
-    this._dano = n;
+    this._dano = n; this._quien = de;
     if (this.jug) avisa(this, 'j_dano'); else this.perderSalud(n);
   }
   perderSalud(n) {
@@ -815,20 +885,20 @@ export class PlayMode {
     this.message(t.d.props?.mensaje || t.d.name, 1400);
   }
 
-  shoot(eye) {
+  shoot(eye, dano = 1) {
     this.sfx('disparo', 0.65, 0.93 + Math.random() * 0.14);
     this.flash.intensity = 4;
     // retroceso visual: patea la cámara y vuelve sola (no te quita el control de la mirada)
     this.recoil = Math.min(0.06, (this.recoil || 0) + 0.025); this.shakeAdd(0.12);
     const cam = this.fixed?.active ? this.fixed.eyeCam : this.app.engine.gameCam, fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     this.pfx?.muzzle(eye, fwd);
-    this.life?.alarm(this.pos);
-    const t = this.target;
-    if (t?.enemy && t.dist < 45) { this.hitEnemy(t.enemy); this.pfx?.blood(t.point, eye.clone().sub(t.point)); this.spark(t.point.lerp(eye, 0.03)); this.hud(); return; }
+    this.life?.alarm(this.pos); this.events.ruido(this.pos, 40, JUGADOR);
+    let t = this.fixed?.active ? null : this.target;   // con cámara fija, target es lo que se puede usar, no a lo que se apunta
+    if (t?.enemy && t.dist < 45) { const en = t.point.clone(); this.hitEnemy(t.enemy, dano); this.acierta(t.g, dano, 'disparo', en); this.pfx?.blood(t.point, eye.clone().sub(t.point)); this.spark(t.point.lerp(eye, 0.03)); this.hud(); return; }
     // auto-apuntado horizontal (ayuda táctil)
     let best = null, bd = Infinity;
     for (const e of this.enemies) {
-      if (e.sm.is('muerto')) continue;
+      if (e.sm.is('muerto') || e.g.userData.hidden) continue;
       const ex = e.g.position.x - this.pos.x, ez = e.g.position.z - this.pos.z, dist = Math.hypot(ex, ez);
       if (dist > 40) continue;
       const diff = Math.abs(((Math.atan2(-ex, -ez) - this.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
@@ -838,10 +908,10 @@ export class PlayMode {
       if (dist < bd) { bd = dist; best = e; }
     }
     let lp = null;
-    if (best) { const bp = new THREE.Vector3(best.g.position.x, best.g.position.y + best.g.scale.y * 0.55, best.g.position.z); this.hitEnemy(best); this.pfx?.blood(bp, eye.clone().sub(bp)); this.spark(bp); }
-    else if (this.life && (lp = this.life.shoot(eye, this.yaw))) this.spark(lp.clone().lerp(eye, 0.03));
-    else if (t) {
-      t.brain?.event('disparo'); this.events?.trigger(t.g, 'disparo');
+    if (best) { const bp = new THREE.Vector3(best.g.position.x, best.g.position.y + best.g.scale.y * 0.55, best.g.position.z); this.hitEnemy(best, dano); this.pfx?.blood(bp, eye.clone().sub(bp)); this.spark(bp); this.acierta(best.g, dano, 'disparo', bp); }
+    else if (this.life && (lp = this.life.shoot(eye, this.yaw))) { this.spark(lp.clone().lerp(eye, 0.03)); this.acierta(this.life.ultimo.g, dano, 'disparo', lp, this.life.ultimo.nombre); }
+    else if (t || (t = this.fixed?.active ? this.enFrente(30) || this.target : null)) {
+      t.brain?.event('disparo'); this.events?.trigger(t.g, 'disparo'); this.acierta(t.g, dano, 'disparo', t.point);
       if (t.g.userData.body) this.physics.impulse(t.g.userData.body, t.point.clone().sub(eye).normalize().multiplyScalar(5));
       this.pfx?.impact(t.point, eye.clone().sub(t.point));
       this.spark(t.point.lerp(eye, 0.02));
@@ -961,6 +1031,7 @@ export class PlayMode {
   worldStep(dt, eye) {
     this.updateEnemies(dt, eye);
     for (const n of this.npcs) n.update(dt);
+    this.rutas.update(dt);
     for (const b of this.brains) b.update(dt, this.pos, this.app.world.hour);
     for (const a of this.animators) a.update(dt);
     this.events.update(dt, this.pos);
@@ -969,6 +1040,11 @@ export class PlayMode {
       if (!c.g.userData.moved) continue;
       c.box.makeEmpty();
       if (!c.g.userData.hidden && c.g.visible) { c.obj.updateWorldMatrix(true, false); c.box.setFromObject(c.obj); }
+    }
+    for (const c of this.mallas) {   // malla editable movida u oculta: sus cajas van con ella
+      const g = c.g; if (!g.userData.moved) continue; g.userData.moved = false;
+      if (g.userData.hidden || (!g.visible && !g.userData.fondo)) { for (const b of c.cajas) b[0].makeEmpty(); continue; }
+      g.position.toArray(_m); for (const [b, b0] of c.cajas) { b.copy(b0); for (let i = 0; i < 3; i++) { const q = _m[i] - c.pos[i], k = 'xyz'[i]; b.min[k] += q; b.max[k] += q; } }
     }
     for (const c of this.dynamic) c.g.userData.moved = false;
     for (const b of this.brains) b.moved = false;
