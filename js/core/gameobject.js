@@ -1,4 +1,5 @@
 // GameObjects: datos serializables (JSON) -> objetos 3D
+import { CALLE_DEFAULTS, SEMAFORO_DEFAULTS } from '../game/calles.js';
 import { NPC_DEFAULTS, ponerLogica, ENEMIGO_COLORES } from './elementos.js';
 import { buildPersona } from '../game/personas.js';
 import { threeMaterial, ensureMats, objectMaterials } from './materials.js';
@@ -64,6 +65,8 @@ export const TYPES = {
   malla:    { label: 'Malla editable', icon: '◇' },
   camara:   { label: 'Cámara fija', icon: '🎥' },
   vehiculo: { label: 'Vehículo', icon: '🚗' },
+  calle:    { label: 'Calle', icon: '🛣' },
+  semaforo: { label: 'Semáforo', icon: '🚦' },
   vida:     { label: 'Ciudad viva (tráfico, peatones, policía)', icon: '🏙' },
   mision:   { label: 'Misión', icon: '❗' },
 };
@@ -114,6 +117,8 @@ export function defaultData(type, extra = {}) {
     case 'quad': { d.tag = 'Decoración'; d.texture = 'q:arbol'; d.pos = [0, 0, 0]; d.scl = [3, 4.5, 1]; d.quad = { billboard: 'vertical', cutout: 0.5, unlit: false }; break; }
     case 'mapa': d.tag = 'Suelo'; d.map = { asset: '', ...MAP_DEFAULTS, ...STREAM_DEFAULTS, bld: { ...BLD_DEFAULTS }, over: {} }; break;
     case 'vehiculo': d.tag = 'Vehiculo'; d.vehicle = { ...VEHICLE_DEFAULTS }; break;
+    case 'calle': d.tag = 'Suelo'; d.calle = structuredClone(CALLE_DEFAULTS); ponerLogica(d); break;
+    case 'semaforo': d.semaforo = { ...SEMAFORO_DEFAULTS }; ponerLogica(d); break;
     case 'vida': d.tag = 'Untagged'; d.pos = [0, 2, 0]; d.life = { ...LIFE_DEFAULTS }; break;
     case 'mision': d.tag = 'Trigger'; d.mission = { ...MISSION_DEFAULTS }; break;
     case 'camara': d.tag = 'Untagged'; d.pos = [0, 4, 6]; d.rot = [-22, 0, 0]; d.cam = { fov: 55, zone: '', hiRes: true, detail: true }; break;
@@ -383,6 +388,7 @@ export async function buildVisual(g, d) {
       const s = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.5), new THREE.MeshBasicMaterial({ color: 0x5fe08a, wireframe: true })); s.position.set(0.7, -0.3, 0); g.add(editorOnly(s));
       break;
     }
+    case 'calle': case 'semaforo': break;   // los dibuja game/callesmalla.js, con todas las calles a la vez
     case 'mision': {
       const r = d.mission?.radius || 6, col = '#ffd24a';
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 40, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));

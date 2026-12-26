@@ -9,7 +9,7 @@ const simple = (v) => ['number', 'string', 'boolean'].includes(typeof v);
 export class Recuerdo {
   constructor(P) { this.P = P; this.app = P.app; }
   get activo() { return !!this.P.game?.recordar && !this.P.menuMode; }
-  objetos() { return [...this.app.engine.root.children].filter(g => g.userData.entity); }
+  objetos() { return [...this.app.engine.root.children].filter(g => g.userData.entity && !g.userData.entity.deCalle); }
   /** anota cómo quedó la escena actual */
   anotar() {
     const P = this.P; if (!this.activo || !P.events) return;

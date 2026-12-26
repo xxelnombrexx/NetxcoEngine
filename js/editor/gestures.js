@@ -21,7 +21,7 @@ export const GESTURES = [
   ['☝', '1 dedo en el visor', 'Girar la cámara'],
   ['🤏', '2 dedos: pellizcar / arrastrar', 'Zoom / desplazar'],
 ];
-const QUICK = ['cubo', 'plano', 'luz', 'spawn', 'enemigo', 'npc', 'objeto', 'particulas', 'trigger', 'vehiculo', 'mision'];
+const QUICK = ['cubo', 'plano', 'luz', 'spawn', 'enemigo', 'npc', 'objeto', 'particulas', 'trigger', 'vehiculo', 'calle', 'mision'];
 
 export class Gestures {
   constructor(app) {
@@ -93,7 +93,7 @@ export class Gestures {
     const dom = this.app.engine.renderer.domElement;
     dom.addEventListener('pointerdown', (e) => {
       if (!this.active() || this.app.uiEd?.active || this.ptrs.size > 1 || e.button > 0) return;
-      if (this.app.worldEd?.active) return;   // en el editor de malla un dedo pinta/esculpe
+      if (this.app.worldEd?.active || this.app.traza?.on) return;   // en el editor de malla un dedo pinta/esculpe
       const x = e.clientX, y = e.clientY;
       this.cancelLong();
       this.long = { x, y, timer: setTimeout(() => { this.long = null; this.longPress(x, y); }, 560) };
@@ -102,7 +102,7 @@ export class Gestures {
     const up = (e) => {
       const wasLong = !this.long && this._longFired; this._longFired = false;
       this.cancelLong();
-      if (!this.active() || wasLong || this.ptrs.size || this.app.uiEd?.active || this.app.worldEd?.active || e.type === 'pointercancel') return;
+      if (!this.active() || wasLong || this.ptrs.size || this.app.uiEd?.active || this.app.worldEd?.active || this.app.traza?.on || e.type === 'pointercancel') return;
       const now = performance.now(), x = e.clientX, y = e.clientY, L = this.lastTap;
       if (L && now - L.t < 320 && Math.hypot(x - L.x, y - L.y) < 28) { this.lastTap = null; this.doubleTap(x, y); return; }
       this.lastTap = { t: now, x, y };

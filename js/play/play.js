@@ -33,6 +33,7 @@ import { FixedCams } from './fixedcam.js';
 import { MultiCollision } from '../world/surface.js';
 import { UICanvas } from '../ui/canvas.js';
 import { CityLife } from './citylife.js';
+import { prepararTransito } from './transito.js';
 import { applyHud, clearHud } from '../ui/hud.js';
 import { applyControls, clearControls, normalizeCtl } from '../ui/controls.js';
 import { JOY } from './input.js';
@@ -44,7 +45,7 @@ import { audio as _audio } from '../core/audio.js';
 const OPTS_KEY = 'nextco_opciones';   // opciones del jugador (volumen, retro…) compartidas entre escenas
 const _m = [0, 0, 0];
 const readOpts = () => { try { return JSON.parse(localStorage.getItem(OPTS_KEY)) || {}; } catch { return {}; } };
-export const NON_COLLIDING = ['npc', 'vehiculo', 'vida', 'mision', 'enemigo', 'pickup', 'salida', 'luz', 'spawn', 'vacio', 'sprite', 'video', 'rampa', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad'];
+export const NON_COLLIDING = ['calle', 'semaforo', 'npc', 'vehiculo', 'vida', 'mision', 'enemigo', 'pickup', 'salida', 'luz', 'spawn', 'vacio', 'sprite', 'video', 'rampa', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad'];
 const CENTER = new THREE.Vector2(0, 0);
 
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpV3 = new THREE.Vector3();
@@ -112,6 +113,7 @@ export class PlayMode {
     this.city = null; this.mapCity = null;
     const bodies = [];
     let spawn = null; this.spawnG = null;
+    this.transito = null; if (!this.menuMode && app.calles?.red) { await prepararTransito(this); if (!this.active) return; }   // autos y peatones de las calles
     eng.root.updateMatrixWorld(true);
 
     const cityCols = [], lifeVeh = [], lifeMis = []; let lifeCfg = null, lifeG = null;
@@ -119,9 +121,9 @@ export class PlayMode {
       const d = g.userData.entity; g.userData.rt = null; if (!d || d.visible === false) continue;
       const hasBrain = !!(d.fsm?.enabled && d.fsm.states?.length);
       // colisiones: una caja por pieza (escaleras/arcos funcionan); modelos = una caja
-      const isBody = d.physics && !NON_COLLIDING.includes(d.type);
+      const isBody = d.physics && !d.deCalle && !NON_COLLIDING.includes(d.type);
       if (isBody) bodies.push(g);
-      else colisionesDe(g, d, NON_COLLIDING, this);
+      else if (!d.deCalle) colisionesDe(g, d, NON_COLLIDING, this);
       if (d.type === 'mapa' || d.type === 'terreno') { const c = g.userData.city; if (c) { c.collide.sync(c.root); cityCols.push(c.collide); if (d.type === 'mapa' && !this.mapCity) this.mapCity = c; } }
       else g.traverse(o => { if ((o.isMesh || o.isSprite) && !o.userData.editorOnly) { o.userData.owner = g; this.pickables.push(o); } });
       if (d.type === 'spawn' && !spawn) { spawn = d; this.spawnG = g; }
@@ -155,6 +157,7 @@ export class PlayMode {
       }
       g.userData.video?.play().catch(() => {});
     }
+    { const s = this.app.calles?.suelo(); if (s) cityCols.push(s); }   // las calles dibujadas también son suelo
     this.city = cityCols.length > 1 ? new MultiCollision(cityCols) : cityCols[0] || null;
 
     // física: las cajas fijas son "estáticas"; los cuerpos agregan sus propias cajas al mundo de colisión
@@ -246,6 +249,7 @@ export class PlayMode {
       this.life = new CityLife(this, lifeCfg || { traffic: 0, peds: 0, police: false, money: 0 }, lifeVeh, lifeMis, lifeG);
       if (keep?.money !== undefined) this.events.vars.dinero = keep.money;
     }
+    this.transito?.arranca();
     if (this.mapCity?.isStreamer) { this.worldPicked = new Set(); this.initWorldItems(this.mapCity); }
     this.fixed?.dispose(); this.fixed = new FixedCams(this);
     if (!this.menuMode) { this.fixed.init(); if (this.fixed.cams.length && !this.recuerdo.activo) this.message(`${this.fixed.cams.length} cámara(s) fija(s) en el nivel`, 1800); }
@@ -441,7 +445,7 @@ export class PlayMode {
     const eng = this.app.engine;
     this.active = false;
     this.events?.dispose(); this.prueba?.dispose(); this.prueba = null;
-    this.life?.dispose(); this.life = null; this.verCam?.dispose(); this.verCam = null;
+    this.transito = null; this.life?.dispose(); this.life = null; this.verCam?.dispose(); this.verCam = null;
     eng.updaters.delete(this._update);
     this.input.detach(); this.pad?.foco.mostrar(false);
     eng.scene.remove(this.flash);
@@ -517,6 +521,7 @@ export class PlayMode {
   collide(p, r, feet, h, raw = false) {
     if (this.city) this.city.collide(p, r, feet, h);
     if (!raw && this.life) this.life.pushOut(p, r, null);
+    if (!raw && this.transito) this.transito.empuja(p, r);
     for (let it = 0; it < 3; it++) {
       for (const b of this.colliders) {
         if (b.max.y <= feet + STEP || b.min.y >= feet + h - CABEZA) continue;
@@ -886,7 +891,7 @@ export class PlayMode {
     this.recoil = Math.min(0.06, (this.recoil || 0) + 0.025); this.shakeAdd(0.12);
     const cam = this.fixed?.active ? this.fixed.eyeCam : this.app.engine.gameCam, fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     this.pfx?.muzzle(eye, fwd);
-    this.life?.alarm(this.pos); this.events.ruido(this.pos, 40, JUGADOR);
+    this.life?.alarm(this.pos); this.transito?.susto(this.pos); this.events.ruido(this.pos, 40, JUGADOR);
     let t = this.fixed?.active ? null : this.target;   // con cámara fija, target es lo que se puede usar, no a lo que se apunta
     if (t?.enemy && t.dist < 45) { const en = t.point.clone(); this.hitEnemy(t.enemy, dano); this.acierta(t.g, dano, 'disparo', en); this.pfx?.blood(t.point, eye.clone().sub(t.point)); this.spark(t.point.lerp(eye, 0.03)); this.hud(); return; }
     // auto-apuntado horizontal (ayuda táctil)
@@ -1054,7 +1059,7 @@ export class PlayMode {
       s.dentro = dentro;
     }
     this.app.world.indoor = this.ceilingAt(this.pos.x, this.pos.z, 0.05, this.eyeY) < Infinity;
-    this.life?.update(dt);
+    this.transito?.update(dt); this.life?.update(dt);
     return false;
   }
 

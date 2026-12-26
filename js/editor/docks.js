@@ -13,6 +13,7 @@ export const HIER_GROUPS = [
   ['Luces', '☼', ['luz']],
   ['Efectos y lógica', '✺', ['particulas', 'sprite', 'quad', 'trigger', 'vacio']],
   ['Terreno y mallas', '⛰', ['terreno', 'malla']],
+  ['Calles', '🛣', ['calle', 'semaforo']],
   ['Mapa y cámaras', '🗺', ['mapa', 'camara']],
   ['Modelos y video', '🧊', ['modelo', 'video']],
 ];

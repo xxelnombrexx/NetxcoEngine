@@ -108,7 +108,7 @@ export class CityLife {
     this.boom = new Emitter({ ...presetConfig('explosion') }, q); this.smoke = new Emitter({ ...presetConfig('humo'), rate: 0, loop: false, max: 60 }, q);
     this.scene.add(this.boom.points, this.smoke.points);
     this.q = new THREE.Quaternion(); this.light = new THREE.PointLight('#ffb060', 0, 30); this.scene.add(this.light);
-    this.world = { collide: (p, r, f, h) => { play.collide(p, r, f, h, true); this.pushOut(p, r, this._self); }, ground: (x, z, y) => play.groundAt(x, z, 0.3, y + 1.3) };
+    this.world = { collide: (p, r, f, h) => { play.collide(p, r, f, h, true); this.pushOut(p, r, this._self); play.transito?.empuja(p, r, this._self); }, ground: (x, z, y) => play.groundAt(x, z, 0.3, y + 1.3) };
     this.voices = {};
     if (propia) play.events.trigger(cfgG, 'c_empieza');
     this.startMission(0);
@@ -252,7 +252,7 @@ export class CityLife {
     const list = [...this.parked, ...this.police.map(x => x.v), ...this.wrecks];
     if (this.driving && this.driving !== self) list.push(this.driving);
     for (const v of list) {
-      if (v === self) continue;
+      if (v === self || (v.ia && !v.ia.fuera)) continue;   // los del tráfico los empuja play/transito.js
       const dx = p.x - v.pos.x, dz = p.z - v.pos.z, d = Math.hypot(dx, dz), rr = r + v.r * 0.85;
       if (d < rr && d > 1e-4) { p.x = v.pos.x + dx / d * rr; p.z = v.pos.z + dz / d * rr; }
     }
@@ -265,7 +265,7 @@ export class CityLife {
   // ---------------- subir y bajar de vehículos ----------------
   nearestCar() {
     const P = this.p.pos; let best = null, bd = 3.6;
-    for (const v of this.parked) { if (v.dead) continue; const d = Math.hypot(v.pos.x - P.x, v.pos.z - P.z) - v.r + 1.5; if (d < bd) { bd = d; best = { v }; } }
+    for (const v of this.parked) { if (v.dead || (v.ia && (v.ia.oculto || v.ia.vel > 2.5))) continue; const d = Math.hypot(v.pos.x - P.x, v.pos.z - P.z) - v.r + 1.5; if (d < bd) { bd = d; best = { v }; } }
     for (const c of this.cars) { const d = Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) - c.r + 1.5; if (d < bd) { bd = d; best = { c }; } }
     return best;
   }
@@ -295,7 +295,7 @@ export class CityLife {
   }
   alVolante(v) {
     const i = this.parked.indexOf(v); if (i >= 0) this.parked.splice(i, 1);
-    this.driving = v; v.parked = false;
+    this.driving = v; v.parked = false; if (v.ia) v.ia.T.toma(v.ia);
     this.p.ui.classList.add('driving');
     this.p.hands.clear?.();
     this.p.sfx('puerta', 0.4, 1.8);
@@ -312,7 +312,7 @@ export class CityLife {
     for (const side of [1, -1]) {   // lado del conductor primero
       const x = v.pos.x - c * (v.r + 0.9) * side, z = v.pos.z + s * (v.r + 0.9) * side;
       const t = new THREE.Vector3(x, v.pos.y, z); this.p.collide(t, 0.35, v.pos.y, 1.7, true);
-      if (Math.hypot(t.x - x, t.z - z) < 0.3 || side === -1) { P.set(t.x, this.p.groundAt(t.x, t.z, 0.3, v.pos.y + 1.5), t.z); break; }
+      if (Math.hypot(t.x - x, t.z - z) < 0.3 || side === -1) { const y = this.p.groundAt(t.x, t.z, 0.3, v.pos.y + 1.5); P.set(t.x, y > -Infinity ? y : v.pos.y, t.z); break; }
     }
     this.p.yaw = this.p.tYaw = v.yaw; this.p.pitch = this.p.tPitch = 0; this.p.vel?.set(0, 0, 0); this.p.vy = 0; this.p.eyeY = P.y + 1.58;
     v.speed = 0; v.parked = true; this.parked.push(v); this.driving = null;

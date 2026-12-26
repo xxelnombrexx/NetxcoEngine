@@ -16,7 +16,7 @@ export class CtxBar {
   visible() {
     const a = this.app, ws = a.ui?.ws?.cur;
     return prefs.ctxBar !== false && !a.playing && a.selected && a.objects.has(a.selected) && (!ws || ws === 'escena')
-      && !a.worldEd?.active && !a.uiEd?.active && document.body.classList.contains('editing')
+      && !a.worldEd?.active && !a.traza?.on && !a.uiEd?.active && document.body.classList.contains('editing')
       && (document.getElementById('viewport')?.clientWidth || 999) > 250;   // con la vista muy angosta no cabe
   }
   refresh(force) {
@@ -35,6 +35,7 @@ export class CtxBar {
     // propias del tipo
     if (d.type === 'malla') items.push(b('◆', 'Editar malla', () => ui.ws?.go('malla')), b('▦', 'UV', () => ui.ws?.go('uv')), b('🖌', 'Pintar', () => ui.ws?.go('pintura')), b('◍', 'Material', () => ui.ws?.go('material')), sep());
     else if (PRIMS.includes(d.type)) items.push(b('◆', 'A malla', () => { if (confirm(`¿Convertir "${d.name}" en una malla editable? (podrás modelarla, desplegar sus UV y pintarla)`)) app.worldEd?.convertSelected(); }), sep());
+    else if (d.type === 'calle') items.push(b('✎', 'Dibujar', () => app.traza.abrir(id)));
     else if (d.type === 'luz') items.push(b('◐', d.light?.shadow ? 'Sin sombra' : 'Con sombra', () => { d.light = { ...(d.light || {}), shadow: !d.light?.shadow }; app.updateEntity(id); app.changed(); ui.renderInspector(true); this.refresh(true); }), sep());
     if (['malla', 'modelo', 'terreno', ...PRIMS].includes(d.type)) {
       const cast = d.shadow?.cast ?? true;

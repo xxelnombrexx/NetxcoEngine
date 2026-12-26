@@ -16,8 +16,8 @@ import { prefs, WS_ALL } from './prefs.js';
 
 const DEF_MODO = { escena: 'vista', malla: 'vista', animacion: 'vista', render: 'vista', dibujo: 'vista', uv: 'cursor', pintura: 'cursor', material: 'cursor', logica: 'cursor', lienzo: 'cursor', mapas: 'cursor' };
 const NOMBRE_MODO = { vista: 'Vista', interfaz: 'Paneles', cursor: 'Puntero', lienzo: 'Dibujo', rueda: 'Menú rápido' };
-const ZONAS = ['#menubar', '#toolbar', '#wbar', '#wshelf', '#vgizmo', '#dock-left', '#sheet', '.lz-tools', '.lz-side', '.lz-bar', '#lienzo2d', '#animed', '#render', '#tpaint', '#uved', '#nodeed', '#logic', '#uied', '#dock-right', '#wsbar'];
-const NOMBRE_ZONA = { '#menubar': 'Menú', '#toolbar': 'Herramientas', '#wbar': 'Barra del editor', '#wshelf': 'Herramientas', '#vgizmo': 'Vista', '.lz-tools': 'Herramientas de dibujo', '.lz-side': 'Opciones del dibujo', '.lz-bar': 'Barra del lienzo', '#wsbar': 'Espacios', '#lienzo2d': 'Lienzo 2D', '#animed': 'Animación', '#render': 'Render', '#tpaint': 'Editor de texturas', '.tp-rail': 'Herramientas de textura', '.tp-side': 'Opciones de textura', '.tp-bar': 'Barra de textura', '#uved': 'UV', '#nodeed': 'Nodos', '#logic': 'Lógica', '#uied': 'Lienzo UI', '#prefs': 'Ajustes', '#menu-drop': 'Menú', '#statusbar': 'Barra de estado' };
+const ZONAS = ['#trazabar', '#menubar', '#toolbar', '#wbar', '#wshelf', '#vgizmo', '#dock-left', '#sheet', '.lz-tools', '.lz-side', '.lz-bar', '#lienzo2d', '#animed', '#render', '#tpaint', '#uved', '#nodeed', '#logic', '#uied', '#dock-right', '#wsbar'];
+const NOMBRE_ZONA = { '#trazabar': 'Dibujar calle', '#menubar': 'Menú', '#toolbar': 'Herramientas', '#wbar': 'Barra del editor', '#wshelf': 'Herramientas', '#vgizmo': 'Vista', '.lz-tools': 'Herramientas de dibujo', '.lz-side': 'Opciones del dibujo', '.lz-bar': 'Barra del lienzo', '#wsbar': 'Espacios', '#lienzo2d': 'Lienzo 2D', '#animed': 'Animación', '#render': 'Render', '#tpaint': 'Editor de texturas', '.tp-rail': 'Herramientas de textura', '.tp-side': 'Opciones de textura', '.tp-bar': 'Barra de textura', '#uved': 'UV', '#nodeed': 'Nodos', '#logic': 'Lógica', '#uied': 'Lienzo UI', '#prefs': 'Ajustes', '#menu-drop': 'Menú', '#statusbar': 'Barra de estado' };
 const MANTENER = 420;   // ms para que SHARE u OPTIONS cuenten como "mantener"
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const zr = () => parseFloat(document.documentElement.style.zoom) || 1;
@@ -648,6 +648,7 @@ export class PadEditor {
     if (this.capas.l1) {
       this.capas.l1.combo = true;
       if (malla) { const op = { sur: 'todo', este: 'nada', oeste: 'invertir', norte: 'conectado' }[n]; if (op) { w.meshOp(op); this.toast({ todo: '◫ Todo', nada: '▢ Nada', invertir: '⇄ Invertir', conectado: '⛓ Conectado' }[op]); } return; }
+      if (app.traza?.on && (n === 'sur' || n === 'este')) { if (n === 'este') app.traza.quitar(); return; }
       if (n === 'sur' && app.selected) { app.duplicate(app.selected); this.toast('⧉ Duplicado'); }
       else if (n === 'este' && app.selected) { app.ui.tool('del'); }
       else if (n === 'oeste') app.ui.tool('snap');
@@ -664,11 +665,13 @@ export class PadEditor {
     if (n === 'este') {
       if (w?.modal) return w.cancelModal();
       if (app.ui.placing) return app.ui.cancelPlace();
+      if (app.traza?.on) return app.traza.salir();
       if (app.selected && !malla) app.select(null);
       else if (malla) w.meshOp('nada');
       return;
     }
     if (n === 'oeste' && malla) { const M = ['vertice', 'arista', 'cara'], k = M[(M.indexOf(w.M.mode) + 1) % 3]; w.setMeshMode(k); this.toast({ vertice: '• Vértices', arista: '╱ Aristas', cara: '■ Caras' }[k]); return; }
+    if (n === 'oeste' && app.traza?.on) return app.traza.siguiente(1);
     if (n === 'oeste') { const sig = { translate: 'rotate', rotate: 'scale', scale: 'translate' }[ed.mode] || 'translate'; app.ui.tool(sig); this.toast({ translate: '✥ Mover', rotate: '⟳ Girar', scale: '⤢ Escalar' }[sig]); return; }
     if (n === 'l3') { this.turbo = !this.turbo; this.toast(this.turbo ? '⏩ Cámara rápida' : 'Cámara normal'); return; }
     if (n === 'r3') { const g = app.objects.get(app.selected); if (g) ed.focus(g); else { ed.orbit.target.set(0, 0, 0); ed.orbit.update(); } return; }
@@ -1014,6 +1017,7 @@ export class PadEditor {
       const mo = app.editor.mode;
       return { title: '🎮 ' + ({ translate: 'Moviendo', rotate: 'Girando', scale: 'Escalando' }[mo]) + ' el objeto', hints: mo === 'translate' ? [['p:ls', 'Mover en el suelo'], ['p:rs', 'Subir y bajar'], ['p:r1', 'Soltar: listo']] : mo === 'rotate' ? [['p:ls', 'Girar'], ['p:rs', 'Inclinar'], ['p:r1', 'Soltar: listo']] : [['p:ls', 'Agrandar o achicar'], ['p:r1', 'Soltar: listo']] };
     }
+    if (app.traza?.on) return { title: '🎮 Dibujar calle', hints: [['p:sur', 'Poner punto en la mira'], ['p:oeste', 'Punto siguiente'], ['p:r1', 'Mantener: mover el punto'], ['p:ls', 'Mover'], ['p:rs', 'Girar'], [['p:l2', 'p:r2'], 'Zoom'], ['p:l1', '+ ○: quitar punto'], ['p:este', 'Listo'], ['p:dpadv', 'Barra de abajo'], ...sistema] };
     const malla = w?.active && w.tab === 'malla' && w.meshG;
     if (this.capas.l1) return { title: '🎮 L1 + …', hints: malla ? [['p:sur', 'Todo'], ['p:este', 'Nada'], ['p:oeste', 'Invertir'], ['p:norte', 'Conectado'], ['p:ls', 'Subir/bajar la cámara'], ['p:dpad', 'Paneles'], ['p:l1', 'Soltar rápido: pestaña']] : [['p:sur', 'Duplicar'], ['p:este', 'Borrar'], ['p:oeste', 'Imán'], ['p:norte', 'Crear objeto'], ['p:ls', 'Subir/bajar la cámara'], ['p:l1', 'Soltar rápido: pestaña u objeto siguiente']] };
     if (this.capas.r1 && malla) return { title: '🎮 R1 + …', hints: [['p:sur', 'Mover'], ['p:oeste', 'Girar'], ['p:norte', 'Escalar'], ['p:este', 'Extruir']] };

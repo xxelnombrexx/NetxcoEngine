@@ -21,6 +21,8 @@ import { normalizePerf } from './core/optimize.js';
 import { audio, AUDIO_SETTINGS, PROC_SOUNDS } from './core/audio.js';
 import { Clases } from './editor/reutil.js';
 import { VerCaminar } from './editor/vercaminar.js';
+import { Calles } from './game/callesmalla.js';
+import { TrazaCalles } from './editor/trazacalles.js';
 import { History } from './core/history.js';
 import { anotar, clases, enlazar, foto, reponer, sincronizar } from './core/reutilizar.js';
 import { ITEMS } from './game/items.js';
@@ -114,7 +116,7 @@ class App {
     this.play = new PlayMode(this);
     // Máquina de estados del PROGRAMA (fuera del juego)
     this.mode = new StateMachine(this, { editor: {}, juego: {} }, 'editor', 'programa');
-    this.ui = new UI(this); this.reutil = new Clases(this); this.verCaminar = new VerCaminar(this);
+    this.ui = new UI(this); this.reutil = new Clases(this); this.verCaminar = new VerCaminar(this); this.calles = new Calles(this); this.traza = new TrazaCalles(this);
     this.worldEd = new WorldEditor(this);
     this.view = new ViewGizmo(this);
     this.ctxbar = new CtxBar(this);
@@ -358,7 +360,7 @@ class App {
       this.objects.set(g.userData.entity.id, g);
       this.applyVisibility(g);
     }
-    this.tree.resync();
+    this.tree.resync(); this.calles.armar();
     this.emit('scene');
   }
   frameAll() {

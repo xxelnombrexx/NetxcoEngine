@@ -4,6 +4,7 @@
 // - Los números viven solo en los datos del elemento (d.enemy, d.npc, d.mission…), los mismos del inspector.
 // - Sin la marca `logic.propia` (proyectos anteriores) el motor usa su código directo. El grafo original hace lo mismo.
 import { VEHICLE_KINDS } from '../game/vehicles.js';
+import { CALLE_DEFAULTS, SEMAFORO_DEFAULTS } from '../game/calles.js';
 
 export const NPC_DEFAULTS = { velocidad: 1.3, radio: 6, espera: 3, cerca: 4, frase: '¡Hola!|Ten cuidado por ahí.', ropa: '#2f6fb5', pantalon: '#26314a', piel: '#d9a77c', pelo: '#3b2a1c' };
 /** colores del enemigo con cuerpo de persona */
@@ -55,6 +56,14 @@ export const ELEMENTOS = {
     campos: { traffic: [0, 40], peds: [0, 60], money: [0, 60], heatMul: [0, 10] },
     filas: [['c_empieza', 'c_trafico', 'c_peatones', 'c_dinero', 'c_policia']],
   },
+  calle: {
+    titulo: 'Lógica de la calle', dato: 'calle', def: CALLE_DEFAULTS, campos: { autos: [0, 40], gente: [0, 40], velocidad: [1, 40] },
+    filas: [['t_empieza', 't_autos', 't_gente']],
+  },
+  semaforo: {
+    titulo: 'Lógica del semáforo', dato: 'semaforo', def: SEMAFORO_DEFAULTS, campos: { verde: [2, 120], amarillo: [1, 10] },
+    filas: [['l_empieza', 'l_turnos']],
+  },
   camara: { titulo: 'Lógica de la cámara', filas: [['cam_entra', 'cam_usar']] },
   particulas: { titulo: 'Lógica de las partículas', filas: (d) => [['inicio', ['particulas', null, { modo: d.particles?.playOnStart === false ? 'desactivar' : 'activar' }]]] },
   video: { titulo: 'Lógica del video', filas: [['inicio', ['video', null, { modo: 'reproducir' }]]] },
@@ -68,7 +77,9 @@ export const EL_EVENTOS = {
   s_llega: 'Cuando el jugador llega',
   v_subir: 'Al pulsar Subir', v_conduce: 'Mientras se conduce', v_bajar: 'Al pulsar Bajar', v_choca: 'Al recibir un golpe', v_rompe: 'Cuando la resistencia llega a 0',
   m_empieza: 'Al empezar la misión', m_activa: 'Mientras la misión está activa', m_cumple: 'Cuando se cumple el objetivo', m_tiempo: 'Cuando se acaba el tiempo',
-  c_empieza: 'Al empezar la ciudad', cam_entra: 'Cuando el jugador entra en su zona',
+  c_empieza: 'Al empezar la ciudad', t_empieza: 'Al empezar el tráfico', t_choca: 'Cuando un auto golpea al jugador', t_atasco: 'Cuando se forma un atasco',
+  l_empieza: 'Al encenderse', l_cambia: 'Cuando da verde a otro lado',
+  v_frena: 'Cuando se detiene en el tráfico', v_anda: 'Cuando vuelve a andar en el tráfico', n_cruza: 'Al empezar a cruzar la calle', cam_entra: 'Cuando el jugador entra en su zona',
 };
 // ctrl: qué campo del elemento edita cada entrada · solo: solo tiene sentido dentro de ese tipo de elemento
 export const EL_ACCIONES = {
@@ -111,10 +122,21 @@ export const EL_ACCIONES = {
   c_peatones:  { label: 'Poner peatones', params: ['cantidad'], ctrl: { cantidad: 'peds' }, solo: true },
   c_dinero:    { label: 'Poner billetes en la calle', params: ['cantidad'], ctrl: { cantidad: 'money' }, solo: true },
   c_policia:   { label: 'Activar la policía', params: ['por'], ctrl: { por: 'heatMul' }, solo: true, help: 'La sensibilidad dice qué tan rápido suben las estrellas.' },
+  t_autos:     { label: 'Poner autos en la calle', params: ['cantidad'], ctrl: { cantidad: 'autos' }, help: 'Los que sobran se van cuando no los estás mirando.' },
+  t_gente:     { label: 'Poner peatones en la calle', params: ['cantidad'], ctrl: { cantidad: 'gente' } },
+  t_veloc:     { label: 'Cambiar el límite de velocidad', params: ['velocidad'], ctrl: { velocidad: 'velocidad' } },
+  t_parar:     { label: 'Detener los autos de la calle' },
+  t_seguir:    { label: 'Dejar pasar los autos de la calle' },
+  l_turnos:    { label: 'Dar el paso por turnos', params: ['verde', 'amarillo'], ctrl: { verde: 'verde', amarillo: 'amarillo' }, help: 'Un lado en verde, después el otro. Los peatones cruzan la calle que está en rojo.' },
+  l_sigue:     { label: 'Pasar al turno siguiente', help: 'Sirve para un botón de peatones: el lado en verde pasa a amarillo y después a rojo.' },
+  l_rojo:      { label: 'Poner todo en rojo', help: 'Nadie avanza hasta que otro bloque lo cambie. Los peatones pueden cruzar.' },
+  l_inter:     { label: 'Dejarlo en amarillo intermitente', help: 'Cada auto cruza cuando puede, como si no hubiera semáforo.' },
+  v_para:      { label: 'Detener este auto del tráfico' },
+  v_sigue:     { label: 'Que este auto siga su camino' },
   cam_usar:    { label: 'Usar esta cámara', solo: true },
 };
 /** a qué tipo de elemento pertenece cada bloque, según su prefijo */
-const PREFIJO = { e: 'enemigo', n: 'npc', p: 'pickup', o: 'objeto', s: 'salida', v: 'vehiculo', m: 'mision', c: 'vida', cam: 'camara' };
+const PREFIJO = { e: 'enemigo', n: 'npc', p: 'pickup', o: 'objeto', s: 'salida', v: 'vehiculo', m: 'mision', c: 'vida', cam: 'camara', t: 'calle', l: 'semaforo' };
 export const duenoDe = (t) => t in EL_EVENTOS || t in EL_ACCIONES ? PREFIJO[t.slice(0, t.indexOf('_'))] : null;
 for (const t in EL_ACCIONES) EL_ACCIONES[t].target = !EL_ACCIONES[t].solo;   // las demás se pueden pedir sobre otro objeto
 
@@ -123,8 +145,8 @@ export const EL_EVENTO_CTRL = { n_cerca: { value: 'cerca' } };
 export const EL_SALIDAS = { e_dano: [['Daño', 'num']], v_choca: [['Daño', 'num']] };
 const dano = (P, g) => g.userData.rt?.golpe || 0;
 export const EL_LEER = { e_dano: dano, v_choca: dano };
-export const EL_ETIQUETA = { rango: 'hasta (m)', velocidad: 'velocidad (m/s)', dano: 'daño', valor: 'cuánto', radio: 'radio (m)', seg: 'segundos', frase: 'frase', que: 'qué', cantidad: 'cantidad', puerta: 'puerta', acel: 'aceleración', objetivo: 'objetivo', tipo: 'tipo', dinero: 'dinero', por: 'sensibilidad ×' };
-export const EL_GRUPOS_CUANDO = [['Enemigo', 'enemigo'], ['NPC', 'npc'], ['Pickup', 'pickup'], ['Objeto', 'objeto'], ['Salida', 'salida'], ['Vehículo', 'vehiculo'], ['Misión', 'mision'], ['Ciudad viva', 'vida'], ['Cámara', 'camara']];
+export const EL_ETIQUETA = { rango: 'hasta (m)', velocidad: 'velocidad (m/s)', dano: 'daño', valor: 'cuánto', radio: 'radio (m)', seg: 'segundos', frase: 'frase', que: 'qué', cantidad: 'cantidad', puerta: 'puerta', acel: 'aceleración', objetivo: 'objetivo', tipo: 'tipo', dinero: 'dinero', por: 'sensibilidad ×', verde: 'verde (s)', amarillo: 'amarillo (s)' };
+export const EL_GRUPOS_CUANDO = [['Enemigo', 'enemigo'], ['NPC', 'npc'], ['Pickup', 'pickup'], ['Objeto', 'objeto'], ['Salida', 'salida'], ['Vehículo', 'vehiculo'], ['Misión', 'mision'], ['Ciudad viva', 'vida'], ['Calle', 'calle'], ['Semáforo', 'semaforo'], ['Cámara', 'camara']];
 const lista = (O) => EL_GRUPOS_CUANDO.map(([n, tipo]) => [n, Object.keys(O).filter(t => duenoDe(t) === tipo)]).filter(q => q[1].length);
 export const EL_TRIGGER_GROUPS = lista(EL_EVENTOS), EL_ACTION_GROUPS = lista(EL_ACCIONES);
 
@@ -210,6 +232,17 @@ const HACER = {
   c_peatones: (P, c, p) => { c.life.cfg.peds = numero(p.cantidad, c.d.peds); },
   c_dinero: (P, c, p) => { c.life.cfg.money = numero(p.cantidad, c.d.money); },
   c_policia: (P, c, p) => { c.life.cfg.police = c.d.police !== false; c.life.cfg.heatMul = numero(p.por, c.d.heatMul); },
+  t_autos: (P, k, p, num) => k.T.poner(k, 'autos', num('cantidad', k.d.autos)),
+  t_gente: (P, k, p, num) => k.T.poner(k, 'gente', num('cantidad', k.d.gente)),
+  t_veloc: (P, k, p, num) => { k.vel = Math.max(1, num('velocidad', k.d.velocidad)); },
+  t_parar: (P, k) => { k.alto = true; },
+  t_seguir: (P, k) => { k.alto = false; },
+  l_turnos: (P, s, p, num) => s.turnos(num('verde', s.d.verde), num('amarillo', s.d.amarillo)),
+  l_sigue: (P, s) => s.sigue(),
+  l_rojo: (P, s) => s.poner('rojo'),
+  l_inter: (P, s) => s.poner('inter'),
+  v_para: (P, v) => { if (v.ia) v.ia.alto = true; },
+  v_sigue: (P, v) => { if (v.ia) v.ia.alto = false; },
   cam_usar: (P, c) => { if (P.fixed?.zona === c) c.usa = true; },
 };
 /** una función del motor pedida por un bloque. Devuelve false si la cadena debe detenerse ahí */

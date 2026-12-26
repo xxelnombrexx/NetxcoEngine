@@ -37,6 +37,7 @@ export class VerCaminar {
       colisionesDe(o, e, NON_COLLIDING, S);
       if ((e.type === 'mapa' || e.type === 'terreno') && o.userData.city) { o.userData.city.collide.sync(o.userData.city.root); ciudad.push(o.userData.city.collide); }
     }
+    { const s = this.app.calles.suelo(); if (s) ciudad.push(s); }
     S.city = ciudad.length > 1 ? new MultiCollision(ciudad) : ciudad[0] || null;
     const [r, alto] = CUERPO[d.type] || [0.4, 1.6], M = new Mundo(S), p = g.position, omite = CUERPO[d.type] ? null : g, y = M.suelo(p.x, p.z, p.y + 0.45, omite);
     this.ult = d.id; this.avisa = avisa;

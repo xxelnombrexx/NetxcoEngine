@@ -82,6 +82,7 @@ export class Editor {
 
   syncFromObject() {
     const g = this.gizmo.object; if (!g) return;
+    if (g === this.app.traza?.mango) return this.app.traza.mueve();   // punto de una calle
     const d = g.userData.entity; if (!d) return;
     if (this.app.ui?.animRecording(g)) return;   // modo grabación de animación: escribe fotogramas clave
     d.pos = g.position.toArray().map(r3);
@@ -93,6 +94,7 @@ export class Editor {
 
   onGizmoEnd() {
     const g = this.gizmo.object; if (!g) return;
+    if (g === this.app.traza?.mango) return this.app.traza.fin();
     const d = g.userData.entity; if (!d) return;
     if (this.app.ui?.anim?.recording || this.app.animEd?.grabando(g)) return;
     const rebuild = this.gizmo.mode === 'scale' && d.uvMundo && (d.type === 'cubo' || d.type === 'plano');
@@ -106,6 +108,7 @@ export class Editor {
     this.ray.camera = this.camera;
     // editor de malla: pinceles, puntos de paredes y selección de vértices/aristas/caras
     if (this.app.worldEd?.handleTap(x, y)) return;
+    if (this.app.traza?.toque(x, y)) return;   // dibujando una calle
     const hits = this.ray.intersectObjects(this.app.engine.root.children, true);
     // modo "editar edificio": el toque elige un edificio del mapa
     if (this.app.ui?.pickingBuilding) {

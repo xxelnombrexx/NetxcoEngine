@@ -18,6 +18,7 @@ export class Npc {
   ir(estado, vel) { this.estado = estado; if (vel !== undefined) this.vel = vel; this.atasco = 0; }
   esperar(seg) { this.ir('espera'); this.t = Math.max(0, seg); }
   patrullar(vel, radio) {
+    if (this.peaton) { this.peaton.vel = Math.max(0.3, vel); return this.ir('acera'); }
     this.ir('patrulla', vel);
     const a = Math.random() * Math.PI * 2, r = radio * Math.sqrt(Math.random());
     this.dest.set(this.base.x + Math.cos(a) * r, this.base.y, this.base.z + Math.sin(a) * r);
@@ -53,6 +54,7 @@ export class Npc {
   update(dt) {
     const g = this.g, P = this.P;
     if (!g.visible || g.userData.hidden) return;
+    if (this.peaton && this.estado === 'quieto') this.estado = 'acera';   // peatón de una calle: si nada más lo ocupa, sigue su camino
     const cae = this.estado === 'caido' ? 1 : 0;   // tendido en el suelo
     if (this.caido !== cae) { this.caido += Math.sign(cae - this.caido) * Math.min(Math.abs(cae - this.caido), dt * 2.5); tumbar(g, this.caido); }
     if (cae) return;
@@ -75,6 +77,7 @@ export class Npc {
         if ((this.t -= dt) <= 0) { this.estado = 'quieto'; this.cerca = false; this.avisa('n_calla'); break; }   // si sigues ahí, vuelve a notarte
       // falls through
       case 'mira': if (dist > 0.1) g.rotation.y = gira(g.rotation.y, Math.atan2(-dx, -dz), 1 - Math.exp(-7 * dt)); break;
+      case 'acera': P.transito.pasoPeaton(this, dt); break;
       case 'ruta': P.rutas.pasoNpc(this, dt); break;
       case 'va': P.caminos.pasoNpc(this, dt); break;
       case 'sigue': if (P.game.rodear && (dist > 1.9 || Math.abs(P.pos.y - g.position.y) > 1.7)) { this.haciaPunto(P.caminos.jugador(0.32, 1.7), dt); if (!this.paso) g.rotation.y = gira(g.rotation.y, Math.atan2(-dx, -dz), 1 - Math.exp(-7 * dt)); } else if (dist > 1.9) this.andar(dx, dz, dt); else g.rotation.y = gira(g.rotation.y, Math.atan2(-dx, -dz), 1 - Math.exp(-7 * dt)); break;
@@ -92,7 +95,7 @@ export class Npc {
         break;
       }
     }
-    if (dist < 0.6 && Math.abs(P.pos.y - g.position.y) < 1.7) {   // el jugador lo empuja un poco
+    if (dist < 0.6 && this.estado !== 'acera' && Math.abs(P.pos.y - g.position.y) < 1.7) {   // el jugador lo empuja un poco
       const p = P._npcP.set(g.position.x - dx * 0.3, g.position.y, g.position.z - dz * 0.3);
       if (this.paso && (P.game.rodear || this.estado === 'va')) {   // va caminando: te esquiva por el lado que le queda más a mano
         const hx = -Math.sin(g.rotation.y), hz = -Math.cos(g.rotation.y), s = hx * dz - hz * dx < 0 ? 1 : -1, k = this.vel * dt / Math.max(dist, 0.05); p.x -= dz * s * k; p.z += dx * s * k;

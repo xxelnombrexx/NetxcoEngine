@@ -37,6 +37,8 @@ import { exportGLB, deliverFile, EXPORT_DEFAULTS } from './exporter.js';
 import { ITEMS, CATEGORIES, itemIconURL } from '../game/items.js';
 import { ELEMENTOS, NPC_DEFAULTS, tieneOriginal, ENEMIGO_COLORES } from '../core/elementos.js';
 import { VEHICLE_KINDS, CAR_COLORS } from '../game/vehicles.js';
+import { CLASES_AUTO, TOPE_AUTOS, TOPE_GENTE } from '../play/transito.js';
+import { datosCalle, SEMAFORO_DEFAULTS } from '../game/calles.js';
 import { MISSION_KINDS, LIFE_DEFAULTS, MISSION_DEFAULTS } from '../play/citylife.js';
 import { COMPONENTS, physicsGroup, spriteGroup, audioGroup, playerGroup, componentCard, renderParticles, renderEvents, renderFsm, renderAnimation } from './components.js';
 
@@ -58,7 +60,7 @@ const CREATE_GROUPS = [
   ['Arquitectura', ['rampa', 'escalera', 'arco']],
   ['Juego', ['spawn', 'enemigo', 'npc', 'objeto', 'pickup', 'salida', 'luz', 'vacio', 'camara']],
   ['Mundo', ['terreno', 'malla']],
-  ['Mundo abierto', ['vehiculo', 'mision', 'vida']],
+  ['Mundo abierto', ['calle', 'semaforo', 'vehiculo', 'mision', 'vida']],
   ['Efectos y lógica', ['quad', 'sprite', 'particulas', 'trigger', 'video']],
 ];
 const TITLES = {
@@ -470,6 +472,7 @@ export class UI {
     if (at) d.pos[1] += Math.round(at.y * 100) / 100;
     await this.app.addEntity(d, { select: true });
     toast(`${TYPES[type].label} creado`);
+    if (type === 'calle') this.app.traza.abrir(d.id);
   }
 
   // ======================= ASSETS =======================
@@ -997,7 +1000,7 @@ export class UI {
           btn('Aplanar todo', () => { if (!surf || !confirm('¿Aplanar todo el terreno?')) return; surf.hf.h.fill(0); surf.markDirty([surf.hf.x0, surf.hf.z0, -surf.hf.x0, -surf.hf.z0]); surf.flush(true); surf.scheduleSave(); }),
           btn('Borrar pintura', () => { if (!surf || !confirm('¿Borrar toda la pintura?')) return; surf.paint.ctx.drawImage(surf.paint.orig, 0, 0); surf.paint.tex.needsUpdate = true; surf.scheduleSave(); }))));
     }
-    if (!['luz', 'spawn', 'vacio', 'enemigo', 'npc', 'pickup', 'salida', 'sprite', 'video', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad', 'vehiculo', 'vida', 'mision'].includes(d.type)) {
+    if (!['luz', 'spawn', 'vacio', 'enemigo', 'npc', 'pickup', 'salida', 'sprite', 'video', 'trigger', 'particulas', 'mapa', 'camara', 'terreno', 'quad', 'vehiculo', 'vida', 'mision', 'calle', 'semaforo'].includes(d.type)) {
       body.append(group('▣ Collider', cell('Sólido', chk(d.solid, (v) => { d.solid = v; upd(); })), d.type === 'rampa' ? h('div', { class: 'gf' }, 'Rampa caminable (rota solo en Y).') : null));
     }
     if (d.type === 'spawn') body.append(playerGroup(this, d, upd));
@@ -1033,6 +1036,29 @@ export class UI {
         cell('Color', color(v.color || '#c8332b', (x) => { v.color = x; upd(true); }), btn('🎲', () => { v.color = CAR_COLORS[Math.random() * CAR_COLORS.length | 0]; upd(true); this.renderInspector(); }, 'mini'), v.color ? btn('Original', () => { v.color = ''; upd(true); this.renderInspector(); }, 'mini') : null),
         cell('Con llave', chk(v.locked, (x) => { v.locked = x; upd(); })),
         h('div', { class: 'gf' }, `Vel. máx ${Math.round((v.speed || VEHICLE_KINDS[v.kind].speed) * 3.6)} km/h. En juego: acércate y toca ✋ (E en PC) para subir. Joystick = acelerar/doblar, ✸ = freno de mano, ⤒ = bocina, » = turbo.`)));
+    }
+    if (d.type === 'calle') {
+      const c = (d.calle ||= {}), v = datosCalle(d), pon = (k) => (x) => { c[k] = x; upd(); this.renderInspector(); }, km = (x) => Math.round(x * 3.6);
+      const de = (tipos, k, nada) => select([{ value: '', label: nada }, ...clases().filter(q => tipos.includes(q.d.type)).map(q => ({ value: q.id, label: '⬡ ' + q.n }))], c[k] || '', pon(k));
+      body.append(group('🛣 Calle', bar(btn('✎ Dibujar la calle', () => app.traza.abrir(d.id), 'blue')),
+        cell('Sentido', select([{ value: 'doble', label: 'Doble (dos sentidos)' }, { value: 'unico', label: 'Único (hacia el último punto)' }], v.sentido, pon('sentido'))),
+        v.unico ? cell('Dirección', btn('⇄ Invertir', () => { c.pts.reverse(); upd(); }, 'mini')) : null,
+        cell(v.unico ? 'Carriles' : 'Carriles por lado', num(v.carriles, (x) => pon('carriles')(Math.max(1, Math.min(3, Math.round(x)))), 1)),
+        cell('Ancho del carril', num(v.ancho, (x) => pon('ancho')(Math.max(2.4, Math.min(6, x))), 0.1), h('span', { class: 'val' }, 'm')),
+        cell('Vereda', num(v.vereda, (x) => pon('vereda')(Math.max(0, Math.min(8, x))), 0.5), h('span', { class: 'val' }, 'm (0 = sin vereda)')),
+        cell('Curvas', num(v.curva, (x) => pon('curva')(Math.max(0, Math.min(40, x))), 1), h('span', { class: 'val' }, 'm de radio'))));
+      body.append(group('🚗 Tráfico',
+        cell('Velocidad', num(km(v.velocidad), (x) => pon('velocidad')(Math.round(Math.max(4, Math.min(140, x)) / 3.6 * 100) / 100), 5), h('span', { class: 'val' }, 'km/h')),
+        cell('Autos', num(v.autos, (x) => pon('autos')(Math.max(0, Math.min(40, Math.round(x)))), 1)), cell('Tipo de auto', de(CLASES_AUTO, 'claseAuto', 'Variados')),
+        cell('Peatones', num(v.gente, (x) => pon('gente')(Math.max(0, Math.min(40, Math.round(x)))), 1)), cell('Tipo de peatón', de(['npc'], 'claseGente', 'Variados')),
+        h('div', { class: 'gf' }, `Entre todas las calles se ven hasta ${TOPE_AUTOS} autos y ${TOPE_GENTE} peatones a la vez, cerca del jugador. Donde dos calles se tocan hay un cruce. Para que un auto o un peatón tenga su propia lógica, haz una clase con él y elígela aquí.`)));
+    }
+    if (d.type === 'semaforo') {
+      const s = (d.semaforo ||= { ...SEMAFORO_DEFAULTS }), D = g.userData.semaforo?.destino;
+      body.append(group('🚦 Semáforo',
+        cell('Verde', num(s.verde, (x) => { s.verde = Math.max(2, Math.min(120, x)); upd(); }, 1), h('span', { class: 'val' }, 's por lado')),
+        cell('Amarillo', num(s.amarillo, (x) => { s.amarillo = Math.max(1, Math.min(10, x)); upd(); }, 0.5), h('span', { class: 'val' }, 's')),
+        h('div', { class: 'gf' }, D ? (D.n ? `Atiende un cruce de ${D.n.grado} calles. Los postes se ponen solos.` : 'Atiende un paso de peatones.') + ' En su Lógica puedes cambiarlo de turno, ponerlo en rojo o dejarlo intermitente.' : '⚠ No está cerca de un cruce ni de un paso de peatones. Acércalo a menos de 16 m.')));
     }
     if (d.type === 'vida') {
       const L = (d.life ||= { ...LIFE_DEFAULTS });

@@ -1161,6 +1161,26 @@ body.ws-split-v .tp-tabs{display:flex}
 #ctxbar .cx-sep{width:1px;align-self:stretch;margin:4px 3px;background:#0003}
 body.theme-oscuro #ctxbar{filter:invert(.9) hue-rotate(180deg)}
 body.ws-split-v #ctxbar{display:none}
+
+/* dibujar calles (v3.28): misma barra, con sus botones, y el aviso arriba */
+#trazabar{position:fixed;z-index:24;display:flex;align-items:center;gap:2px;padding:3px 5px;max-width:calc(100vw - var(--dlw) - var(--drw) - 16px);overflow-x:auto;scrollbar-width:none;
+  left:calc(var(--dlw) + (100vw - var(--dlw) - var(--drw)) / 2);bottom:calc(var(--wsb) + 10px);transform:translateX(-50%);
+  background:#f4f4f4;border:1px solid #000;border-radius:10px;box-shadow:2px 2px 0 #000;font:11px var(--chi)}
+#trazabar .cx-name{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px 0 2px;font-size:11px}
+#trazabar .cx{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:44px;height:40px;padding:0 4px;border:0;border-radius:7px;background:none;color:#000;flex:0 0 auto}
+#trazabar .cx i{font-style:normal;font-size:16px;line-height:1}
+#trazabar .cx small{font-size:9.5px;white-space:nowrap}
+#trazabar .cx:hover{background:#e2e2e2}
+#trazabar .cx.on i{color:var(--acc2,#2a6fd6)}
+#trazabar .cx.red{color:#b0281c}
+#trazabar .cx-x{min-width:28px}
+#trazabar .cx-sep{width:1px;align-self:stretch;margin:4px 3px;background:#0003}
+body.theme-oscuro #trazabar{filter:invert(.9) hue-rotate(180deg)}
+#trazabar.hidden,#traza-tip.hidden{display:none}
+#trazabar .cx{min-width:46px}
+#trazabar .cx.on{background:#ffd84a}
+#traza-tip{position:fixed;z-index:24;left:calc(var(--dlw) + (100vw - var(--dlw) - var(--drw)) / 2);transform:translateX(-50%);bottom:calc(var(--wsb) + 66px);max-width:min(420px,calc(100vw - var(--dlw) - var(--drw) - 24px));padding:4px 10px;border-radius:8px;background:#000c;color:#fff;font:12px var(--chi);text-align:center;pointer-events:none}
+@media (max-height:480px){#traza-tip{left:calc(var(--dlw) + 8px);transform:none;bottom:auto;top:calc(var(--safe-top,0px) + 68px);max-width:200px;text-align:left}}
 body.ws-nolabels #ctxbar .cx small{display:none}
 body.ws-nolabels #ctxbar .cx{height:32px;min-width:34px}
 @media (max-width:520px){#ctxbar .cx-name{display:none}}
