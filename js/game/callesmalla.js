@@ -126,8 +126,8 @@ export function puntosMundo(g) { g.updateMatrixWorld(); return (g.userData.entit
 
 export class Calles {
   constructor(app) { this.app = app; this.red = null; this.firma = ''; this.ms = 0; for (const e of ['scene', 'entity', 'transform']) app.on(e, () => this.pedir()); }
-  /** al arrastrar llegan muchos avisos seguidos: una red grande se rearma como mucho 8 veces por segundo */
-  pedir() { if (this._pide) return; this._pide = true; const ya = () => { this._pide = false; if (!this.app.playing) this.armar(); }; if (this.ms > 8) setTimeout(ya, 120); else queueMicrotask(ya); }
+  /** al arrastrar llegan muchos avisos seguidos: una red grande se rearma como mucho 8 veces por segundo, y menos si tarda, para que el dedo siga fluido */
+  pedir() { if (this._pide) return; this._pide = true; const ya = () => { this._pide = false; if (!this.app.playing) this.armar(); }; if (this.ms > 8) setTimeout(ya, Math.min(1500, Math.max(120, this.ms * 3))); else queueMicrotask(ya); }
   hay() { for (const g of this.app.objects.values()) { const t = g.userData.entity.type; if (t === 'calle' || t === 'semaforo') return true; } return false; }
   /** vuelve a armar la red si algo cambió */
   armar(fuerza = false) {
@@ -142,7 +142,7 @@ export class Calles {
     const P = new Map(C.map(g => [g.userData.entity.id, new Pincel()]));
     for (const e of R.tramos) pintarTramo(P.get(e.K.id), e, ocupados, R.terreno); for (const n of R.nodos) if (n.brazos.length) pintarNodo(P.get([...n.brazos].sort((a, b) => b.h - a.h)[0].e.K.id), n, R.terreno);
     for (const g of [...C, ...S]) { this.limpiar(g); g.updateMatrixWorld(); const inv = g.matrixWorld.clone().invert(); if (g.userData.entity.type === 'semaforo') armarSemaforo(g, luz.get(g) || null, inv); else { const p = P.get(g.userData.entity.id); if (p.i.length) { const m = p.malla(inv, material()); m.receiveShadow = true; g.add(m); } g.userData.vacia = !p.i.length; } }
-    this.ms = performance.now() - t0; this.app.engine.invalidate?.(); return R;
+    this.ms = performance.now() - t0; if (this.ms > 50) window.nxLog?.('calles', `${C.length} calles, ${R.nodos.length} cruces y puntas, ${this.ms | 0} ms`); this.app.engine.invalidate?.(); return R;
   }
   /** el suelo de las calles, para la partida y para ver por dónde se camina. null si no hay */
   suelo() { const l = this.red ? [...this.app.objects.values()].filter(g => g.userData.entity.type === 'calle' && g.userData.entity.visible !== false && g.children.length) : []; return l.length ? new SueloCalles(l) : null; }

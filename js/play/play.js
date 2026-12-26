@@ -113,7 +113,7 @@ export class PlayMode {
     this.city = null; this.mapCity = null;
     const bodies = [];
     let spawn = null; this.spawnG = null;
-    this.transito = null; if (!this.menuMode && app.calles?.red) { await prepararTransito(this); if (!this.active) return; }   // autos y peatones de las calles
+    this.transito = null; if (!this.menuMode && app.calles?.armar()) { await prepararTransito(this); if (!this.active) return; }   // autos y peatones de las calles
     eng.root.updateMatrixWorld(true);
 
     const cityCols = [], lifeVeh = [], lifeMis = []; let lifeCfg = null, lifeG = null;

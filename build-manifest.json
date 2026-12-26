@@ -1,6 +1,6 @@
 {
  "engine": "Nextco Engine",
- "version": "3.27",
+ "version": "3.28",
  "files": [
   "index.html",
   "manifest.webmanifest",
@@ -46,6 +46,8 @@
   "js/world/meshpaint.js",
   "js/world/texpaint.js",
   "js/world/worldeditor.js",
+  "js/game/calles.js",
+  "js/game/callesmalla.js",
   "js/game/inventory.js",
   "js/game/items.js",
   "js/game/personas.js",
@@ -61,6 +63,7 @@
   "js/play/npcs.js",
   "js/play/rutas.js",
   "js/play/caminos.js",
+  "js/play/transito.js",
   "js/play/recuerdo.js",
   "js/play/play.js",
   "js/map/city.js",
@@ -92,6 +95,7 @@
   "js/editor/logicvars.js",
   "js/editor/reutil.js",
   "js/editor/vercaminar.js",
+  "js/editor/trazacalles.js",
   "js/play/pruebalogica.js",
   "js/core/fsm.js",
   "js/core/gameobject.js",
